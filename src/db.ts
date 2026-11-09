@@ -1,43 +1,74 @@
-import { DatabaseSync } from "node:sqlite";
-import { randomBytes } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { createHash, randomBytes } from "node:crypto";
 
-export const db = new DatabaseSync(process.env.DB_PATH ?? "handoff.db");
-db.exec(`
-CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL, prd TEXT NOT NULL DEFAULT '', prd_version INTEGER NOT NULL DEFAULT 1);
-CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'member');
-CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, title TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', repo TEXT, assignee_id INTEGER, status TEXT NOT NULL DEFAULT 'todo', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS handoffs (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, member_id INTEGER NOT NULL, tool TEXT, repo TEXT, summary TEXT NOT NULL, decisions TEXT, rejected TEXT, in_progress TEXT, next_steps TEXT, gotchas TEXT, refs TEXT, redactions INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS reads (member_id INTEGER PRIMARY KEY, last_handoff_id INTEGER NOT NULL DEFAULT 0);
-`);
+const url = process.env.SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+if (!url || !serviceKey) throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (see .env.example)");
 
-export type Member = { id: number; project_id: number; name: string; token: string; role: string };
+// Server-side only. The service-role key bypasses RLS, so every query here must scope by project/member itself.
+export const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+export type Member = { id: string; project_id: string; user_id: string; display_name: string; role: "leader" | "member" };
 export type Handoff = {
-  id: number; project_id: number; member_id: number; member_name?: string; tool: string | null; repo: string | null;
+  id: number; project_id: string; member_id: string; member_name?: string; tool: string | null; repo: string | null;
   summary: string; decisions: string | null; rejected: string | null; in_progress: string | null;
   next_steps: string | null; gotchas: string | null; refs: string | null; redactions: number; created_at: string;
 };
+export type Task = {
+  id: number; project_id: string; title: string; details: string; repo: string | null;
+  assignee_id: string | null; assignee?: string | null; status: string;
+};
 
-export const newToken = () => randomBytes(18).toString("base64url");
+export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
+export const newRawToken = () => "hh_" + randomBytes(24).toString("base64url");
 
-export function memberByToken(token: string | undefined | null): Member | undefined {
-  if (!token) return undefined;
-  return db.prepare("SELECT * FROM members WHERE token = ?").get(token) as Member | undefined;
+function check<T>(r: { data: T | null; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
 }
 
-export function project(id: number) {
-  return db.prepare("SELECT * FROM projects WHERE id = ?").get(id) as { id: number; name: string; prd: string; prd_version: number };
+export async function memberByToken(raw: string | undefined | null): Promise<Member | null> {
+  if (!raw) return null;
+  const { data } = await sb
+    .from("api_tokens")
+    .select("member:members(id, project_id, user_id, display_name, role)")
+    .eq("token_hash", hashToken(raw))
+    .is("revoked_at", null)
+    .maybeSingle();
+  return ((data as any)?.member as Member) ?? null;
 }
 
-export function recentHandoffs(projectId: number, opts: { sinceId?: number; limit?: number } = {}): Handoff[] {
-  return db.prepare(
-    `SELECT h.*, m.name AS member_name FROM handoffs h JOIN members m ON m.id = h.member_id
-     WHERE h.project_id = ? AND h.id > ? ORDER BY h.id DESC LIMIT ?`
-  ).all(projectId, opts.sinceId ?? 0, opts.limit ?? 10) as Handoff[];
+export async function memberFor(userId: string, projectId: string): Promise<Member | null> {
+  const { data } = await sb.from("members").select("*").eq("user_id", userId).eq("project_id", projectId).maybeSingle();
+  return (data as Member) ?? null;
 }
 
-export function tasksFor(projectId: number, assigneeId?: number) {
-  const sql = assigneeId
-    ? "SELECT t.*, m.name AS assignee FROM tasks t LEFT JOIN members m ON m.id=t.assignee_id WHERE t.project_id=? AND t.assignee_id=? ORDER BY t.id"
-    : "SELECT t.*, m.name AS assignee FROM tasks t LEFT JOIN members m ON m.id=t.assignee_id WHERE t.project_id=? ORDER BY t.id";
-  return (assigneeId ? db.prepare(sql).all(projectId, assigneeId) : db.prepare(sql).all(projectId)) as any[];
+export async function getProject(id: string) {
+  return check(await sb.from("projects").select("*").eq("id", id).single()) as { id: string; name: string; prd: string; prd_version: number; owner_id: string };
 }
+
+export async function recentHandoffs(projectId: string, opts: { limit?: number } = {}): Promise<Handoff[]> {
+  const rows = check(
+    await sb.from("handoffs").select("*, member:members(display_name)").eq("project_id", projectId)
+      .order("id", { ascending: false }).limit(opts.limit ?? 10)
+  ) as any[];
+  return rows.map(({ member, ...h }) => ({ ...h, member_name: member?.display_name }));
+}
+
+export async function tasksFor(projectId: string, assigneeId?: string): Promise<Task[]> {
+  let q = sb.from("tasks").select("*, assignee:members(display_name)").eq("project_id", projectId).order("id");
+  if (assigneeId) q = q.eq("assignee_id", assigneeId);
+  const rows = check(await q) as any[];
+  return rows.map(({ assignee, ...t }) => ({ ...t, assignee: assignee?.display_name ?? null }));
+}
+
+export async function lastRead(memberId: string): Promise<number> {
+  const { data } = await sb.from("reads").select("last_handoff_id").eq("member_id", memberId).maybeSingle();
+  return (data as any)?.last_handoff_id ?? 0;
+}
+
+export async function setLastRead(memberId: string, id: number) {
+  check(await sb.from("reads").upsert({ member_id: memberId, last_handoff_id: id }));
+}
+
+export { check };
