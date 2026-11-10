@@ -1,5 +1,6 @@
-import { handle } from "hono/vercel";
 import { app } from "../src/app.js";
 
-export const config = { runtime: "nodejs" };
-export default handle(app);
+// Web-standard handler: Vercel's Node runtime calls fetch(Request) -> Response.
+export default {
+  fetch: (req: Request) => app.fetch(req),
+};

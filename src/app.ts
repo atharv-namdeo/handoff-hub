@@ -226,3 +226,5 @@ app.onError((e, c) => {
   console.error(e);
   return c.json({ error: "server error" }, 500);
 });
+
+export default app; // Vercel auto-detects Hono at src/app.ts and needs a default export
