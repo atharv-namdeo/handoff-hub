@@ -5,6 +5,7 @@ import { sb, check, memberByToken, memberFor, getProject, recentHandoffs, tasksF
 import { buildMcpServer } from "./mcp.js";
 import { buildContext, writeHandoff } from "./service.js";
 import { dashboardHtml } from "./dashboard.js";
+import { setupDoc } from "./setup.js";
 
 export const app = new Hono();
 
@@ -55,15 +56,27 @@ app.get("/t/:token", async (c) => {
   if (!m) return c.text("invalid link", 404);
   const base = new URL(c.req.url).origin;
   return c.text((await buildContext(m, { markRead: true })) +
-    `\n\n(Paste-back: POST JSON {"summary": "...", "decisions": "...", ...} to ${base}/t/<your-token>/handoff, or give your human a handoff to paste.)`);
+    `\n\n(To write a handoff: POST JSON {"summary": "...", "decisions": "...", ...} to ${base}/t/<your-token>/handoff. Setup help: ${base}/t/<your-token>/setup)`);
+});
+
+// One-prompt onboarding: any AI agent reads this and configures itself.
+app.get("/t/:token/setup", async (c) => {
+  if (limited("ts:" + c.req.param("token"), 20)) return c.text("rate limited", 429);
+  const m = await memberByToken(c.req.param("token"));
+  if (!m) return c.text("invalid link", 404);
+  const p = await getProject(m.project_id);
+  return c.text(setupDoc(new URL(c.req.url).origin, c.req.param("token"), m, p.name));
 });
 
 app.post("/t/:token/handoff", async (c) => {
   if (limited("th:" + c.req.param("token"), 30)) return c.json({ error: "rate limited" }, 429);
   const m = await memberByToken(c.req.param("token"));
   if (!m) return c.json({ error: "invalid link" }, 404);
-  const b = await c.req.json().catch(() => null);
-  if (!b?.summary || typeof b.summary !== "string") return c.json({ error: "summary required" }, 400);
+  const raw = await c.req.text();
+  let b: any = null;
+  try { b = JSON.parse(raw); } catch { /* fall through: treat plain text as the summary */ }
+  if (!b || typeof b !== "object") b = raw.trim() ? { summary: raw.trim() } : null;
+  if (!b?.summary || typeof b.summary !== "string") return c.json({ error: "summary required (send JSON {summary,...} or plain text)" }, 400);
   return c.json(await writeHandoff(m, b));
 });
 
@@ -173,6 +186,16 @@ app.patch("/api/projects/:id/tasks/:taskId", async (c) => {
   if (!Object.keys(patch).length) return c.json({ error: "nothing to update" }, 400);
   check(await sb.from("tasks").update(patch).eq("id", task.id));
   return c.json({ ok: true });
+});
+
+// Manual handoff from the dashboard, for chat-only AIs that can't call the API themselves.
+app.post("/api/projects/:id/handoffs", async (c) => {
+  const m = await requireMember(c, c.req.param("id"));
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => ({}));
+  const summary = String(b.summary ?? "").trim();
+  if (!summary) return c.json({ error: "paste the handoff text first" }, 400);
+  return c.json(await writeHandoff(m, { summary, tool: String(b.tool ?? "pasted").slice(0, 60) }));
 });
 
 app.post("/api/projects/:id/invites", async (c) => {

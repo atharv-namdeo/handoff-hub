@@ -429,29 +429,37 @@ function teamTab(d,L){
 }
 
 function connectTab(d){
-  var r=S.revealed, tok=r?r.token:"<your-token>", origin=location.origin;
-  var label=h("input",{class:"field",placeholder:"Label, e.g. claude-code laptop",maxlength:"40",style:"max-width:260px"});
+  var r=S.revealed, origin=location.origin, tok=r?r.token:"<your-token>";
+  var label=h("input",{class:"field",placeholder:"Label, e.g. work laptop",maxlength:"40",style:"max-width:260px"});
+  var prompt="Set up Handoff Hub for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
   var claudeCmd='claude mcp add --transport http handoff '+origin+'/mcp --header "Authorization: Bearer '+tok+'"';
   var cursorJson=JSON.stringify({mcpServers:{handoff:{url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
   var vscodeJson=JSON.stringify({servers:{handoff:{type:"http",url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
-  var rule='At the start of every session call the handoff MCP tool get_context. Before you finish, call write_handoff with what you did, each decision and why, what you rejected, what is unfinished, and next steps. Never include secrets.';
-  var web=origin+"/t/"+tok;
+  var manual=h("textarea",{class:"field",rows:"5",placeholder:"Paste a handoff your AI wrote (from ChatGPT, Claude.ai, Gemini...)"});
   return h("div",{class:"stack",style:"gap:26px"},
-    h("div",{class:"step"},h("div",{class:"num"},"1"),h("div",null,h("h3",null,"Create your personal token"),
-      h("p",{class:"mut",style:"margin:0 0 10px"},"It identifies you and this project. Keep it private. You can revoke it any time."),
+    h("div",{class:"step"},h("div",{class:"num"},"1"),h("div",null,h("h3",null,"Create a token for this tool"),
+      h("p",{class:"mut",style:"margin:0 0 10px"},"One token per tool or computer, so you can revoke one without breaking the others."),
       h("div",{class:"row"},label,h("button",{class:"btn primary",onclick:function(){act(function(){return api("/projects/"+S.pid+"/tokens",{method:"POST",body:{label:label.value||"default"}}).then(function(x){S.revealed=x})})}},"Create token")),
-      r?h("div",{class:"warn",style:"margin-top:12px"},"Copy it now. For security it is shown only once, and the snippets below stop containing it when you leave this page."):null,
       (S.tokens&&S.tokens.length)?h("div",{class:"stack",style:"margin-top:14px;gap:8px"},S.tokens.map(function(t){
         return h("div",{class:"row"},h("span",{class:"mono"},t.prefix+"…"),h("span",{class:"mut grow"},t.label+" · created "+ago(t.created_at)),
           h("button",{class:"btn danger",onclick:function(){act(function(){return api("/projects/"+S.pid+"/tokens/"+t.id,{method:"DELETE"})},"Token revoked")}},"Revoke"))})):null)),
-    h("div",{class:"step"},h("div",{class:"num"},"2"),h("div",{class:"stack"},h("h3",{style:"margin-bottom:0"},"Connect your AI tool"),
-      h("div",null,h("label",{class:"lbl"},"Claude Code"),codeBlock(claudeCmd)),
-      h("div",null,h("label",{class:"lbl"},"Cursor: .cursor/mcp.json"),codeBlock(cursorJson)),
-      h("div",null,h("label",{class:"lbl"},"VS Code Copilot: .vscode/mcp.json"),codeBlock(vscodeJson)),
-      h("div",null,h("label",{class:"lbl"},"ChatGPT or Gemini (no MCP): tell the AI to read this link"),codeBlock(web)))),
-    h("div",{class:"step"},h("div",{class:"num"},"3"),h("div",null,h("h3",null,"Make it automatic"),
-      h("p",{class:"mut",style:"margin:0 0 10px"},"Add this to the repo's AGENTS.md, CLAUDE.md, or Cursor rules so every session reads and writes handoffs without being asked."),codeBlock(rule))));
+    h("div",{class:"step"},h("div",{class:"num"},"2"),h("div",{class:"stack",style:"gap:10px"},h("h3",{style:"margin:2px 0 0"},"Paste one prompt into your AI"),
+      r?[h("div",{class:"warn"},"Copy it now. The token inside is shown only once."),codeBlock(prompt),
+        h("p",{class:"mut",style:"margin:0"},"The AI reads the setup page, saves the token in a gitignored file, adds a rule to the repo's AGENTS.md / CLAUDE.md / GEMINI.md, and checks that it works. After that it reads context at the start of each session and writes a handoff at the end by itself.")]
+       :h("p",{class:"mut",style:"margin:0"},"Create a token in step 1 and the prompt appears here, ready to copy."),
+      h("p",{class:"faint",style:"margin:0;font-size:13px"},"Works with any agent that can read a URL and run commands or write files: Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor, Copilot agent mode. Chat-only AIs (ChatGPT, Claude.ai, Gemini) can read your context from the link but can't save handoffs themselves, so paste what they write below."))),
+    h("div",{class:"step"},h("div",{class:"num"},"3"),h("div",{class:"stack",style:"gap:10px"},h("h3",{style:"margin:2px 0 0"},"Add a handoff by hand"),
+      manual,h("div",null,h("button",{class:"btn",onclick:function(){var t=manual.value;act(function(){return api("/projects/"+S.pid+"/handoffs",{method:"POST",body:{summary:t}})},"Handoff added")}},"Add to timeline")))),
+    h("details",{class:"panel"},h("summary",{style:"cursor:pointer;font-weight:600"},"Advanced: connect over MCP instead"),
+      h("div",{class:"stack",style:"margin-top:14px"},
+        r?null:h("p",{class:"mut",style:"margin:0"},"Create a token first; the commands below then include it."),
+        h("div",null,h("label",{class:"lbl"},"Claude Code"),codeBlock(claudeCmd)),
+        h("div",null,h("label",{class:"lbl"},"Cursor: .cursor/mcp.json"),codeBlock(cursorJson)),
+        h("div",null,h("label",{class:"lbl"},"VS Code Copilot: .vscode/mcp.json"),codeBlock(vscodeJson)),
+        h("div",null,h("label",{class:"lbl"},"Any MCP client that only takes a URL (connectors in Claude.ai or ChatGPT; the token is in the URL, so treat the URL as a secret)"),codeBlock(origin+"/mcp?token="+tok)),
+        h("div",null,h("label",{class:"lbl"},"Read-only link for chat AIs"),codeBlock(origin+"/t/"+tok)))));
 }
+
 
 /* ---------- render ---------- */
 function render(){
