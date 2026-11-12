@@ -5,21 +5,22 @@ const safeUrl = (u: unknown) => (typeof u === "string" && /^https:\/\/[^\s"'<>]+
 const when = (iso?: string | null) => (iso ? new Date(iso).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "");
 
 const CSS = `
-:root{--bg:#f7f7f5;--card:#fff;--ink:#1b1b19;--mute:#6b6b66;--line:#e3e3df;--acc:#1f7a5c;--warn:#b4541a}
-@media (prefers-color-scheme:dark){:root{--bg:#151513;--card:#1d1d1a;--ink:#ecece8;--mute:#9a9a93;--line:#2e2e2a;--acc:#5fc8a2;--warn:#e39a62}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:920px;margin:0 auto;padding:28px 16px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:16px;margin:32px 0 10px}
-.sub{color:var(--mute);font-size:13px}.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:8px 0}
-pre{white-space:pre-wrap;word-break:break-word;margin:0;font:13.5px/1.6 ui-monospace,Consolas,monospace}
-code{font:13px ui-monospace,Consolas,monospace;background:var(--line);padding:1px 5px;border-radius:4px}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:12px;color:var(--mute);font-weight:600}.tw{overflow-x:auto}
-.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
-.tag.done{color:var(--acc);border-color:var(--acc)}.tag.blocked{color:var(--warn);border-color:var(--warn)}
-a{color:var(--acc)}ol{padding-left:20px}li{margin:6px 0}.cmd{display:block;padding:10px 12px;overflow-x:auto;white-space:pre}
+:root{color-scheme:dark;--bg:#0a0a0b;--card:#151517;--card2:#19191c;--ink:#ecebe7;--mute:#9a9893;--line:rgba(255,255,255,.07);--acc:#b9d3c8;--warn:#e3a07a;--sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:400 15px/1.65 var(--sans);letter-spacing:-.006em;-webkit-font-smoothing:antialiased;background:radial-gradient(1000px 560px at 10% -10%,rgba(255,255,255,.05),transparent 62%),var(--bg);background-attachment:fixed;min-height:100vh}
+main{max-width:940px;margin:0 auto;padding:64px 18px 96px}h1{font-size:clamp(28px,4.4vw,42px);font-weight:400;letter-spacing:-.04em;line-height:1.08;margin:0 0 10px}
+h2{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:500;color:var(--mute);margin:44px 0 14px}
+.sub{color:var(--mute);font-size:13px}.card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:20px;padding:18px 20px;margin:10px 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 1px 2px rgba(0,0,0,.5),0 18px 40px -18px rgba(0,0,0,.75)}
+pre{white-space:pre-wrap;word-break:break-word;margin:0;font:12.5px/1.65 var(--mono)}
+code{font:12.5px var(--mono);background:rgba(255,255,255,.06);padding:1px 6px;border-radius:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:500}.tw{overflow-x:auto}
+.tag{display:inline-block;font:11px var(--mono);padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap;background:rgba(255,255,255,.03)}
+.tag.done{color:var(--acc);border-color:rgba(185,211,200,.35)}.tag.blocked{color:var(--warn);border-color:rgba(227,160,122,.35)}
+a{color:var(--ink);text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}ol{padding-left:20px}li{margin:8px 0}
+.cmd{display:block;padding:14px 16px;overflow-x:auto;white-space:pre;background:#0c0c0e;border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.55)}
 `;
 const page = (title: string, body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0b"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
 
 type Share = {
   name: string; prd: string; prd_version: number; frozen: boolean;
