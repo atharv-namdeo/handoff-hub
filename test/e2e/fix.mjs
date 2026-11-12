@@ -125,6 +125,12 @@ r = await tok(Bo, "POST", "/resolve", { id: dOne, decline: true, note: "destruct
 s = await snap(); const disp = s.messages.find((x) => x.id === r.j.note_id);
 ok("declining an instruction to one person tells the sender (open dispute)", disp?.kind === "dispute" && disp.to_member_id === s.me.id && !disp.resolved_at && !!s.messages.find((x) => x.id === dOne).resolved_at, JSON.stringify(disp));
 
+// a one-person project: the sender's own acknowledgement closes it
+r = await call("solo", "POST", "/api/projects", { name: "Solo" }); const SP = "/api/projects/" + r.j.id;
+r = await call("solo", "POST", SP + "/messages", { body: "Everyone: solo check", kind: "directive" }); const dSolo = r.j.id;
+await call("solo", "PATCH", SP + "/messages/" + dSolo, { ack: true });
+r = await call("solo", "GET", SP); ok("in a one-person project the sender's own acknowledgement closes it", !!r.j.messages.find((x) => x.id === dSolo).resolved_at, JSON.stringify(r.j.messages[0]));
+
 // ---- 8. refusal names the dependency ----
 r = await tok(A1, "POST", "/task", { id: t2, status: "doing" }); ok("not-your-task refusal also names the dependency", r.s === 403 && /waits on #/.test(r.t), r.t);
 

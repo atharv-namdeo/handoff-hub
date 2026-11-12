@@ -923,8 +923,8 @@ function codeRefView(m,d){
 /* An instruction sent to everyone is acknowledged person by person. */
 function ackInfo(m,d){
   if(m.kind!=="directive"||m.to_member_id||m.parent_id) return null;
-  var a=Array.isArray(m.acks)?m.acks:[], need=d.members.filter(function(x){return x.id!==m.member_id});
-  return {n:need.filter(function(x){return a.indexOf(x.id)>=0}).length,total:need.length,mine:a.indexOf(d.me.id)>=0||d.me.id===m.member_id,
+  var a=Array.isArray(m.acks)?m.acks:[], need=d.members.length>1?d.members.filter(function(x){return x.id!==m.member_id}):d.members;
+  return {n:need.filter(function(x){return a.indexOf(x.id)>=0}).length,total:need.length,mine:a.indexOf(d.me.id)>=0||(d.me.id===m.member_id&&d.members.length>1),
     seen:need.filter(function(x){return a.indexOf(x.id)>=0}).map(function(x){return x.display_name}),
     wait:need.filter(function(x){return a.indexOf(x.id)<0}).map(function(x){return x.display_name}),
     notes:(Array.isArray(m.ack_notes)?m.ack_notes:[]).map(function(x){return {who:(memById(d,x.member_id)||{}).display_name||"member",note:x.note,declined:x.declined}})};

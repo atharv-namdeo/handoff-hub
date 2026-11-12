@@ -624,7 +624,9 @@ async function recordAck(m: Member, row: { id: number; member_id: string | null 
   check(await sb.from("message_acks").upsert({ message_id: row.id, member_id: m.id, note: note ? cleaner().text(note, 1000) || null : null, declined }, { onConflict: "message_id,member_id" }));
   const [members, acks] = await Promise.all([listMembers(m.project_id), sb.from("message_acks").select("member_id").eq("message_id", row.id).then((r) => check(r) as any[])]);
   const seen = new Set(acks.map((a) => a.member_id));
-  if (members.every((x) => seen.has(x.id) || x.id === row.member_id))
+  // Everyone but the sender; when the sender is the only member, their own acknowledgement is what counts.
+  const need = members.length > 1 ? members.filter((x) => x.id !== row.member_id) : members;
+  if (need.every((x) => seen.has(x.id)))
     check(await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", row.id).eq("project_id", m.project_id).is("resolved_at", null));
 }
 
@@ -1552,7 +1554,7 @@ export async function digestMarkdown(projectId: string, hoursRaw?: unknown): Pro
   const ackRows = forAllIds.length ? check(await sb.from("message_acks").select("message_id, member_id, declined").in("message_id", forAllIds)) as any[] : [];
   const seenLine = (x: Message) => {
     if (x.to_member_id) return `\n  waiting for ${x.to_name ?? "the recipient"}`;
-    const need = members.filter((p) => p.id !== x.member_id), got = ackRows.filter((a) => a.message_id === x.id);
+    const need = members.length > 1 ? members.filter((p) => p.id !== x.member_id) : members, got = ackRows.filter((a) => a.message_id === x.id);
     const has = (p: Member) => got.some((a) => a.member_id === p.id);
     const declined = got.filter((a) => a.declined).map((a) => nm.get(a.member_id) ?? FORMER);
     return `\n  seen by ${need.filter(has).length} of ${need.length}; waiting for ${need.filter((p) => !has(p)).map((p) => p.display_name).join(", ") || "nobody"}${declined.length ? `; declined by ${declined.join(", ")}` : ""}`;
