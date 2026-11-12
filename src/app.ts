@@ -1,15 +1,21 @@
 import { Hono, type Context } from "hono";
 import { randomBytes } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { sb, check, memberByToken, memberFor, getProject, recentHandoffs, tasksFor, hashToken, newRawToken, type Member } from "./db.js";
-import { buildMcpServer } from "./mcp.js";
-import { buildContext, writeHandoff } from "./service.js";
+import { sb, check, countOf, memberByToken, memberFor, getProject, hashToken, newRawToken, isMissingMigration, type Member } from "./db.js";
+import { buildMcpServer, MIGRATION_MSG } from "./mcp.js";
+import {
+  LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
+  createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
+  updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
+  projectSnapshot, exportMarkdown, logEvent,
+} from "./service.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc } from "./setup.js";
+import { installSh, installPs1 } from "./install.js";
 
 export const app = new Hono();
 
-const LIMITS = { projectsPerUser: 5, membersPerProject: 20, tokensPerMember: 5, tasksPerProject: 500 };
+// Size caps live in LIMITS (service.ts), next to the functions that enforce them.
 
 // Best-effort limiter (per serverless instance). Real protection comes from DB size caps; swap for Upstash later.
 const hits = new Map<string, number[]>();
@@ -25,11 +31,21 @@ function limited(key: string, max = 60, windowMs = 60_000) {
 const bearer = (c: Context) => c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
 const tokenOf = (c: Context) => c.req.query("token") ?? bearer(c);
 
+// Verified sign-ins are remembered for a minute, so each dashboard call skips one round trip to Supabase Auth.
+// Keyed by a hash of the JWT; a signed-out or expired token keeps working for at most that minute.
+const USER_TTL_MS = 60_000;
+type AuthUser = NonNullable<Awaited<ReturnType<typeof sb.auth.getUser>>["data"]["user"]>;
+const userCache = new Map<string, { user: AuthUser; at: number }>();
 async function userOf(c: Context) {
   const jwt = bearer(c);
   if (!jwt) return null;
+  const key = hashToken(jwt), hit = userCache.get(key), now = Date.now();
+  if (hit && now - hit.at < USER_TTL_MS) return hit.user;
   const { data } = await sb.auth.getUser(jwt);
-  return data.user ?? null;
+  if (!data.user) { userCache.delete(key); return null; }
+  if (userCache.size > 2000) userCache.clear();
+  userCache.set(key, { user: data.user, at: now });
+  return data.user;
 }
 
 // Public config for the browser. The anon key is public by design; RLS blocks it from every table.
@@ -49,35 +65,111 @@ app.all("/mcp", async (c) => {
   return transport.handleRequest(c.req.raw);
 });
 
-// ---- Plain-text brief for AIs with no MCP (ChatGPT/Gemini web) ----
+// ---- Token routes: plain HTTP for AIs with no MCP. The token in the path is the credential. ----
+async function tokenMember(c: Context, bucket: string, max = 60): Promise<Member | Response> {
+  const raw = c.req.param("token");
+  if (limited(bucket + ":" + raw, max)) return c.json({ error: "rate limited" }, 429);
+  return (await memberByToken(raw)) ?? c.json({ error: "invalid link" }, 404);
+}
+const isResp = (x: unknown): x is Response => x instanceof Response;
+const originOf = (c: Context) => new URL(c.req.url).origin;
+const TEXT = { "content-type": "text/plain; charset=utf-8" };
+
+// Accepts a JSON object, or plain text which becomes {[field]: text}.
+async function jsonOrText(c: Context, field: string): Promise<Record<string, unknown> | null> {
+  const raw = await c.req.text();
+  let b: unknown = null;
+  try { b = JSON.parse(raw); } catch { /* fall through: treat the body as plain text */ }
+  if (b && typeof b === "object" && !Array.isArray(b)) return b as Record<string, unknown>;
+  return raw.trim() ? { [field]: raw.trim() } : null;
+}
+
 app.get("/t/:token", async (c) => {
-  if (limited("t:" + c.req.param("token"))) return c.text("rate limited", 429);
-  const m = await memberByToken(c.req.param("token"));
-  if (!m) return c.text("invalid link", 404);
-  const base = new URL(c.req.url).origin;
-  return c.text((await buildContext(m, { markRead: true })) +
-    `\n\n(To write a handoff: POST JSON {"summary": "...", "decisions": "...", ...} to ${base}/t/<your-token>/handoff. Setup help: ${base}/t/<your-token>/setup)`);
+  const m = await tokenMember(c, "t");
+  if (isResp(m)) return m;
+  const base = originOf(c);
+  return c.text((await buildContext(m, { markRead: true, origin: base })) + `\nSetup help: ${base}/t/<your-token>/setup`);
 });
 
 // One-prompt onboarding: any AI agent reads this and configures itself.
 app.get("/t/:token/setup", async (c) => {
-  if (limited("ts:" + c.req.param("token"), 20)) return c.text("rate limited", 429);
-  const m = await memberByToken(c.req.param("token"));
-  if (!m) return c.text("invalid link", 404);
+  const m = await tokenMember(c, "ts", 20);
+  if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.text(setupDoc(new URL(c.req.url).origin, c.req.param("token"), m, p.name));
+  return c.text(setupDoc(originOf(c), c.req.param("token"), m, p.name));
+});
+
+// One-line installers: `curl ... | sh` and `irm ... | iex`.
+app.get("/t/:token/install.sh", async (c) => {
+  const m = await tokenMember(c, "ts", 20);
+  if (isResp(m)) return m;
+  const p = await getProject(m.project_id);
+  return c.body(installSh(originOf(c), c.req.param("token"), p.name, m.display_name), 200, TEXT);
+});
+app.get("/t/:token/install.ps1", async (c) => {
+  const m = await tokenMember(c, "ts", 20);
+  if (isResp(m)) return m;
+  const p = await getProject(m.project_id);
+  return c.body(installPs1(originOf(c), c.req.param("token"), p.name, m.display_name), 200, TEXT);
 });
 
 app.post("/t/:token/handoff", async (c) => {
-  if (limited("th:" + c.req.param("token"), 30)) return c.json({ error: "rate limited" }, 429);
-  const m = await memberByToken(c.req.param("token"));
-  if (!m) return c.json({ error: "invalid link" }, 404);
-  const raw = await c.req.text();
-  let b: any = null;
-  try { b = JSON.parse(raw); } catch { /* fall through: treat plain text as the summary */ }
-  if (!b || typeof b !== "object") b = raw.trim() ? { summary: raw.trim() } : null;
+  const m = await tokenMember(c, "th", 30);
+  if (isResp(m)) return m;
+  const b = await jsonOrText(c, "summary");
   if (!b?.summary || typeof b.summary !== "string") return c.json({ error: "summary required (send JSON {summary,...} or plain text)" }, 400);
-  return c.json(await writeHandoff(m, b));
+  return c.json(await writeHandoff(m, b as { summary: string }));
+});
+
+app.post("/t/:token/message", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await jsonOrText(c, "body");
+  if (!b?.body || typeof b.body !== "string") return c.json({ error: "body required (send JSON {body, kind?, to?, reply_to?, task_id?, handoff_id?} or plain text)" }, 400);
+  return c.json(await postMessage(m, b as { body: string }, "ai"));
+});
+
+app.get("/t/:token/messages", async (c) => {
+  const m = await tokenMember(c, "t");
+  if (isResp(m)) return m;
+  return c.text(await readMessages(m, c.req.query("limit")));
+});
+
+app.post("/t/:token/task", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => ({}));
+  const r = await updateTaskStatus(m, b?.id ?? b?.task_id, b?.status, "ai");
+  return c.json({ ok: true, id: r.id, status: r.status, notice: await controlNotice(m) });
+});
+
+app.get("/t/:token/search", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.text(await searchText(m, c.req.query("q")));
+});
+
+// "I am about to edit these files": saves the claim and reports teammates already in them.
+app.post("/t/:token/status", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await jsonOrText(c, "working_on");
+  if (!b) return c.json({ error: "send JSON {working_on, files?: [paths], repo?} or plain text" }, 400);
+  return c.json(await setStatus(m, b.working_on ?? "", b.files, b.repo, b.model));
+});
+
+// An AI reports an instruction (or a question / dispute addressed to it) as handled.
+app.post("/t/:token/resolve", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => ({}));
+  return c.json(await resolveAddressed(m, b?.id, b?.note));
+});
+
+app.get("/t/:token/decisions", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.text(await decisionsText(m, c.req.query("q")));
 });
 
 // ---- Dashboard API (Supabase JWT) ----
@@ -90,13 +182,27 @@ app.use("/api/*", async (c, next) => {
 });
 const U = (c: Context) => c.get("user" as never) as { id: string; user_metadata?: any };
 
-async function requireMember(c: Context, projectId: string, leader = false): Promise<Member | Response> {
-  const m = await memberFor(U(c).id, projectId);
+// Every /api/projects/:id route starts here: the caller must be a member of that project, and every
+// service call below takes this Member, so nothing is read or written outside m.project_id.
+async function requireMember(c: Context, projectId: string | undefined, leader = false): Promise<Member | Response> {
+  const m = isUuid(projectId) ? await memberFor(U(c).id, projectId) : null;
   if (!m) return c.json({ error: "not a member" }, 403);
   if (leader && m.role !== "leader") return c.json({ error: "leader only" }, 403);
   return m;
 }
-const isResp = (x: unknown): x is Response => x instanceof Response;
+const body = (c: Context) => c.req.json().then((b) => (b && typeof b === "object" && !Array.isArray(b) ? b : {})).catch(() => ({})) as Promise<Record<string, any>>;
+const githubLogin = (c: Context) => { const v = U(c).user_metadata?.user_name; return typeof v === "string" && /^[A-Za-z0-9-]{1,39}$/.test(v) ? v : null; };
+const displayName = (c: Context, given: unknown, fallback: string) =>
+  String(given ?? U(c).user_metadata?.user_name ?? fallback).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60) || fallback;
+
+// Shorthand for the common shape: check membership, then hand the Member to one service function.
+const route = (needLeader: boolean, fn: (m: Member, c: Context) => Promise<unknown>) => async (c: Context) => {
+  const m = await requireMember(c, c.req.param("id"), needLeader);
+  if (isResp(m)) return m;
+  return c.json((await fn(m, c)) as object);
+};
+const member = (fn: (m: Member, c: Context) => Promise<unknown>) => route(false, fn);
+const leader = (fn: (m: Member, c: Context) => Promise<unknown>) => route(true, fn);
 
 app.get("/api/projects", async (c) => {
   const rows = check(await sb.from("members").select("role, project:projects(id, name)").eq("user_id", U(c).id)) as any[];
@@ -104,148 +210,128 @@ app.get("/api/projects", async (c) => {
 });
 
 app.post("/api/projects", async (c) => {
-  const b = await c.req.json().catch(() => ({}));
-  const name = String(b.name ?? "").trim().slice(0, 80);
+  const b = await body(c);
+  const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!name) return c.json({ error: "name required" }, 400);
-  const { count } = await sb.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", U(c).id);
-  if ((count ?? 0) >= LIMITS.projectsPerUser) return c.json({ error: `limit: ${LIMITS.projectsPerUser} projects per user on the free plan` }, 403);
+  if (await countOf(sb.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", U(c).id)) >= LIMITS.projectsPerUser)
+    return c.json({ error: `limit: ${LIMITS.projectsPerUser} projects per user on the free plan` }, 403);
   const p = check(await sb.from("projects").insert({ name, owner_id: U(c).id }).select("id").single()) as { id: string };
-  const display = String(b.display_name ?? U(c).user_metadata?.user_name ?? "me").slice(0, 60);
-  check(await sb.from("members").insert({ project_id: p.id, user_id: U(c).id, display_name: display, role: "leader" }));
+  check(await sb.from("members").insert({ project_id: p.id, user_id: U(c).id, display_name: displayName(c, b.display_name, "me"), role: "leader", github_login: githubLogin(c) }));
   return c.json({ id: p.id });
 });
 
-app.get("/api/projects/:id", async (c) => {
-  const id = c.req.param("id");
-  const m = await requireMember(c, id);
-  if (isResp(m)) return m;
-  const [project, tasks, handoffs, members] = await Promise.all([
-    getProject(id), tasksFor(id), recentHandoffs(id, { limit: 50 }),
-    sb.from("members").select("id, display_name, role").eq("project_id", id).then((r) => check(r)),
-  ]);
-  return c.json({ me: m, project, tasks, handoffs, members });
-});
+app.get("/api/projects/:id", member((m) => projectSnapshot(m)));
+app.patch("/api/projects/:id", leader(async (m, c) => updateProject(m, await body(c))));
+app.post("/api/projects/:id/webhook/test", leader((m) => testWebhook(m)));
+app.delete("/api/projects/:id", member((m) => deleteProject(m))); // owner only, enforced in deleteProject
 
-app.put("/api/projects/:id/prd", async (c) => {
-  const id = c.req.param("id");
-  const m = await requireMember(c, id, true);
-  if (isResp(m)) return m;
-  const b = await c.req.json().catch(() => ({}));
-  const prd = String(b.prd ?? "").slice(0, 50000);
-  const p = await getProject(id);
-  check(await sb.from("projects").update({ prd, prd_version: p.prd_version + 1 }).eq("id", id));
-  return c.json({ ok: true, prd_version: p.prd_version + 1 });
-});
+app.put("/api/projects/:id/prd", leader(async (m, c) => updatePrd(m, (await body(c)).prd ?? "")));
+app.get("/api/projects/:id/prd/versions", member((m) => prdVersions(m.project_id)));
+app.get("/api/projects/:id/prd/versions/:v", member((m, c) => prdVersion(m.project_id, c.req.param("v"))));
 
-app.post("/api/projects/:id/tasks", async (c) => {
-  const id = c.req.param("id");
-  const m = await requireMember(c, id, true);
-  if (isResp(m)) return m;
-  const b = await c.req.json().catch(() => ({}));
-  const title = String(b.title ?? "").trim().slice(0, 200);
-  if (!title) return c.json({ error: "title required" }, 400);
-  const { count } = await sb.from("tasks").select("id", { count: "exact", head: true }).eq("project_id", id);
-  if ((count ?? 0) >= LIMITS.tasksPerProject) return c.json({ error: "task limit reached" }, 403);
-  let assignee: string | null = null;
-  if (b.assignee_id) {
-    const { data } = await sb.from("members").select("id").eq("id", b.assignee_id).eq("project_id", id).maybeSingle();
-    assignee = data?.id ?? null;
-  }
-  const t = check(await sb.from("tasks").insert({
-    project_id: id, title, details: String(b.details ?? "").slice(0, 5000), repo: b.repo ? String(b.repo).slice(0, 200) : null, assignee_id: assignee,
-  }).select("id").single()) as { id: number };
-  return c.json(t);
-});
+app.post("/api/projects/:id/tasks", member(async (m, c) => {
+  const b = await body(c);
+  return createTask(m, { title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint });
+}));
+app.post("/api/projects/:id/tasks/import", leader(async (m, c) => importTasks(m, (await body(c)).markdown)));
+app.patch("/api/projects/:id/tasks/:taskId", member(async (m, c) => {
+  const b = await body(c);
+  await updateTask(m, c.req.param("taskId"), {
+    status: b.status, title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint,
+  }, "human");
+  return { ok: true };
+}));
+app.delete("/api/projects/:id/tasks/:taskId", member((m, c) => deleteTask(m, c.req.param("taskId"))));
 
-app.patch("/api/projects/:id/tasks/:taskId", async (c) => {
-  const id = c.req.param("id");
-  const m = await requireMember(c, id);
-  if (isResp(m)) return m;
-  const b = await c.req.json().catch(() => ({}));
-  const { data: task } = await sb.from("tasks").select("*").eq("id", Number(c.req.param("taskId"))).eq("project_id", id).maybeSingle();
-  if (!task) return c.json({ error: "not found" }, 404);
-  const patch: Record<string, unknown> = {};
-  const isLeader = m.role === "leader";
-  if (b.status !== undefined) {
-    if (!["todo", "doing", "review", "blocked", "done"].includes(b.status)) return c.json({ error: "bad status" }, 400);
-    if (!isLeader && task.assignee_id !== m.id) return c.json({ error: "only the assignee or leader" }, 403);
-    patch.status = b.status;
-  }
-  if (isLeader) {
-    if (b.title !== undefined) patch.title = String(b.title).slice(0, 200);
-    if (b.details !== undefined) patch.details = String(b.details).slice(0, 5000);
-    if (b.assignee_id !== undefined) {
-      if (b.assignee_id === null) patch.assignee_id = null;
-      else {
-        const { data } = await sb.from("members").select("id").eq("id", b.assignee_id).eq("project_id", id).maybeSingle();
-        if (!data) return c.json({ error: "assignee not in project" }, 400);
-        patch.assignee_id = data.id;
-      }
-    }
-  }
-  if (!Object.keys(patch).length) return c.json({ error: "nothing to update" }, 400);
-  check(await sb.from("tasks").update(patch).eq("id", task.id));
-  return c.json({ ok: true });
-});
-
+app.get("/api/projects/:id/handoffs", member((m, c) =>
+  listHandoffs(m.project_id, { q: c.req.query("q"), member: c.req.query("member"), limit: c.req.query("limit"), before: c.req.query("before") })));
 // Manual handoff from the dashboard, for chat-only AIs that can't call the API themselves.
-app.post("/api/projects/:id/handoffs", async (c) => {
-  const m = await requireMember(c, c.req.param("id"));
-  if (isResp(m)) return m;
-  const b = await c.req.json().catch(() => ({}));
-  const summary = String(b.summary ?? "").trim();
-  if (!summary) return c.json({ error: "paste the handoff text first" }, 400);
-  return c.json(await writeHandoff(m, { summary, tool: String(b.tool ?? "pasted").slice(0, 60) }));
-});
+app.post("/api/projects/:id/handoffs", member(async (m, c) => {
+  const b = await body(c);
+  if (!String(b.summary ?? "").trim()) throw new HubError(400, "paste the handoff text first");
+  return writeHandoff(m, {
+    summary: b.summary, decisions: b.decisions, rejected: b.rejected, in_progress: b.in_progress, next_steps: b.next_steps,
+    gotchas: b.gotchas, refs: b.refs, files: b.files, affects: b.affects, model: b.model, repo: b.repo, tool: b.tool || "pasted",
+  });
+}));
+app.get("/api/projects/:id/stats", member((m) => projectStats(m.project_id)));
+app.get("/api/projects/:id/decisions", member((m, c) => listDecisions(m.project_id, c.req.query("q"))));
+app.delete("/api/projects/:id/handoffs/:hid", member((m, c) => deleteHandoff(m, c.req.param("hid"))));
 
-app.post("/api/projects/:id/invites", async (c) => {
-  const id = c.req.param("id");
-  const m = await requireMember(c, id, true);
-  if (isResp(m)) return m;
+app.post("/api/projects/:id/messages", member(async (m, c) => {
+  const b = await body(c);
+  const r = await postMessage(m, { body: b.body, kind: b.kind, to_member_id: b.to_member_id, handoff_id: b.handoff_id, task_id: b.task_id, parent_id: b.parent_id, code_ref: b.code_ref, code_snippet: b.code_snippet }, "human");
+  return { id: r.id };
+}));
+app.patch("/api/projects/:id/messages/:mid", member(async (m, c) => {
+  const b = await body(c);
+  if (b.pinned !== undefined) await pinMessage(m, c.req.param("mid"), b.pinned);
+  if (b.resolved !== undefined || b.pinned === undefined) await resolveMessage(m, c.req.param("mid"), b.resolved);
+  return { ok: true };
+}));
+app.get("/api/projects/:id/files", member((m) => fileActivity(m.project_id)));
+app.delete("/api/projects/:id/messages/:mid", member((m, c) => deleteMessage(m, c.req.param("mid"))));
+
+app.post("/api/projects/:id/repos", member(async (m, c) => addRepo(m, await body(c))));
+app.patch("/api/projects/:id/repos/:rid", leader(async (m, c) => updateRepo(m, c.req.param("rid"), await body(c))));
+app.delete("/api/projects/:id/repos/:rid", leader((m, c) => deleteRepo(m, c.req.param("rid"))));
+
+app.patch("/api/projects/:id/members/:mid", member(async (m, c) => updateMember(m, c.req.param("mid"), await body(c))));
+app.delete("/api/projects/:id/members/:mid", member((m, c) => removeMember(m, c.req.param("mid"))));
+
+app.post("/api/projects/:id/invites", leader(async (m, c) => {
   const code = randomBytes(9).toString("base64url");
-  check(await sb.from("invites").insert({ code, project_id: id, created_by: U(c).id }));
-  return c.json({ code });
-});
+  check(await sb.from("invites").insert({ code, project_id: m.project_id, created_by: U(c).id }));
+  return { code };
+}));
 
 app.post("/api/join", async (c) => {
-  const b = await c.req.json().catch(() => ({}));
-  const { data: inv } = await sb.from("invites").select("*").eq("code", String(b.code ?? "")).maybeSingle();
+  const b = await body(c);
+  const code = String(b.code ?? "");
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(code)) return c.json({ error: "invite invalid or expired" }, 400);
+  const inv = check(await sb.from("invites").select("*").eq("code", code).maybeSingle()) as any;
   if (!inv || new Date(inv.expires_at) < new Date()) return c.json({ error: "invite invalid or expired" }, 400);
   const existing = await memberFor(U(c).id, inv.project_id);
   if (existing) return c.json({ id: inv.project_id });
-  const { count } = await sb.from("members").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id);
-  if ((count ?? 0) >= LIMITS.membersPerProject) return c.json({ error: "project is full" }, 403);
-  const display = String(b.display_name ?? U(c).user_metadata?.user_name ?? "member").slice(0, 60);
-  check(await sb.from("members").insert({ project_id: inv.project_id, user_id: U(c).id, display_name: display, role: "member" }));
+  if (await countOf(sb.from("members").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id)) >= LIMITS.membersPerProject)
+    return c.json({ error: "project is full" }, 403);
+  const display = displayName(c, b.display_name, "member");
+  const row = check(await sb.from("members").insert({ project_id: inv.project_id, user_id: U(c).id, display_name: display, role: "member", github_login: githubLogin(c) }).select("id").single()) as { id: string };
+  await logEvent(inv.project_id, row.id, "member_joined", `member:${row.id}`, `${display} joined the project`);
   return c.json({ id: inv.project_id });
 });
 
-app.get("/api/projects/:id/tokens", async (c) => {
-  const m = await requireMember(c, c.req.param("id"));
-  if (isResp(m)) return m;
-  return c.json(check(await sb.from("api_tokens").select("id, prefix, label, created_at").eq("member_id", m.id).is("revoked_at", null)));
-});
+app.get("/api/projects/:id/tokens", member(async (m) =>
+  check(await sb.from("api_tokens").select("id, prefix, label, created_at, last_used_at").eq("member_id", m.id).is("revoked_at", null).order("created_at"))));
 
-app.post("/api/projects/:id/tokens", async (c) => {
-  const m = await requireMember(c, c.req.param("id"));
-  if (isResp(m)) return m;
-  const { count } = await sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null);
-  if ((count ?? 0) >= LIMITS.tokensPerMember) return c.json({ error: "too many active tokens; revoke one" }, 403);
-  const b = await c.req.json().catch(() => ({}));
+app.post("/api/projects/:id/tokens", member(async (m, c) => {
+  if (await countOf(sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null)) >= LIMITS.tokensPerMember)
+    throw new HubError(403, "too many active tokens; revoke one");
+  const b = await body(c);
   const raw = newRawToken();
   check(await sb.from("api_tokens").insert({ member_id: m.id, token_hash: hashToken(raw), prefix: raw.slice(0, 7), label: String(b.label ?? "default").slice(0, 40) }));
-  const base = new URL(c.req.url).origin;
-  return c.json({ token: raw, mcp_url: `${base}/mcp`, web_link: `${base}/t/${raw}` }); // shown once
-});
+  const base = originOf(c);
+  return { token: raw, mcp_url: `${base}/mcp`, web_link: `${base}/t/${raw}` }; // shown once
+}));
 
-app.delete("/api/projects/:id/tokens/:tokenId", async (c) => {
+app.delete("/api/projects/:id/tokens/:tokenId", member(async (m, c) => {
+  const tid = c.req.param("tokenId");
+  if (!isUuid(tid)) throw new HubError(404, "token not found");
+  check(await sb.from("api_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", tid).eq("member_id", m.id));
+  return { ok: true };
+}));
+
+app.get("/api/projects/:id/export.md", async (c) => {
   const m = await requireMember(c, c.req.param("id"));
   if (isResp(m)) return m;
-  check(await sb.from("api_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", c.req.param("tokenId")).eq("member_id", m.id));
-  return c.json({ ok: true });
+  const { name, markdown } = await exportMarkdown(m);
+  const file = name.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "project";
+  return c.body(markdown, 200, { "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${file}-handoff-hub.md"` });
 });
 
 app.onError((e, c) => {
+  if (e instanceof HubError) return c.json({ error: e.message }, e.status);
+  if (isMissingMigration(e)) return c.json({ error: MIGRATION_MSG }, 503);
   console.error(e);
   return c.json({ error: "server error" }, 500);
 });

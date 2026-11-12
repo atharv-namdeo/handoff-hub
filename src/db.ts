@@ -8,67 +8,110 @@ if (!url || !serviceKey) throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_
 // Server-side only. The service-role key bypasses RLS, so every query here must scope by project/member itself.
 export const sb = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
-export type Member = { id: string; project_id: string; user_id: string; display_name: string; role: "leader" | "member" };
+export type Member = {
+  id: string; project_id: string; user_id: string; display_name: string; role: "leader" | "member";
+  github_login?: string | null; last_seen_at?: string | null; last_tool?: string | null; working_on?: string | null;
+  working_files?: string | null; working_repo?: string | null; working_since?: string | null;
+  paused?: boolean; last_model?: string | null;
+  /** Set only when the caller authenticated with an API token: which terminal this is. */
+  token_id?: string; token_label?: string | null;
+};
 export type Handoff = {
-  id: number; project_id: string; member_id: string; member_name?: string; tool: string | null; repo: string | null;
+  id: number; project_id: string; member_id: string | null; member_name?: string; tool: string | null; repo: string | null;
   summary: string; decisions: string | null; rejected: string | null; in_progress: string | null;
-  next_steps: string | null; gotchas: string | null; refs: string | null; redactions: number; created_at: string;
+  next_steps: string | null; gotchas: string | null; refs: string | null; files?: string | null; affects?: string | null; model?: string | null;
+  redactions: number; created_at: string;
 };
 export type Task = {
-  id: number; project_id: string; title: string; details: string; repo: string | null;
-  assignee_id: string | null; assignee?: string | null; status: string;
+  id: number; project_id: string; title: string; details: string; repo: string | null; branch: string | null;
+  priority: string; due_date: string | null; status: string; assignee_id: string | null; assignee?: string | null;
+  created_by: string | null; model_hint?: string | null; updated_at: string; created_at: string;
 };
+export type Project = { id: string; name: string; prd: string; prd_version: number; owner_id: string; webhook_url: string | null;
+  rules: string; model_policy: string; frozen: boolean; freeze_note: string | null;
+};
+export type Reads = { last_handoff_id: number; last_message_id: number; last_prd_version: number };
 
 export const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
 export const newRawToken = () => "hh_" + randomBytes(24).toString("base64url");
 
-function check<T>(r: { data: T | null; error: { message: string } | null }): T {
-  if (r.error) throw new Error(r.error.message);
+// Keeps the Postgres / PostgREST error code so app.onError can tell "migration not run" from a real failure.
+export class DbError extends Error {
+  code?: string;
+  constructor(e: { message: string; code?: string }) { super(e.message); this.code = e.code; }
+}
+// undefined_table, undefined_column, and PostgREST's schema-cache misses for a column / a table.
+const MIGRATION_CODES = new Set(["42P01", "42703", "PGRST204", "PGRST205"]);
+export const isMissingMigration = (e: unknown) => MIGRATION_CODES.has((e as { code?: string } | null)?.code ?? "");
+
+function check<T>(r: { data: T | null; error: { message: string; code?: string } | null }): T {
+  if (r.error) throw new DbError(r.error);
   return r.data as T;
 }
 
+// For `select(..., { count: "exact", head: true })`. A failed count must not read as 0 and wave a size cap through.
+export async function countOf(q: PromiseLike<{ count: number | null; error: { message: string; code?: string } | null }>): Promise<number> {
+  const r = await q;
+  if (r.error) throw new DbError(r.error);
+  return r.count ?? 0;
+}
+
+const PRESENCE_MS = 60_000;
+
+// Token auth. Also records presence, at most once a minute per token / member.
 export async function memberByToken(raw: string | undefined | null): Promise<Member | null> {
-  if (!raw) return null;
-  const { data } = await sb
+  if (!raw || raw.length > 200) return null;
+  const { data, error } = await sb
     .from("api_tokens")
-    .select("member:members(id, project_id, user_id, display_name, role)")
+    .select("id, label, last_used_at, member:members(*)")
     .eq("token_hash", hashToken(raw))
     .is("revoked_at", null)
     .maybeSingle();
-  return ((data as any)?.member as Member) ?? null;
+  if (error) {
+    if (isMissingMigration(error)) throw new DbError(error);
+    return null;
+  }
+  const row = data as any;
+  const m = (row?.member as Member) ?? null;
+  if (!m) return null;
+  const now = Date.now();
+  const stale = (t?: string | null) => !t || now - Date.parse(t) > PRESENCE_MS;
+  const iso = new Date(now).toISOString();
+  try { // awaited (serverless kills un-awaited work) but never fatal
+    await Promise.all([
+      stale(row.last_used_at) ? sb.from("api_tokens").update({ last_used_at: iso }).eq("id", row.id) : null,
+      stale(m.last_seen_at) ? sb.from("members").update({ last_seen_at: iso }).eq("id", m.id) : null,
+    ]);
+  } catch { /* presence is best-effort */ }
+  return { ...m, token_id: row.id, token_label: row.label ?? null };
 }
 
 export async function memberFor(userId: string, projectId: string): Promise<Member | null> {
-  const { data } = await sb.from("members").select("*").eq("user_id", userId).eq("project_id", projectId).maybeSingle();
+  const { data, error } = await sb.from("members").select("*").eq("user_id", userId).eq("project_id", projectId).maybeSingle();
+  if (error && isMissingMigration(error)) throw new DbError(error);
   return (data as Member) ?? null;
 }
 
-export async function getProject(id: string) {
-  return check(await sb.from("projects").select("*").eq("id", id).single()) as { id: string; name: string; prd: string; prd_version: number; owner_id: string };
+export async function getProject(id: string): Promise<Project> {
+  return check(await sb.from("projects").select("*").eq("id", id).single()) as Project;
 }
 
-export async function recentHandoffs(projectId: string, opts: { limit?: number } = {}): Promise<Handoff[]> {
-  const rows = check(
-    await sb.from("handoffs").select("*, member:members(display_name)").eq("project_id", projectId)
-      .order("id", { ascending: false }).limit(opts.limit ?? 10)
-  ) as any[];
-  return rows.map(({ member, ...h }) => ({ ...h, member_name: member?.display_name }));
+export async function listMembers(projectId: string): Promise<Member[]> {
+  return check(await sb.from("members")
+    .select("id, project_id, user_id, display_name, role, github_login, last_seen_at, last_tool, working_on, working_files, working_repo, working_since, paused, last_model")
+    .eq("project_id", projectId).order("created_at")) as Member[];
 }
 
-export async function tasksFor(projectId: string, assigneeId?: string): Promise<Task[]> {
-  let q = sb.from("tasks").select("*, assignee:members(display_name)").eq("project_id", projectId).order("id");
-  if (assigneeId) q = q.eq("assignee_id", assigneeId);
-  const rows = check(await q) as any[];
-  return rows.map(({ assignee, ...t }) => ({ ...t, assignee: assignee?.display_name ?? null }));
+export async function getReads(memberId: string): Promise<Reads> {
+  const d = check(await sb.from("reads").select("last_handoff_id, last_message_id, last_prd_version").eq("member_id", memberId).maybeSingle()) as Reads | null;
+  return { last_handoff_id: d?.last_handoff_id ?? 0, last_message_id: d?.last_message_id ?? 0, last_prd_version: d?.last_prd_version ?? 0 };
 }
 
-export async function lastRead(memberId: string): Promise<number> {
-  const { data } = await sb.from("reads").select("last_handoff_id").eq("member_id", memberId).maybeSingle();
-  return (data as any)?.last_handoff_id ?? 0;
-}
-
-export async function setLastRead(memberId: string, id: number) {
-  check(await sb.from("reads").upsert({ member_id: memberId, last_handoff_id: id }));
+// Markers only ever move forward. Columns not named in `next` are left as they are.
+export async function advanceReads(memberId: string, cur: Reads, next: Partial<Reads>) {
+  const patch: Partial<Reads> = {};
+  for (const k of Object.keys(next) as (keyof Reads)[]) if ((next[k] ?? 0) > cur[k]) patch[k] = next[k];
+  if (Object.keys(patch).length) check(await sb.from("reads").upsert({ member_id: memberId, ...patch }));
 }
 
 export { check };

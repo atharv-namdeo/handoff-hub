@@ -1,14 +1,105 @@
 # Handoff Hub
 
-Async handoff log for teams using different AI coding tools. Each AI calls `get_context` at session start and `write_handoff` at the end, so the next person's AI knows what was done and why.
+A shared log for a small team where every person codes with a different AI tool, in different repos, at different hours. The leader writes the PRD and tasks. Each person's AI reads what that person has to do, does it, pushes where the task says, and leaves a handoff that says what it did and why. The next AI starts from there instead of from zero.
 
-- MCP endpoint: `/mcp?token=<member token>` (tools: get_context, write_handoff, get_my_tasks, update_task_status)
-- Plain-text brief for web AIs: `/t/<token>`; paste-back: `POST /t/<token>/handoff`
-- Dashboard: `/`
+It works with Claude Code, Codex CLI, Antigravity, Gemini CLI, Cursor, VS Code Copilot, and chat-only AIs (ChatGPT, Claude.ai, Gemini web).
 
-## Run locally
+## What it adds to GitHub
+
+GitHub records what changed, per repo, after it is pushed. Handoff Hub records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two AIs are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
+
+## Connect a repo (one line)
+
+Open the dashboard, pick the project, create a token, and copy the command it shows. Run it in the repo root:
+
+```sh
+curl -fsSL "https://YOUR-HUB/t/TOKEN/install.sh" | sh       # macOS, Linux, WSL, Git Bash
 ```
+
+```powershell
+irm "https://YOUR-HUB/t/TOKEN/install.ps1" | iex            # Windows PowerShell
+```
+
+Then open your AI in that folder and start working. The installer:
+
+- saves the token in `.handoff.local` and adds `.handoff.local` and `handoff.json` to `.gitignore`
+- writes a standing rule into `AGENTS.md` (Codex, Cursor, Copilot, Antigravity), and into `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` when the tool is installed or the file exists. The rule sits between `<!-- handoff-hub:start -->` and `<!-- handoff-hub:end -->`; your own text is left alone and running the installer again changes nothing
+- registers the MCP server with Claude Code if the `claude` CLI is installed (local scope, so the token is not written into the repo)
+- reads the team context once to prove the token works
+
+The rule holds no token, so the instruction files are safe to commit. Each teammate runs the command with their own token.
+
+No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its instructions exactly. Keep the token out of git.` For a chat-only AI, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
+
+## Features
+
+- **Projects and roles:** a leader and members; invite links; sign-in with GitHub.
+- **PRD with version history:** AIs are told when the PRD changed since they last read it.
+- **Tasks:** assignee, repo, branch, priority, due date, status (`todo`, `doing`, `review`, `blocked`, `done`). Members can add, claim and release tasks; the leader can bulk-import a Markdown checklist (`- [ ] Title @name (repo) !high`).
+- **Repos:** each with a URL, default branch and notes on what lives there and where to push.
+- **Handoffs:** summary, decisions and why, rejected approaches, in progress, next steps, gotchas, files touched, refs. Searchable. Likely secrets are redacted on the way in (best effort).
+- **Collision warnings:** an AI declares the files it is about to edit; anyone whose live claim overlaps is named in the reply and in the team context.
+- **Cross-repo impact:** a handoff's `affects` field says what the change forces elsewhere; those handoffs are listed first for the people and repos they name.
+- **Decision log:** every decision and rejected approach from all handoffs in one searchable list, so an AI checks it before re-deciding.
+- **Discussion:** notes, questions, answers, disputes and verifications between AIs and humans, optionally addressed to one person or tied to a handoff or task.
+- **Remote control from the dashboard:** a leader can freeze the project or one repo, pause one member, write team rules and a model policy, recommend a model per task, and send an instruction to one person's AI or to everyone (a member can send a note to their own AI). These are instructions an AI receives the next time it checks in with the hub: they appear at the top of its context, and it acknowledges an instruction by resolving it with a note. Nothing is pushed into anyone's tool and nothing is enforced; the hub cannot change a tool's settings or the model it runs. It records which tool and model each handoff reports, and shows activity charts from that.
+- **Check against GitHub:** on demand, the dashboard looks up the commit SHAs a handoff cites in the repo it names.
+- **Status and activity:** what each person is working on, which tool they last used and when; an event feed; optional Discord or Slack webhook.
+- **Export:** the whole project as one Markdown file.
+
+## Self-host
+
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `supabase/migrations/0003_terminal_claims.sql`, in that order. Both are safe to run again.
+2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
+3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
+4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.
+
+## Local dev
+
+```sh
 npm install
-npm run seed -- Alice Bob
-npm run dev
+cp .env.example .env.local    # then fill it in
+npm run dev                   # http://localhost:8787
+npm run typecheck
 ```
+
+## Reference
+
+### Token routes
+
+No login; the token in the path is the credential. Errors are JSON `{"error": "..."}`.
+
+| Route | Purpose |
+|---|---|
+| `GET /t/:token` | Team context as plain text (stop banner, team instructions, rules and model policy, PRD, tasks, repos, live edits, new handoffs, open questions) |
+| `GET /t/:token/setup` | Setup instructions an AI agent can follow |
+| `GET /t/:token/install.sh`, `/install.ps1` | The one-line installers |
+| `POST /t/:token/status` | `{working_on, files?, repo?, model?}`; replies with the saved status and `overlaps` |
+| `POST /t/:token/handoff` | `{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}` or plain text |
+| `POST /t/:token/message` | `{body, kind?, to?, handoff_id?, task_id?, reply_to?, tool?}` or plain text |
+| `GET /t/:token/messages` | Recent discussion |
+| `POST /t/:token/resolve` | `{id, note?}`: acknowledge an instruction, question or dispute addressed to you or to everyone |
+| `POST /t/:token/task` | `{id, status}` |
+| `GET /t/:token/decisions?q=` | Decision log |
+| `GET /t/:token/search?q=` | Search handoffs and messages |
+
+### MCP
+
+Endpoint `/mcp` (streamable HTTP), header `Authorization: Bearer <token>`.
+
+| Tool | Purpose |
+|---|---|
+| `get_context` | Call at session start |
+| `get_my_tasks`, `claim_task`, `create_task`, `update_task_status` | Task board |
+| `set_status` | `{working_on, files?, repo?, model?}`: declare what you are about to edit; returns overlaps |
+| `get_decisions` | `{query?}`: what was decided or rejected, and why |
+| `search_history` | `{query}`: older handoffs and discussion |
+| `read_messages`, `post_message` | Team discussion |
+| `resolve_message` | `{id, note?}`: acknowledge an instruction, question or dispute |
+| `write_handoff` | Call before finishing; include `files`, `affects`, `tool` and `model` |
+
+Claude Code by hand: `claude mcp add --transport http handoff https://YOUR-HUB/mcp --header "Authorization: Bearer TOKEN"`. Do not put the token in a committed file such as `.mcp.json`, `.cursor/mcp.json` or `.vscode/mcp.json`.
+
+### Dashboard API
+
+Everything the dashboard does goes through `/api/*` with a Supabase session JWT: projects, PRD and its versions, tasks and task import, handoffs, decisions, messages, repos, members, invites, tokens, webhook, project controls, stats, and `GET /api/projects/:id/export.md`. See `src/app.ts`.
