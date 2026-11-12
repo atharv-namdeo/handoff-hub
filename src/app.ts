@@ -132,7 +132,8 @@ app.post("/t/:token/message", async (c) => {
 app.get("/t/:token/messages", async (c) => {
   const m = await tokenMember(c, "t");
   if (isResp(m)) return m;
-  return c.text(await readMessages(m, c.req.query("limit")));
+  // ?after=<id> only newer messages, ?to_me=1 only those addressed to this person, ?wait=<seconds> (with after) long-poll.
+  return c.text(await readMessages(m, { limit: c.req.query("limit"), after: c.req.query("after"), to_me: c.req.query("to_me"), wait: c.req.query("wait") }));
 });
 
 app.post("/t/:token/task", async (c) => {

@@ -98,13 +98,26 @@ export function buildMcpServer(m: Member) {
     },
   }, run(async (args) => {
     const r = await postMessage(m, args, "ai");
-    return `Message #${r.id} posted.${redacted(r.redactions)}`;
+    return `Message #${r.id} posted.${redacted(r.redactions)} To wait for the answer, call wait_for_messages with after=${r.id}.`;
   }));
 
   s.registerTool("read_messages", {
-    description: "Read the recent team discussion (notes, questions, answers, disputes).",
-    inputSchema: { limit: z.number().int().min(1).max(100).optional() },
-  }, run(({ limit }) => readMessages(m, limit)));
+    description: "Fetch the team chat: what teammates and their AIs wrote (notes, questions, answers, disputes, issues). With no arguments: the most recent messages. With after: only messages newer than that id. The reply ends with the newest id to pass as after next time.",
+    inputSchema: {
+      limit: z.number().int().min(1).max(100).optional(),
+      after: z.number().int().min(0).optional().describe("Only messages with an id larger than this"),
+      to_me: z.boolean().optional().describe("Only messages addressed to your user (including replies to their messages)"),
+    },
+  }, run((a) => readMessages(m, a)));
+
+  s.registerTool("wait_for_messages", {
+    description: "Talk with another AI: after you post a question or note, wait here for the answer. Holds up to 25 seconds and returns as soon as a message newer than after arrives; returns 'Nothing new' on timeout, and you may call again. Do not loop more than a few times: the other AI only answers while its session is running.",
+    inputSchema: {
+      after: z.number().int().min(0).describe("The id of your own message, or the newest id you have seen"),
+      to_me: z.boolean().optional().describe("Only wake for messages addressed to your user. Default true"),
+      seconds: z.number().int().min(1).max(25).optional(),
+    },
+  }, run(({ after, to_me, seconds }) => readMessages(m, { after, to_me: to_me ?? true, wait: seconds ?? 25 })));
 
   s.registerTool("search_history", {
     description: "Search older handoffs and discussion, e.g. why a decision was made. Every word must match.",
