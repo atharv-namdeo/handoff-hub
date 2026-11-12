@@ -3,10 +3,10 @@ import { z } from "zod";
 import { isMissingMigration, type Member } from "./db.js";
 import {
   HubError, KINDS, PRIORITIES, buildContext, writeHandoff, myTasksText, updateTaskStatus, createTask, claimTask,
-  postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice,
+  postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
 } from "./service.js";
 
-export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, then 0003_terminal_claims.sql.";
+export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, then 0004_team_features.sql.";
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const fail = (t: string) => ({ ...text(t), isError: true });
@@ -25,7 +25,7 @@ const run = <A>(fn: (args: A) => Promise<string>) => async (args: A) => {
 const redacted = (n: number) => (n ? ` ${n} possible secret(s) were redacted.` : "");
 
 export function buildMcpServer(m: Member) {
-  const s = new McpServer({ name: "handoff-hub", version: "0.3.0" });
+  const s = new McpServer({ name: "handoff-hub", version: "0.4.0" });
   // A freeze or pause set after this AI connected only reaches it on its next call, so task tools repeat it.
   const withNotice = async (t: string) => { const n = await controlNotice(m); return n ? `${n}\n\n${t}` : t; };
 
@@ -75,6 +75,7 @@ export function buildMcpServer(m: Member) {
       priority: z.enum(PRIORITIES).optional(),
       assignee: z.string().optional().describe("A teammate's display name, or your own"),
       model_hint: z.string().optional().describe("Recommended model for this task, if the team's model policy suggests one"),
+      blocked_by: z.array(z.number().int()).max(10).optional().describe("Ids of tasks that must be done before this one can start"),
     },
   }, run(async (args) => `Task #${(await createTask(m, args)).id} created.`));
 
@@ -89,6 +90,7 @@ export function buildMcpServer(m: Member) {
       body: z.string(),
       kind: z.enum(KINDS).optional().describe("Default note; a reply to a question defaults to answer. directive is only for a note to your own user's next session"),
       to: z.string().optional().describe("A teammate's display name. Omit to address everyone"),
+      to_terminal: z.string().optional().describe("With to: the label of one of that teammate's terminals (see Team in get_context), when they run several AIs and you mean one"),
       handoff_id: z.number().int().optional().describe("The handoff this is about"),
       task_id: z.number().int().optional().describe("The task this is about"),
       reply_to: z.number().int().optional().describe("The message id you are replying to"),
@@ -139,8 +141,13 @@ export function buildMcpServer(m: Member) {
     inputSchema: { id: z.number().int(), note: z.string().optional().describe("One or two lines: what you did, or why you did not") },
   }, run(async ({ id, note }) => {
     const r = await resolveAddressed(m, id, note);
-    return `Message #${r.id} resolved.${r.note_id ? ` Your note is message #${r.note_id}.` : ""}`;
+    return `Message #${r.id} ${r.acknowledged ? "acknowledged for your user (it stays open for teammates who have not seen it)" : "resolved"}.${r.note_id ? ` Your note is message #${r.note_id}.` : ""}`;
   }));
+
+  s.registerTool("get_digest", {
+    description: "What the team did recently: handoffs per person, tasks moved, what is stuck, what waits for a human, open questions.",
+    inputSchema: { hours: z.number().int().min(1).max(168).optional().describe("How far back. Default 24") },
+  }, run(async ({ hours }) => (await digestMarkdown(m.project_id, hours)).markdown));
 
   s.registerTool("get_decisions", {
     description: "The team's decision log: what was decided and what was tried and rejected, with the reasons. Check it before re-deciding something or retrying an approach.",

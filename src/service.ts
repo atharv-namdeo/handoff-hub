@@ -1,4 +1,5 @@
-import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, type Member, type Handoff, type Task, type Project } from "./db.js";
+import { randomBytes } from "node:crypto";
+import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, reqCtx, type Member, type Handoff, type Task, type Project } from "./db.js";
 import { scrub } from "./scrub.js";
 import { sendWebhook, validWebhookUrl } from "./notify.js";
 
@@ -206,7 +207,7 @@ export async function logEvent(projectId: string, memberId: string | null, type:
   opts: { notify?: boolean; actor?: string } = {}) {
   try {
     const line = oneLine(text, LIMITS.eventText);
-    const { data, error } = await sb.from("events").insert({ project_id: projectId, member_id: memberId, type, ref, text: line }).select("id").single();
+    const { data, error } = await sb.from("events").insert({ project_id: projectId, member_id: memberId, type, ref, text: line, token_id: memberId ? reqCtx.getStore()?.tokenId ?? null : null }).select("id").single();
     if (error) console.error("logEvent:", error.message);
     else if ((data as any).id % 50 === 0) await pruneEvents(projectId);
     if (opts.notify) {
@@ -335,6 +336,8 @@ export async function decisionsText(m: Member, query?: unknown): Promise<string>
 // ---- messages (the discussion between AIs and humans) ----
 export type MessageInput = {
   body: unknown; kind?: unknown; to_member_id?: unknown; to?: unknown;
+  /** One terminal of the recipient: its id (dashboard) or its label (AI paths; also accepted as to: "name [label]"). */
+  to_token_id?: unknown; to_terminal?: unknown;
   handoff_id?: unknown; task_id?: unknown; parent_id?: unknown; reply_to?: unknown; tool?: unknown;
   /** A pointer into the code: "repo:path/to/file.ts#L10-L20" (repo and lines optional), plus an optional pasted excerpt. */
   code_ref?: unknown; code_snippet?: unknown;
@@ -343,8 +346,11 @@ export type Message = {
   id: number; kind: string; body: string; member_id: string | null; member_name: string; to_member_id: string | null; to_name: string | null;
   handoff_id: number | null; task_id: number | null; parent_id: number | null; via: Via; tool: string | null; resolved_at: string | null; created_at: string;
   pinned: boolean; code_ref: string | null; code_snippet: string | null;
+  to_token_id?: string | null; to_terminal?: string | null;
+  /** Member ids that acknowledged an instruction sent to everyone. */
+  acks?: string[];
 };
-const M_COLS = "id, kind, body, member_id, to_member_id, handoff_id, task_id, parent_id, via, tool, resolved_at, pinned, code_ref, code_snippet, created_at";
+const M_COLS = "id, kind, body, member_id, to_member_id, to_token_id, handoff_id, task_id, parent_id, via, tool, resolved_at, pinned, code_ref, code_snippet, created_at";
 const OPEN_KINDS = ["question", "dispute", "issue"];
 const given = (v: unknown) => v !== undefined && v !== null && v !== "";
 
@@ -358,6 +364,10 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   if (!body) throw bad("body required");
   if (given(input.kind) && !KINDS.includes(input.kind as any)) throw bad(`kind must be one of: ${KINDS.join(", ")}`);
 
+  if (typeof input.to === "string" && !given(input.to_terminal)) {
+    const tm = /^(.*?)\s*\[([^\]]{1,40})\]\s*$/.exec(input.to);
+    if (tm && tm[1].trim()) input = { ...input, to: tm[1], to_terminal: tm[2] };
+  }
   let to: string | null = null;
   if (given(input.to_member_id)) {
     const t = await memberIn(pid, input.to_member_id);
@@ -376,6 +386,20 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
       const t = matchMember(await listMembers(pid), mention[1]);
       if (t && t.id !== m.id) to = t.id;
     }
+  }
+  let toToken: string | null = null;
+  if (given(input.to_token_id)) {
+    const t = isUuid(input.to_token_id) ? check(await sb.from("api_tokens").select("id, member_id").eq("id", input.to_token_id).is("revoked_at", null).maybeSingle()) as any : null;
+    const owner = t ? await memberIn(pid, t.member_id) : null;
+    if (!owner) throw bad("to_token_id is not a connected terminal in this project");
+    to = owner.id; toToken = t.id;
+  } else if (given(input.to_terminal)) {
+    if (!to) throw bad("to_terminal needs to: name the teammate whose terminal it is");
+    const label = oneLine(input.to_terminal, 40).toLowerCase();
+    const ts = check(await sb.from("api_tokens").select("id, label").eq("member_id", to).is("revoked_at", null)) as any[];
+    const hit = ts.filter((x) => String(x.label).toLowerCase() === label);
+    if (hit.length !== 1) throw bad(`no terminal named "${label}" for that teammate. Their terminals: ${ts.map((x) => x.label).join(", ") || "none"}`);
+    toToken = hit[0].id;
   }
   const ref = async (v: unknown, table: "tasks" | "handoffs", label: string) => {
     if (!given(v)) return null;
@@ -407,7 +431,7 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   if (await countOf(sb.from("messages").select("id", { count: "exact", head: true }).eq("project_id", pid)) >= LIMITS.messagesPerProject)
     throw deny("message limit reached for this project; delete old discussion");
   const saved = check(await sb.from("messages").insert({
-    project_id: pid, member_id: m.id, kind, body, to_member_id: to, handoff_id: handoffId, task_id: taskId, parent_id: parent?.id ?? null, via, tool, code_ref: codeRef, code_snippet: codeSnippet,
+    project_id: pid, member_id: m.id, kind, body, to_member_id: to, to_token_id: to ? toToken : null, handoff_id: handoffId, task_id: taskId, parent_id: parent?.id ?? null, via, tool, code_ref: codeRef, code_snippet: codeSnippet,
   }).select("id").single()) as { id: number };
   if (kind === "answer" && parent?.kind === "question" && !parent.resolved_at)
     await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", parent.id).eq("project_id", pid);
@@ -423,8 +447,18 @@ export async function listMessages(projectId: string, o: { limit?: unknown } = {
   const rows = check(await sb.from("messages").select(M_COLS).eq("project_id", projectId)
     .order("id", { ascending: false }).limit(Math.min(toId(o.limit) ?? 100, 200))) as any[];
   const nm = nameMap ?? names(await listMembers(projectId));
-  return rows.map((r) => withNames(r, nm));
+  return addTerminals(rows.map((r) => withNames(r, nm)));
 }
+/** Fills to_terminal (the label of the addressed terminal) on the few messages that name one. */
+async function addTerminals<T extends Message>(msgs: T[]): Promise<T[]> {
+  const ids = [...new Set(msgs.map((x) => x.to_token_id).filter(Boolean) as string[])];
+  if (!ids.length) return msgs;
+  const lb = new Map((check(await sb.from("api_tokens").select("id, label").in("id", ids)) as any[]).map((r) => [r.id as string, r.label as string]));
+  for (const x of msgs) if (x.to_token_id) x.to_terminal = lb.get(x.to_token_id) ?? null;
+  return msgs;
+}
+/** False when a message names one terminal and the caller is a different terminal of the same person. */
+const forTerminal = (x: { to_token_id?: string | null }, m: Member) => !x.to_token_id || !m.token_id || x.to_token_id === m.token_id;
 const withNames = (r: any, nm: Map<string, string>): Message =>
   ({ ...r, member_name: (r.member_id && nm.get(r.member_id)) || FORMER, to_name: r.to_member_id ? nm.get(r.to_member_id) ?? null : null });
 
@@ -433,7 +467,7 @@ export function renderMessage(x: Message, max = 4000) {
   const open = OPEN_KINDS.includes(x.kind) && !x.resolved_at ? " OPEN" : "";
   const code = x.code_ref ? ` [code: ${x.code_ref}]` : "";
   const snip = x.code_snippet ? `\n  excerpt: ${clip(x.code_snippet, Math.min(max, 800))}` : "";
-  return `- #${x.id} [${x.kind}${open}${x.pinned ? " PINNED" : ""}] ${x.member_name}${x.via === "human" ? " (human)" : ""}${x.to_name ? ` -> ${x.to_name}` : ""}${re ? ` (${re})` : ""}${code}, ${ago(x.created_at)}: ${clip(x.body, max)}${snip}`;
+  return `- #${x.id} [${x.kind}${open}${x.pinned ? " PINNED" : ""}] ${x.member_name}${x.via === "human" ? " (human)" : ""}${x.to_name ? ` -> ${x.to_name}${x.to_terminal ? ` [${x.to_terminal}]` : ""}` : ""}${re ? ` (${re})` : ""}${code}, ${ago(x.created_at)}: ${clip(x.body, max)}${snip}`;
 }
 
 export type ReadOpts = { limit?: unknown; after?: unknown; to_me?: unknown; wait?: unknown };
@@ -445,9 +479,10 @@ async function messagesAfter(m: Member, after: number, toMe: boolean, limit: num
   let q = sb.from("messages").select(M_COLS).eq("project_id", m.project_id).gt("id", after);
   if (toMe) q = q.eq("to_member_id", m.id);
   const rows = check(await q.order("id", { ascending: true }).limit(limit)) as any[];
-  if (!rows.length) return [];
+  const mineOnly = toMe ? rows.filter((r) => forTerminal(r, m)) : rows;
+  if (!mineOnly.length) return [];
   const nm = names(await listMembers(m.project_id));
-  return rows.map((r) => withNames(r, nm));
+  return addTerminals(mineOnly.map((r) => withNames(r, nm)));
 }
 
 /** Plain-text discussion for an AI (GET /t/:token/messages, MCP read_messages and wait_for_messages). Marks it read.
@@ -503,7 +538,7 @@ export async function pinMessage(m: Member, messageId: unknown, pinned: unknown)
 
 /** The AI path (MCP resolve_message, POST /t/:token/resolve): mark a directive, question or dispute as handled.
  *  Only items addressed to this member or to everyone. `note` is stored as a reply of kind `answer`. */
-export async function resolveAddressed(m: Member, messageId: unknown, note?: unknown): Promise<{ ok: true; id: number; note_id: number | null }> {
+export async function resolveAddressed(m: Member, messageId: unknown, note?: unknown): Promise<{ ok: true; id: number; note_id: number | null; acknowledged?: boolean }> {
   const id = toId(messageId);
   const row = id && check(await sb.from("messages").select("id, kind, to_member_id, resolved_at").eq("id", id).eq("project_id", m.project_id).maybeSingle()) as any;
   if (!row) throw gone("message");
@@ -511,8 +546,35 @@ export async function resolveAddressed(m: Member, messageId: unknown, note?: unk
   if (row.to_member_id && row.to_member_id !== m.id) throw deny("that item is addressed to someone else");
   let noteId: number | null = null;
   if (typeof note === "string" && note.trim()) noteId = (await postMessage(m, { body: note, kind: "answer", parent_id: row.id }, "ai")).id;
+  // An instruction for everyone is acknowledged per person: it stays open for the teammates who have not seen it.
+  if (row.kind === "directive" && !row.to_member_id) {
+    if (!row.resolved_at) await recordAck(m, row.id);
+    return { ok: true, id: row.id, note_id: noteId, acknowledged: true };
+  }
   if (!row.resolved_at) check(await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", row.id).eq("project_id", m.project_id));
   return { ok: true, id: row.id, note_id: noteId };
+}
+
+/** Records that this member has seen an everyone-instruction; closes it once every current member has. */
+async function recordAck(m: Member, messageId: number) {
+  check(await sb.from("message_acks").upsert({ message_id: messageId, member_id: m.id }, { onConflict: "message_id,member_id" }));
+  const [members, acks] = await Promise.all([listMembers(m.project_id), sb.from("message_acks").select("member_id").eq("message_id", messageId).then((r) => check(r) as any[])]);
+  const seen = new Set(acks.map((a) => a.member_id));
+  if (members.every((x) => seen.has(x.id)))
+    check(await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", messageId).eq("project_id", m.project_id).is("resolved_at", null));
+}
+
+/** Dashboard: "I have seen it" on an instruction. One addressed to me alone is closed; one for everyone is acknowledged for me. */
+export async function ackMessage(m: Member, messageId: unknown) {
+  const id = toId(messageId);
+  const row = id && check(await sb.from("messages").select("id, kind, to_member_id, resolved_at").eq("id", id).eq("project_id", m.project_id).maybeSingle()) as any;
+  if (!row) throw gone("message");
+  if (row.kind !== "directive") throw bad("only an instruction can be acknowledged");
+  if (row.to_member_id && row.to_member_id !== m.id) throw deny("that instruction is addressed to someone else");
+  if (row.resolved_at) return { ok: true };
+  if (row.to_member_id) check(await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", row.id).eq("project_id", m.project_id));
+  else await recordAck(m, row.id);
+  return { ok: true };
 }
 
 export async function deleteMessage(m: Member, messageId: unknown) {
@@ -528,9 +590,27 @@ export async function deleteMessage(m: Member, messageId: unknown) {
 export type TaskInput = {
   title: unknown; details?: unknown; repo?: unknown; branch?: unknown; priority?: unknown; due_date?: unknown;
   assignee_id?: unknown; assignee?: unknown; model_hint?: unknown;
+  /** Ids of tasks that must be done first: an array, or text like "12, 14". */
+  blocked_by?: unknown;
 };
 export type TaskPatch = Partial<Omit<TaskInput, "assignee">> & { status?: unknown };
-const T_COLS = "id, title, details, repo, branch, priority, due_date, status, assignee_id, created_by, model_hint, updated_at, created_at";
+const T_COLS = "id, title, details, repo, branch, priority, due_date, status, assignee_id, created_by, model_hint, blocked_by, updated_at, created_at";
+const MAX_DEPS = 10;
+
+/** Validates a blocked_by value: existing tasks of this project, not the task itself, no two-task loop. */
+async function depsOf(projectId: string, v: unknown, selfId: number | null): Promise<number[]> {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? v.match(/\d+/g) ?? [] : given(v) ? [v] : [];
+  const ids = [...new Set(raw.map((x) => toId(x)).filter((x): x is number => !!x))];
+  if (!ids.length) return [];
+  if (ids.length > MAX_DEPS) throw bad(`a task can wait on at most ${MAX_DEPS} others`);
+  if (selfId && ids.includes(selfId)) throw bad("a task cannot wait on itself");
+  const rows = check(await sb.from("tasks").select("id, blocked_by").eq("project_id", projectId).in("id", ids)) as any[];
+  const missing = ids.filter((id) => !rows.some((r) => r.id === id));
+  if (missing.length) throw bad(`blocked_by: no task #${missing.join(", #")} in this project`);
+  const loop = selfId ? rows.find((r) => (r.blocked_by ?? []).includes(selfId)) : null;
+  if (loop) throw bad(`task #${loop.id} already waits on this one; that would be a loop`);
+  return ids;
+}
 
 const priorityOf = (v: unknown) => { if (!PRIORITIES.includes(v as any)) throw bad(`priority must be one of: ${PRIORITIES.join(", ")}`); return v as string; };
 const dueOf = (v: unknown) => {
@@ -541,11 +621,18 @@ const dueOf = (v: unknown) => {
 const taskCount = (projectId: string) => countOf(sb.from("tasks").select("id", { count: "exact", head: true }).eq("project_id", projectId));
 
 export async function listTasks(projectId: string, nameMap?: Map<string, string>, assigneeId?: string): Promise<Task[]> {
-  let q = sb.from("tasks").select(T_COLS).eq("project_id", projectId).order("id");
-  if (assigneeId) q = q.eq("assignee_id", assigneeId);
-  const rows = check(await q) as any[];
+  const [rows, links] = await Promise.all([
+    sb.from("tasks").select(T_COLS).eq("project_id", projectId).order("id").then((r) => check(r) as any[]),
+    sb.from("task_links").select("task_id, kind, url, title, state").eq("project_id", projectId).order("id", { ascending: false }).limit(600).then((r) => check(r) as any[]),
+  ]);
   const nm = nameMap ?? names(await listMembers(projectId));
-  return rows.map((t) => ({ ...t, project_id: projectId, assignee: t.assignee_id ? nm.get(t.assignee_id) ?? null : null }));
+  const byId = new Map(rows.map((t) => [t.id as number, t]));
+  const out: Task[] = rows.map((t) => ({
+    ...t, project_id: projectId, assignee: t.assignee_id ? nm.get(t.assignee_id) ?? null : null, blocked_by: t.blocked_by ?? [],
+    waiting_on: ((t.blocked_by ?? []) as number[]).map((id) => byId.get(id)).filter((b) => b && b.status !== "done").map((b) => ({ id: b.id, status: b.status, title: b.title })),
+    links: links.filter((l) => l.task_id === t.id).slice(0, 8).map(({ task_id: _t, ...l }) => l),
+  }));
+  return assigneeId ? out.filter((t) => t.assignee_id === assigneeId) : out;
 }
 
 /** Any member may create a task. A non-leader may leave it unassigned or assign it to themself only.
@@ -570,6 +657,7 @@ export async function createTask(m: Member, input: TaskInput): Promise<{ id: num
     branch: c.line(input.branch, 200) || null, priority: given(input.priority) ? priorityOf(input.priority) : "normal",
     due_date: dueOf(input.due_date), assignee_id: assignee?.id ?? null, created_by: m.id,
     model_hint: c.line(input.model_hint, LIMITS.model) || null,
+    blocked_by: await depsOf(pid, input.blocked_by, null),
   };
   if (await taskCount(pid) >= LIMITS.tasksPerProject) throw deny("task limit reached");
   const t = check(await sb.from("tasks").insert(row).select("id").single()) as { id: number };
@@ -658,6 +746,10 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
     if (via === "ai") {
       if (b.status === "done") throw deny("done is set by a human in the dashboard; use review when you think it is finished");
       if (!mine) throw deny("that task is not assigned to you (claim it first if it is unassigned)");
+      if (b.status === "doing" && (task.blocked_by ?? []).length) {
+        const open = (check(await sb.from("tasks").select("id, status").eq("project_id", pid).in("id", task.blocked_by)) as any[]).filter((x) => x.status !== "done");
+        if (open.length) throw deny(`task #${task.id} waits on ${open.map((x) => `#${x.id} (${x.status})`).join(", ")}. Those must be done first; work on something else, or ask a leader to remove the dependency.`);
+      }
     } else if (!leader && !mine) throw deny("only the assignee or a leader can change the status");
     if (b.status !== task.status) patch.status = b.status;
   }
@@ -677,7 +769,7 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
       if (assignedTo.id !== task.assignee_id) patch.assignee_id = assignedTo.id;
     }
   }
-  const fields = ["title", "details", "repo", "branch", "priority", "due_date", "model_hint"] as const;
+  const fields = ["title", "details", "repo", "branch", "priority", "due_date", "model_hint", "blocked_by"] as const;
   if (fields.some((f) => b[f] !== undefined)) {
     touched = true;
     if (!leader && !creator) throw deny("only a leader or the task's creator can edit it");
@@ -689,6 +781,7 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
     if (b.priority !== undefined) patch.priority = priorityOf(b.priority);
     if (b.due_date !== undefined) patch.due_date = dueOf(b.due_date);
     if (b.model_hint !== undefined) patch.model_hint = c.line(b.model_hint, LIMITS.model) || null;
+    if (b.blocked_by !== undefined) patch.blocked_by = await depsOf(pid, b.blocked_by, task.id);
   }
   if (!touched) throw bad("nothing to update");
   const status = (patch.status as string) ?? task.status;
@@ -723,8 +816,10 @@ const taskFull = (t: Task) => [
   `- #${t.id} [${t.status}${t.priority !== "normal" ? `, ${t.priority}` : ""}] ${t.title}`,
   [t.repo ? `repo ${t.repo}` : "", t.branch ? `branch ${t.branch}` : "", t.due_date ? `due ${t.due_date}` : "", t.model_hint ? `recommended model: ${t.model_hint}` : ""].filter(Boolean).join(", "),
   t.details,
+  t.waiting_on?.length ? `WAITING ON: ${t.waiting_on.map((b) => `#${b.id} [${b.status}] ${clip(b.title, 60)}`).join("; ")}. Do not start this until those are done.` : "",
+  ...(t.links ?? []).filter((l) => l.kind === "pr").slice(0, 3).map((l) => `PR (${l.state ?? "open"}): ${l.url}`),
 ].filter(Boolean).join("\n  ");
-const taskShort = (t: Task) => `- #${t.id} [${t.status}${t.priority === "high" || t.priority === "urgent" ? `, ${t.priority}` : ""}] ${clip(t.title, 90)}${t.repo ? ` (${t.repo})` : ""} -> ${t.assignee ?? "unassigned"}`;
+const taskShort = (t: Task) => `- #${t.id} [${t.status}${t.priority === "high" || t.priority === "urgent" ? `, ${t.priority}` : ""}] ${clip(t.title, 90)}${t.repo ? ` (${t.repo})` : ""} -> ${t.assignee ?? "unassigned"}${t.waiting_on?.length ? ` (waits on ${t.waiting_on.map((b) => "#" + b.id).join(", ")})` : ""}`;
 
 export async function myTasksText(m: Member): Promise<string> {
   const t = (await listTasks(m.project_id, new Map(), m.id)).filter((x) => x.status !== "done");
@@ -1010,7 +1105,7 @@ export async function prdVersion(projectId: string, version: unknown): Promise<{
   return row;
 }
 
-const E_COLS = "id, type, ref, text, member_id, created_at";
+const E_COLS = "id, type, ref, text, member_id, token_id, created_at";
 
 /** Everything GET /api/projects/:id returns. */
 export async function projectSnapshot(m: Member) {
@@ -1020,15 +1115,22 @@ export async function projectSnapshot(m: Member) {
   const [tasks, handoffs, repos, messages, pinnedRows, tokenRows, events] = await Promise.all([
     listTasks(pid, nm), listHandoffs(pid, { limit: 50 }, nm), listRepos(pid), listMessages(pid, { limit: 100 }, nm),
     sb.from("messages").select(M_COLS).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => check(r) as any[]),
-    sb.from("api_tokens").select("id, member_id, label, last_used_at, last_tool, last_model, working_on, working_files, working_repo, working_since").in("member_id", members.map((x) => x.id)).is("revoked_at", null).order("created_at").then((r) => check(r) as any[]),
+    sb.from("api_tokens").select("id, member_id, label, last_used_at, last_tool, last_model, working_on, working_files, working_repo, working_since, expires_at").in("member_id", members.map((x) => x.id)).is("revoked_at", null).order("created_at").then((r) => check(r) as any[]),
     sb.from("events").select(E_COLS).eq("project_id", pid).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
   ]);
   const { webhook_url, ...rest } = p;
+  const everyone = messages.filter((x) => x.kind === "directive" && !x.to_member_id).map((x) => x.id);
+  if (everyone.length) {
+    const acks = check(await sb.from("message_acks").select("message_id, member_id").in("message_id", everyone)) as any[];
+    for (const x of messages) if (everyone.includes(x.id)) x.acks = acks.filter((a) => a.message_id === x.id).map((a) => a.member_id);
+  }
+  const labels = new Map(tokenRows.map((t) => [t.id as string, t.label as string]));
   return {
-    me: m,
+    me: m, rev: Number(rest.rev ?? 0),
     project: { id: rest.id, name: rest.name, prd: rest.prd, prd_version: rest.prd_version, owner_id: rest.owner_id,
       rules: rest.rules ?? "", model_policy: rest.model_policy ?? "", frozen: !!rest.frozen, freeze_note: rest.freeze_note ?? null,
-      has_webhook: !!webhook_url, ...(m.role === "leader" ? { webhook_url: webhook_url ?? "" } : {}) },
+      has_webhook: !!webhook_url, shared: !!rest.share_key, github_linked: !!rest.github_hook_key,
+      ...(m.role === "leader" ? { webhook_url: webhook_url ?? "", share_key: rest.share_key ?? null, github_hook_key: rest.github_hook_key ?? null } : {}) },
     members: members.map((x) => ({ id: x.id, display_name: x.display_name, role: x.role, github_login: x.github_login ?? null,
       last_seen_at: x.last_seen_at ?? null, last_tool: x.last_tool ?? null, working_on: x.working_on ?? null,
       working_files: x.working_files ?? null, working_repo: x.working_repo ?? null, working_since: x.working_since ?? null,
@@ -1037,7 +1139,7 @@ export async function projectSnapshot(m: Member) {
       terminals: tokenRows.filter((t) => t.member_id === x.id).map(({ member_id: _m, ...t }) => t) })),
     tasks: tasks.map(({ project_id: _p, ...t }) => t),
     handoffs, repos, messages, pinned: pinnedRows.map((r) => withNames(r, nm)),
-    events: events.map((e) => ({ ...e, member_name: e.member_id ? nm.get(e.member_id) ?? null : null })),
+    events: events.map((e) => ({ ...e, member_name: e.member_id ? nm.get(e.member_id) ?? null : null, terminal: e.token_id ? labels.get(e.token_id) ?? null : null })),
   };
 }
 
@@ -1182,11 +1284,15 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
   const doneCount = tasks.length - mine.length - others.length;
   const OTHERS_MAX = 40;
 
-  const openQs = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind !== "directive" && x.member_id !== m.id && (!x.to_member_id || x.to_member_id === m.id)).slice(0, 8);
+  const openQs = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind !== "directive" && x.member_id !== m.id && (!x.to_member_id || x.to_member_id === m.id) && forTerminal(x, m)).slice(0, 8);
   // Unlike questions, a directive I wrote myself still counts: that is the "note to my own AI" case.
-  const directives = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind === "directive" && (!x.to_member_id || x.to_member_id === m.id)).slice(0, 10).reverse();
+  const directivesAll = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind === "directive" && (!x.to_member_id || x.to_member_id === m.id) && forTerminal(x, m));
+  // An instruction for everyone that this person already acknowledged is not repeated to their AIs.
+  const forAll = directivesAll.filter((d) => !d.to_member_id).map((d) => d.id);
+  const acked = new Set(forAll.length ? (check(await sb.from("message_acks").select("message_id").eq("member_id", m.id).in("message_id", forAll)) as any[]).map((a) => a.message_id as number) : []);
+  const directives = directivesAll.filter((d) => !acked.has(d.id)).slice(0, 10).reverse();
   const openIds = new Set([...openQs, ...directives, ...pinned].map((x) => x.id));
-  const unread = recent.filter((x) => x.id > reads.last_message_id && x.member_id !== m.id && !openIds.has(x.id) && !(x.kind === "directive" && x.to_member_id && x.to_member_id !== m.id));
+  const unread = recent.filter((x) => x.id > reads.last_message_id && x.member_id !== m.id && !openIds.has(x.id) && !(x.kind === "directive" && x.to_member_id && x.to_member_id !== m.id) && !(x.to_member_id === m.id && !forTerminal(x, m)));
   const unreadShown = unread.slice(0, 15).reverse();
 
   const isFresh = (h: Handoff) => h.id > reads.last_handoff_id && h.member_id !== m.id;
@@ -1226,7 +1332,8 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     `- Ask, answer or disagree: POST ${t}/message with JSON {body, kind: note|question|answer|dispute|verify|issue, to?: "name", reply_to?: id, task_id?, handoff_id?, code_ref?: "repo:path#L10-L20", code_snippet?}. Use kind issue for a bug or problem the team must not lose; point at the code with code_ref.`,
     `- Task status: POST ${t}/task with JSON {id, status: todo|doing|review|blocked}.`,
     `- Done with an instruction or a question addressed to you: POST ${t}/resolve with JSON {id, note}.`,
-    `- More: GET ${t}/messages (discussion), GET ${t}/search?q=words (older handoffs and messages).`,
+    `- More: GET ${t}/messages (discussion; add ?after=<id>&to_me=1&wait=25 to wait for a reply), GET ${t}/search?q=words (older handoffs and messages), GET ${t}/digest (what the team did in the last day).`,
+    `- To message one terminal of a teammate who runs several AIs, set to: "name [terminal label]". Put HH-<task id> in branch names, commit messages and PR titles so GitHub activity is linked to the task.`,
   ] : [
     `## How to talk back (MCP tools)`,
     `- When you finish: write_handoff. Say what you did and WHY, what you rejected, what is unfinished, the files you touched, and in affects what it forces in other repos or on other people.`,
@@ -1235,6 +1342,7 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     `- post_message to ask (kind question), answer (reply_to the question id), dispute a handoff, or raise an issue (kind issue); set code_ref ("repo:path#L10-L20") when it is about specific code. read_messages for the whole discussion.`,
     `- update_task_status, claim_task and create_task for tasks; search_history for older handoffs.`,
     `- resolve_message with the id (and a short note) when you have done an instruction or settled a question addressed to you.`,
+    `- wait_for_messages after you ask another AI something; get_digest for what the team did in the last day. To message one terminal of a teammate who runs several AIs, set to: "name [terminal label]". Put HH-<task id> in branch names, commit messages and PR titles so GitHub activity is linked to the task.`,
   ];
 
   return [
@@ -1278,4 +1386,137 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     "", ...talk,
     `Never include secrets in anything you send.`,
   ].join("\n");
+}
+
+// ---- live updates ----
+/** A counter that the database bumps on every change to the project (see hh_bump in 0004). The dashboard polls it. */
+export async function projectRev(projectId: string): Promise<{ rev: number }> {
+  const r = check(await sb.from("projects").select("rev").eq("id", projectId).single()) as any;
+  return { rev: Number(r.rev ?? 0) };
+}
+
+// ---- share link + GitHub webhook key ----
+/** Leader only. Turns the read-only share link or the GitHub webhook on (a new key each time) or off. */
+export async function setLinkKey(m: Member, which: "share" | "github", on: unknown): Promise<{ key: string | null }> {
+  needLeader(m);
+  const key = on === false ? null : randomBytes(18).toString("base64url");
+  check(await sb.from("projects").update(which === "share" ? { share_key: key } : { github_hook_key: key }).eq("id", m.project_id));
+  return { key };
+}
+const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/** What the read-only page shows: PRD, tasks, team and recent handoffs. No chat, no instructions, no tokens. */
+export async function shareData(key: unknown) {
+  if (typeof key !== "string" || !KEY_RE.test(key)) return null;
+  const p = check(await sb.from("projects").select("*").eq("share_key", key).maybeSingle()) as Project | null;
+  if (!p) return null;
+  const members = await listMembers(p.id), nm = names(members);
+  const [tasks, repos, handoffs] = await Promise.all([listTasks(p.id, nm), listRepos(p.id), listHandoffs(p.id, { limit: 20 }, nm)]);
+  return {
+    name: p.name, prd: p.prd, prd_version: p.prd_version, frozen: !!p.frozen,
+    members: members.map((x) => ({ name: x.display_name, role: x.role, working_on: x.working_on ?? null, last_seen_at: x.last_seen_at ?? null })),
+    repos: repos.map((r: any) => ({ name: r.name, url: r.url })),
+    tasks: tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, assignee: t.assignee ?? null, repo: t.repo, waiting_on: (t.waiting_on ?? []).map((b) => b.id), links: (t.links ?? []).filter((l) => l.kind === "pr") })),
+    handoffs: handoffs.map((h) => ({ id: h.id, member_name: h.member_name ?? FORMER, tool: h.tool, model: h.model ?? null, repo: h.repo, summary: h.summary, decisions: h.decisions, next_steps: h.next_steps, created_at: h.created_at })),
+  };
+}
+
+/** POST /hooks/github/:key. Links pull requests and commits to tasks named as HH-<id> in the branch, title, body or
+ *  commit message. An opened PR moves its task to review; a merged PR marks it done. */
+export async function githubHook(key: unknown, event: string, p: any): Promise<{ ok: true; linked: number }> {
+  if (typeof key !== "string" || !KEY_RE.test(key)) throw new HubError(404, "unknown hook");
+  const proj = check(await sb.from("projects").select("id").eq("github_hook_key", key).maybeSingle()) as { id: string } | null;
+  if (!proj) throw new HubError(404, "unknown hook");
+  const pid = proj.id;
+  const idsIn = (...texts: unknown[]) => [...new Set(texts.flatMap((t) => [...str(t).matchAll(/\bHH-(\d{1,9})\b/gi)].map((x) => Number(x[1]))))].slice(0, 10);
+  const ghUrl = (u: unknown): u is string => typeof u === "string" && u.startsWith("https://github.com/") && u.length <= 500;
+  const tasksFor = async (ids: number[]) => ids.length ? check(await sb.from("tasks").select("id, status, title").eq("project_id", pid).in("id", ids)) as any[] : [];
+  const link = async (taskId: number, kind: "pr" | "commit", url: string, title: string, state: string | null) =>
+    check(await sb.from("task_links").upsert({ project_id: pid, task_id: taskId, kind, url, title: oneLine(title, 300), state }, { onConflict: "task_id,url" }));
+  let linked = 0;
+  if (event === "pull_request" && p?.pull_request && ghUrl(p.pull_request.html_url)) {
+    const pr = p.pull_request, action = String(p.action ?? "");
+    const state = pr.merged ? "merged" : pr.state === "closed" ? "closed" : pr.draft ? "draft" : "open";
+    for (const t of await tasksFor(idsIn(pr.title, pr.head?.ref, pr.body))) {
+      await link(t.id, "pr", pr.html_url, `#${pr.number} ${str(pr.title)}`, state); linked++;
+      const next = action === "closed" && pr.merged ? "done"
+        : ["opened", "reopened", "ready_for_review"].includes(action) && !pr.draft && (t.status === "todo" || t.status === "doing") ? "review" : null;
+      if (next && next !== t.status) {
+        check(await sb.from("tasks").update({ status: next, updated_at: new Date().toISOString() }).eq("id", t.id).eq("project_id", pid));
+        await logEvent(pid, null, "task_status", `task:${t.id}`, `GitHub: pull request #${pr.number} ${next === "done" ? "merged" : "opened"}, task #${t.id} moved to ${next}: ${t.title}`);
+      }
+    }
+  } else if (event === "push" && Array.isArray(p?.commits)) {
+    for (const c of p.commits.slice(0, 30)) {
+      if (!ghUrl(c?.url)) continue;
+      for (const t of await tasksFor(idsIn(c.message))) { await link(t.id, "commit", c.url, str(c.message).split("\n")[0], null); linked++; }
+    }
+  }
+  return { ok: true, linked };
+}
+
+// ---- digest ----
+/** What happened in the last N hours, as Markdown: per person, tasks moved, what is stuck, what needs a human. */
+export async function digestMarkdown(projectId: string, hoursRaw?: unknown): Promise<{ markdown: string; active: boolean }> {
+  const hours = Math.min(Math.max(Number(hoursRaw) || 24, 1), 168);
+  const since = new Date(Date.now() - hours * 3600_000).toISOString();
+  const [p, members] = await Promise.all([getProject(projectId), listMembers(projectId)]);
+  const nm = names(members);
+  const [tasks, hs, moved, openRows] = await Promise.all([
+    listTasks(projectId, nm),
+    sb.from("handoffs").select("id, member_id, tool, model, repo, summary, created_at").eq("project_id", projectId).gte("created_at", since).order("id").limit(100).then((r) => check(r) as any[]),
+    sb.from("events").select("text, member_id, created_at").eq("project_id", projectId).eq("type", "task_status").gte("created_at", since).order("id").limit(100).then((r) => check(r) as any[]),
+    sb.from("messages").select(M_COLS).eq("project_id", projectId).in("kind", [...OPEN_KINDS, "directive"]).is("resolved_at", null).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
+  ]);
+  const open = openRows.map((r) => withNames(r, nm));
+  const stuck = tasks.filter((t) => t.status === "blocked" || (t.status !== "done" && t.waiting_on?.length));
+  const review = tasks.filter((t) => t.status === "review");
+  const qs = open.filter((x) => x.kind !== "directive"), waiting = open.filter((x) => x.kind === "directive");
+  const span = hours === 24 ? "last 24 hours" : `last ${hours} hours`;
+  const md = [
+    `# ${p.name}: digest, ${span}`,
+    "", "## What each person's AI did",
+    ...members.map((x) => {
+      const mine = hs.filter((h) => h.member_id === x.id);
+      if (!mine.length) return `- ${x.display_name}: no handoff`;
+      const tools = [...new Set(mine.map((h) => h.tool).filter(Boolean))].join(", ");
+      return `- ${x.display_name}: ${mine.length} handoff${mine.length === 1 ? "" : "s"}${tools ? ` (${tools})` : ""}\n` + mine.slice(-4).map((h) => `  - #${h.id}${h.repo ? ` [${h.repo}]` : ""}: ${clip(h.summary, 220)}`).join("\n");
+    }),
+    "", `## Tasks moved (${moved.length})`, ...(moved.length ? moved.slice(-25).map((e) => `- ${e.member_id ? (nm.get(e.member_id) ?? FORMER) + " " : ""}${e.text}`) : ["(none)"]),
+    "", `## Stuck: blocked or waiting on another task (${stuck.length})`, ...(stuck.length ? stuck.slice(0, 20).map(taskShort) : ["(none)"]),
+    "", `## In review: needs a human (${review.length})`, ...(review.length ? review.slice(0, 20).map(taskShort) : ["(none)"]),
+    "", `## Open questions and issues (${qs.length})`, ...(qs.length ? qs.slice(0, 15).map((x) => renderMessage(x, 220)) : ["(none)"]),
+    "", `## Instructions not yet acknowledged (${waiting.length})`, ...(waiting.length ? waiting.slice(0, 10).map((x) => renderMessage(x, 220)) : ["(none)"]),
+  ].join("\n");
+  return { markdown: md, active: hs.length + moved.length > 0 };
+}
+
+export async function sendDigest(m: Member, hours?: unknown) {
+  needLeader(m);
+  const p = await getProject(m.project_id);
+  if (!p.webhook_url) throw bad("no webhook is set for this project; add a Discord or Slack webhook in Control first");
+  if (!(await sendWebhook(p.webhook_url, (await digestMarkdown(p.id, hours)).markdown))) throw new HubError(502, "the webhook did not accept the message; check the URL");
+  return { ok: true };
+}
+
+/** Daily cron: posts the digest to every project that has a webhook and had activity. */
+export async function cronDigests(): Promise<{ sent: number }> {
+  const rows = check(await sb.from("projects").select("id, webhook_url").not("webhook_url", "is", null).limit(200)) as any[];
+  let sent = 0;
+  for (const r of rows) {
+    try { const d = await digestMarkdown(r.id, 24); if (d.active && await sendWebhook(r.webhook_url, d.markdown)) sent++; } catch (e) { console.error("digest:", (e as Error).message); }
+  }
+  return { sent };
+}
+
+// ---- audit ----
+/** The activity log, filtered to one terminal or one member. Leaders see anyone; members see their own. */
+export async function auditEvents(m: Member, o: { token_id?: unknown; member_id?: unknown; limit?: unknown }) {
+  let q = sb.from("events").select(E_COLS).eq("project_id", m.project_id);
+  if (given(o.token_id)) { if (!isUuid(o.token_id)) throw bad("token_id"); q = q.eq("token_id", o.token_id); }
+  const who = given(o.member_id) ? o.member_id : m.role === "leader" ? null : m.id;
+  if (who) { if (!isUuid(who)) throw bad("member_id"); if (m.role !== "leader" && who !== m.id) throw deny("only a leader can see someone else's activity"); q = q.eq("member_id", who); }
+  const rows = check(await q.order("id", { ascending: false }).limit(Math.min(toId(o.limit) ?? 100, 300))) as any[];
+  const nm = names(await listMembers(m.project_id));
+  return rows.map((e) => ({ ...e, member_name: e.member_id ? nm.get(e.member_id) ?? null : null }));
 }

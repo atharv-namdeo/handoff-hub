@@ -1,5 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** Which terminal (API token) the current request came in with, so the activity log can record it. */
+export const reqCtx = new AsyncLocalStorage<{ tokenId?: string }>();
 
 const url = process.env.SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -26,9 +30,14 @@ export type Task = {
   id: number; project_id: string; title: string; details: string; repo: string | null; branch: string | null;
   priority: string; due_date: string | null; status: string; assignee_id: string | null; assignee?: string | null;
   created_by: string | null; model_hint?: string | null; updated_at: string; created_at: string;
+  blocked_by?: number[];
+  /** Unfinished tasks this one depends on. */
+  waiting_on?: { id: number; status: string; title: string }[];
+  links?: { kind: string; url: string; title: string; state: string | null }[];
 };
 export type Project = { id: string; name: string; prd: string; prd_version: number; owner_id: string; webhook_url: string | null;
   rules: string; model_policy: string; frozen: boolean; freeze_note: string | null;
+  share_key?: string | null; github_hook_key?: string | null; rev?: number;
 };
 export type Reads = { last_handoff_id: number; last_message_id: number; last_prd_version: number };
 
@@ -63,7 +72,7 @@ export async function memberByToken(raw: string | undefined | null): Promise<Mem
   if (!raw || raw.length > 200) return null;
   const { data, error } = await sb
     .from("api_tokens")
-    .select("id, label, last_used_at, member:members(*)")
+    .select("id, label, last_used_at, expires_at, member:members(*)")
     .eq("token_hash", hashToken(raw))
     .is("revoked_at", null)
     .maybeSingle();
@@ -75,6 +84,9 @@ export async function memberByToken(raw: string | undefined | null): Promise<Mem
   const m = (row?.member as Member) ?? null;
   if (!m) return null;
   const now = Date.now();
+  if (row.expires_at && Date.parse(row.expires_at) <= now) return null;
+  const st = reqCtx.getStore(); // opened per request in app.ts
+  if (st) st.tokenId = row.id;
   const stale = (t?: string | null) => !t || now - Date.parse(t) > PRESENCE_MS;
   const iso = new Date(now).toISOString();
   try { // awaited (serverless kills un-awaited work) but never fatal

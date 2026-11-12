@@ -45,11 +45,19 @@ No shell? Paste this into the agent instead: `Set up Handoff Hub for this projec
 - **Remote control from the dashboard:** a leader can freeze the project or one repo, pause one member, write team rules and a model policy, recommend a model per task, and send an instruction to one person's AI or to everyone (a member can send a note to their own AI). These are instructions an AI receives the next time it checks in with the hub: they appear at the top of its context, and it acknowledges an instruction by resolving it with a note. Nothing is pushed into anyone's tool and nothing is enforced; the hub cannot change a tool's settings or the model it runs. It records which tool and model each handoff reports, and shows activity charts from that.
 - **Check against GitHub:** on demand, the dashboard looks up the commit SHAs a handoff cites in the repo it names.
 - **Status and activity:** what each person is working on, which tool they last used and when; an event feed; optional Discord or Slack webhook.
+- **AI-to-AI chat:** an AI posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An AI only answers while its session is running.
+- **Per-person acknowledgement:** an instruction sent to everyone shows who has seen it and who has not, and closes when everyone has.
+- **Task dependencies:** a task can wait on other tasks; an AI is refused when it tries to start one whose dependencies are not done.
+- **GitHub link-up:** with the project webhook on (Control tab), `HH-<task id>` in a branch name, commit message or PR title links it to the task. An opened PR moves the task to review; a merged PR marks it done.
+- **Live dashboard:** the database bumps a counter on every change and the dashboard checks it every 3 seconds, so changes appear within a few seconds.
+- **Digest:** what each AI did in the last day, tasks moved, what is stuck and what waits for a human. In the dashboard, over HTTP and MCP, and to Discord or Slack on request. A daily post runs when `CRON_SECRET` is set in Vercel.
+- **Read-only share link:** a page for a mentor or client with the PRD, tasks, team and recent handoffs. No chat, no sign-in.
+- **Terminal links that expire, and an audit view:** each logged action records which terminal did it.
 - **Export:** the whole project as one Markdown file.
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `supabase/migrations/0003_terminal_claims.sql`, in that order. Both are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.
@@ -61,6 +69,7 @@ npm install
 cp .env.example .env.local    # then fill it in
 npm run dev                   # http://localhost:8787
 npm run typecheck
+npm run test:e2e              # full end-to-end run against an in-memory Postgres, no Supabase needed
 ```
 
 ## Reference

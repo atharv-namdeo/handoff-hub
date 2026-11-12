@@ -1,14 +1,16 @@
 import { Hono, type Context } from "hono";
 import { randomBytes } from "node:crypto";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { sb, check, countOf, memberByToken, memberFor, getProject, hashToken, newRawToken, isMissingMigration, type Member } from "./db.js";
+import { sb, check, countOf, memberByToken, memberFor, getProject, hashToken, newRawToken, isMissingMigration, reqCtx, type Member } from "./db.js";
 import { buildMcpServer, MIGRATION_MSG } from "./mcp.js";
 import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
   projectSnapshot, exportMarkdown, logEvent,
+  ackMessage, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
+import { shareHtml, quickstartHtml } from "./share.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc } from "./setup.js";
 import { installSh, installPs1 } from "./install.js";
@@ -52,6 +54,35 @@ async function userOf(c: Context) {
 app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
 app.get("/", (c) => c.html(dashboardHtml));
+app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
+
+// Read-only project page for someone outside the team (a mentor, a client). The key in the path is the credential.
+app.get("/s/:key", async (c) => {
+  if (limited("s:" + (c.req.header("x-forwarded-for") ?? "anon"), 60)) return c.text("rate limited", 429);
+  const d = await shareData(c.req.param("key"));
+  return d ? c.html(shareHtml(d), 200, { "cache-control": "no-store", "x-robots-tag": "noindex" }) : c.text("This share link is not valid, or it was turned off.", 404);
+});
+
+// GitHub webhook (content type application/json). The key in the path is the credential.
+app.post("/hooks/github/:key", async (c) => {
+  if (limited("gh:" + c.req.param("key"), 120)) return c.json({ error: "rate limited" }, 429);
+  const raw = await c.req.text();
+  if (raw.length > 2_000_000) return c.json({ error: "payload too large" }, 413);
+  let p: unknown = null;
+  try { p = JSON.parse(raw); } catch { return c.json({ error: "send application/json" }, 400); }
+  return c.json(await githubHook(c.req.param("key"), c.req.header("x-github-event") ?? "", p));
+});
+
+// Daily digest to each project's webhook. Runs only when CRON_SECRET is set (Vercel Cron sends it as a bearer token).
+app.get("/cron/digest", async (c) => {
+  const secret = process.env.CRON_SECRET;
+  if (!secret || bearer(c) !== secret) return c.json({ error: "not found" }, 404);
+  return c.json(await cronDigests());
+});
+
+// Token-authenticated requests get a per-request store; memberByToken records which terminal is calling in it.
+app.use("/mcp", (c, next) => reqCtx.run({}, next));
+app.use("/t/*", (c, next) => reqCtx.run({}, next));
 
 // ---- MCP (stateless streamable HTTP) ----
 app.all("/mcp", async (c) => {
@@ -126,7 +157,8 @@ app.post("/t/:token/message", async (c) => {
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "body");
   if (!b?.body || typeof b.body !== "string") return c.json({ error: "body required (send JSON {body, kind?, to?, reply_to?, task_id?, handoff_id?} or plain text)" }, 400);
-  return c.json(await postMessage(m, b as { body: string }, "ai"));
+  const { to_member_id: _a, to_token_id: _b, ...safe } = b; // an AI addresses by name; ids are for the dashboard
+  return c.json(await postMessage(m, safe as { body: string }, "ai"));
 });
 
 app.get("/t/:token/messages", async (c) => {
@@ -167,6 +199,12 @@ app.post("/t/:token/resolve", async (c) => {
   return c.json(await resolveAddressed(m, b?.id, b?.note));
 });
 
+app.get("/t/:token/digest", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.text((await digestMarkdown(m.project_id, c.req.query("hours"))).markdown);
+});
+
 app.get("/t/:token/decisions", async (c) => {
   const m = await tokenMember(c, "tq", 30);
   if (isResp(m)) return m;
@@ -177,7 +215,7 @@ app.get("/t/:token/decisions", async (c) => {
 app.use("/api/*", async (c, next) => {
   const user = await userOf(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
-  if (limited("u:" + user.id, 120)) return c.json({ error: "rate limited" }, 429);
+  if (limited("u:" + user.id, 300)) return c.json({ error: "rate limited" }, 429);
   c.set("user" as never, user as never);
   await next();
 });
@@ -232,13 +270,13 @@ app.get("/api/projects/:id/prd/versions/:v", member((m, c) => prdVersion(m.proje
 
 app.post("/api/projects/:id/tasks", member(async (m, c) => {
   const b = await body(c);
-  return createTask(m, { title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint });
+  return createTask(m, { title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by });
 }));
 app.post("/api/projects/:id/tasks/import", leader(async (m, c) => importTasks(m, (await body(c)).markdown)));
 app.patch("/api/projects/:id/tasks/:taskId", member(async (m, c) => {
   const b = await body(c);
   await updateTask(m, c.req.param("taskId"), {
-    status: b.status, title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint,
+    status: b.status, title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by,
   }, "human");
   return { ok: true };
 }));
@@ -261,16 +299,26 @@ app.delete("/api/projects/:id/handoffs/:hid", member((m, c) => deleteHandoff(m, 
 
 app.post("/api/projects/:id/messages", member(async (m, c) => {
   const b = await body(c);
-  const r = await postMessage(m, { body: b.body, kind: b.kind, to_member_id: b.to_member_id, handoff_id: b.handoff_id, task_id: b.task_id, parent_id: b.parent_id, code_ref: b.code_ref, code_snippet: b.code_snippet }, "human");
+  const r = await postMessage(m, { body: b.body, kind: b.kind, to_member_id: b.to_member_id, to_token_id: b.to_token_id, handoff_id: b.handoff_id, task_id: b.task_id, parent_id: b.parent_id, code_ref: b.code_ref, code_snippet: b.code_snippet }, "human");
   return { id: r.id };
 }));
 app.patch("/api/projects/:id/messages/:mid", member(async (m, c) => {
   const b = await body(c);
+  if (b.ack === true) { await ackMessage(m, c.req.param("mid")); return { ok: true }; }
   if (b.pinned !== undefined) await pinMessage(m, c.req.param("mid"), b.pinned);
   if (b.resolved !== undefined || b.pinned === undefined) await resolveMessage(m, c.req.param("mid"), b.resolved);
   return { ok: true };
 }));
 app.get("/api/projects/:id/files", member((m) => fileActivity(m.project_id)));
+app.get("/api/projects/:id/rev", member((m) => projectRev(m.project_id)));
+app.get("/api/projects/:id/digest", member((m, c) => digestMarkdown(m.project_id, c.req.query("hours"))));
+app.post("/api/projects/:id/digest/send", leader(async (m, c) => sendDigest(m, (await body(c)).hours)));
+app.get("/api/projects/:id/audit", member((m, c) => auditEvents(m, { token_id: c.req.query("token_id"), member_id: c.req.query("member_id"), limit: c.req.query("limit") })));
+app.put("/api/projects/:id/share", leader(async (m, c) => setLinkKey(m, "share", (await body(c)).on)));
+app.put("/api/projects/:id/github-hook", leader(async (m, c) => {
+  const r = await setLinkKey(m, "github", (await body(c)).on);
+  return { key: r.key, url: r.key ? originOf(c) + "/hooks/github/" + r.key : null };
+}));
 app.delete("/api/projects/:id/messages/:mid", member((m, c) => deleteMessage(m, c.req.param("mid"))));
 
 app.post("/api/projects/:id/repos", member(async (m, c) => addRepo(m, await body(c))));
@@ -303,14 +351,17 @@ app.post("/api/join", async (c) => {
 });
 
 app.get("/api/projects/:id/tokens", member(async (m) =>
-  check(await sb.from("api_tokens").select("id, prefix, label, created_at, last_used_at").eq("member_id", m.id).is("revoked_at", null).order("created_at"))));
+  check(await sb.from("api_tokens").select("id, prefix, label, created_at, last_used_at, expires_at").eq("member_id", m.id).is("revoked_at", null).order("created_at"))));
 
 app.post("/api/projects/:id/tokens", member(async (m, c) => {
   if (await countOf(sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null)) >= LIMITS.tokensPerMember)
     throw new HubError(403, "too many active tokens; revoke one");
   const b = await body(c);
   const raw = newRawToken();
-  check(await sb.from("api_tokens").insert({ member_id: m.id, token_hash: hashToken(raw), prefix: raw.slice(0, 7), label: String(b.label ?? "default").slice(0, 40) }));
+  const days = Number(b.expires_days);
+  if (b.expires_days != null && b.expires_days !== "" && !(Number.isInteger(days) && days >= 1 && days <= 365)) throw new HubError(400, "expires_days must be a whole number from 1 to 365");
+  const expires_at = days >= 1 ? new Date(Date.now() + days * 86400_000).toISOString() : null;
+  check(await sb.from("api_tokens").insert({ member_id: m.id, token_hash: hashToken(raw), prefix: raw.slice(0, 7), label: String(b.label ?? "default").replace(/[\[\]\u0000-\u001f]/g, "").trim().slice(0, 40) || "default", expires_at }));
   const base = originOf(c);
   return { token: raw, mcp_url: `${base}/mcp`, web_link: `${base}/t/${raw}` }; // shown once
 }));
