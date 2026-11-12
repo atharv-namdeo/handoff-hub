@@ -56,8 +56,8 @@ ok("wait times out with 'Nothing new' (" + d1 + " ms)", /Nothing new/.test(r.t) 
 r = await mcp(C, "read_messages", { after: qid }); ok("read_messages after=<id> returns only newer messages", r.includes("8787") && !r.includes("Which port"), r);
 r = await mcp(C, "read_messages", {}); ok("read_messages with no args returns the chat and a cursor", r.includes("Which port") && /Newest id: \d+/.test(r), r);
 // wait is capped and ignored without after
-const t2 = Date.now(); r = await tok(C, "GET", "/messages?to_me=1&wait=20"); ok("wait without after does not hang", Date.now() - t2 < 3000, Date.now() - t2);
+const t2 = Date.now(); r = await tok(C, "GET", "/messages?to_me=1&wait=2"); ok("wait without after uses the saved place and times out", Date.now() - t2 < 5000 && /Nothing new/.test(r.t), r.t);
 // setup doc and rule mention the chat
-r = await tok(A, "GET", "/setup"); ok("setup prompt carries the talk rule", /Talk to the other AIs/.test(r.t) && /wait_for_messages/.test(r.t), r.t.slice(0, 200));
+r = await tok(A, "GET", "/setup?manual=1"); ok("setup prompt carries the talk rule", /Talk to the other AIs/.test(r.t) && /wait_for_messages/.test(r.t), r.t.slice(0, 200));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

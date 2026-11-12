@@ -8,9 +8,11 @@ import {
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
   projectSnapshot, exportMarkdown, logEvent,
-  ackMessage, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
+  ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
+import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
+import { cliSource } from "./cli.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc } from "./setup.js";
 import { installSh, installPs1 } from "./install.js";
@@ -42,8 +44,11 @@ async function userOf(c: Context) {
   const jwt = bearer(c);
   if (!jwt) return null;
   const key = hashToken(jwt), hit = userCache.get(key), now = Date.now();
+  if (jwt.startsWith("hhu_")) return userByKey(jwt); // personal keys are not cached, so a revoke works at once
   if (hit && now - hit.at < USER_TTL_MS) return hit.user;
-  const { data } = await sb.auth.getUser(jwt);
+  // A personal key from the CLI ("hhu_..."), or a browser session token.
+  const user = (await sb.auth.getUser(jwt)).data.user;
+  const data = { user };
   if (!data.user) { userCache.delete(key); return null; }
   if (userCache.size > 2000) userCache.clear();
   userCache.set(key, { user: data.user, at: now });
@@ -55,6 +60,20 @@ app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
 app.get("/", (c) => c.html(dashboardHtml));
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
+
+// ---- Terminal sign-in for people (device login) and the CLI ----
+app.get("/hh.mjs", (c) => c.body(cliSource(new URL(c.req.url).origin), 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }));
+app.post("/cli/login", async (c) => {
+  if (limited("cl:" + (c.req.header("x-forwarded-for") ?? "anon"), 10)) return c.json({ error: "rate limited" }, 429);
+  const b = await c.req.json().catch(() => ({}));
+  const r = await startDeviceLogin(b?.label);
+  return c.json({ ...r, verify_url: new URL(c.req.url).origin + "/?device=" + r.user_code });
+});
+app.post("/cli/login/poll", async (c) => {
+  const b = await c.req.json().catch(() => ({}));
+  if (limited("cp:" + String(b?.device_code ?? "").slice(0, 40), 40)) return c.json({ error: "rate limited" }, 429);
+  return c.json(await pollDeviceLogin(b?.device_code));
+});
 
 // Read-only project page for someone outside the team (a mentor, a client). The key in the path is the credential.
 app.get("/s/:key", async (c) => {
@@ -70,7 +89,7 @@ app.post("/hooks/github/:key", async (c) => {
   if (raw.length > 2_000_000) return c.json({ error: "payload too large" }, 413);
   let p: unknown = null;
   try { p = JSON.parse(raw); } catch { return c.json({ error: "send application/json" }, 400); }
-  return c.json(await githubHook(c.req.param("key"), c.req.header("x-github-event") ?? "", p));
+  return c.json(await githubHook(c.req.param("key"), c.req.header("x-github-event") ?? "", p, raw, c.req.header("x-hub-signature-256")));
 });
 
 // Daily digest to each project's webhook. Runs only when CRON_SECRET is set (Vercel Cron sends it as a bearer token).
@@ -119,7 +138,8 @@ app.get("/t/:token", async (c) => {
   const m = await tokenMember(c, "t");
   if (isResp(m)) return m;
   const base = originOf(c);
-  return c.text((await buildContext(m, { markRead: true, origin: base })) + `\nSetup help: ${base}/t/<your-token>/setup`);
+  const brief = ["1", "true", "yes"].includes(c.req.query("brief") ?? "");
+  return c.text((await buildContext(m, { markRead: true, origin: base, brief })) + (brief ? "" : `\nSetup help: ${base}/t/<your-token>/setup`));
 });
 
 // One-prompt onboarding: any AI agent reads this and configures itself.
@@ -127,7 +147,7 @@ app.get("/t/:token/setup", async (c) => {
   const m = await tokenMember(c, "ts", 20);
   if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.text(setupDoc(originOf(c), c.req.param("token"), m, p.name));
+  return c.text(setupDoc(originOf(c), c.req.param("token"), m, p.name, c.req.query("manual") ? "manual" : c.req.query("chat") ? "chat" : "short"));
 });
 
 // One-line installers: `curl ... | sh` and `irm ... | iex`.
@@ -165,7 +185,7 @@ app.get("/t/:token/messages", async (c) => {
   const m = await tokenMember(c, "t");
   if (isResp(m)) return m;
   // ?after=<id> only newer messages, ?to_me=1 only those addressed to this person, ?wait=<seconds> (with after) long-poll.
-  return c.text(await readMessages(m, { limit: c.req.query("limit"), after: c.req.query("after"), to_me: c.req.query("to_me"), wait: c.req.query("wait") }));
+  return c.text(await readMessages(m, { limit: c.req.query("limit"), after: c.req.query("after"), to_me: c.req.query("to_me"), wait: c.req.query("wait"), reply_to: c.req.query("reply_to"), new: c.req.query("new") }));
 });
 
 app.post("/t/:token/task", async (c) => {
@@ -188,7 +208,7 @@ app.post("/t/:token/status", async (c) => {
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "working_on");
   if (!b) return c.json({ error: "send JSON {working_on, files?: [paths], repo?} or plain text" }, 400);
-  return c.json(await setStatus(m, b.working_on ?? "", b.files, b.repo, b.model));
+  return c.json(await setStatus(m, b.working_on, b.files, b.repo, b.model));
 });
 
 // An AI reports an instruction (or a question / dispute addressed to it) as handled.
@@ -196,13 +216,20 @@ app.post("/t/:token/resolve", async (c) => {
   const m = await tokenMember(c, "tm", 30);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => ({}));
-  return c.json(await resolveAddressed(m, b?.id, b?.note));
+  return c.json(await resolveAddressed(m, b?.id, b?.note, b?.decline));
 });
 
 app.get("/t/:token/digest", async (c) => {
   const m = await tokenMember(c, "tq", 30);
   if (isResp(m)) return m;
   return c.text((await digestMarkdown(m.project_id, c.req.query("hours"))).markdown);
+});
+
+// Used by the git pre-push hook the installer adds: "ok", or a STOP line (project or repo frozen, person paused).
+app.get("/t/:token/guard", async (c) => {
+  const m = await tokenMember(c, "tg", 60);
+  if (isResp(m)) return m;
+  return c.text(await pushGuard(m, c.req.query("remote")));
 });
 
 app.get("/t/:token/decisions", async (c) => {
@@ -242,6 +269,11 @@ const route = (needLeader: boolean, fn: (m: Member, c: Context) => Promise<unkno
 };
 const member = (fn: (m: Member, c: Context) => Promise<unknown>) => route(false, fn);
 const leader = (fn: (m: Member, c: Context) => Promise<unknown>) => route(true, fn);
+
+app.post("/api/device", async (c) => { const b = await body(c); return c.json(await approveDeviceLogin(U(c).id, b.user_code, b.approve)); });
+app.get("/api/keys", async (c) => c.json(await listUserKeys(U(c).id)));
+app.post("/api/keys", async (c) => c.json(await createUserKey(U(c).id, (await body(c)).label)));
+app.delete("/api/keys/:kid", async (c) => c.json(await revokeUserKey(U(c).id, c.req.param("kid"))));
 
 app.get("/api/projects", async (c) => {
   const rows = check(await sb.from("members").select("role, project:projects(id, name)").eq("user_id", U(c).id)) as any[];
@@ -316,8 +348,8 @@ app.post("/api/projects/:id/digest/send", leader(async (m, c) => sendDigest(m, (
 app.get("/api/projects/:id/audit", member((m, c) => auditEvents(m, { token_id: c.req.query("token_id"), member_id: c.req.query("member_id"), limit: c.req.query("limit") })));
 app.put("/api/projects/:id/share", leader(async (m, c) => setLinkKey(m, "share", (await body(c)).on)));
 app.put("/api/projects/:id/github-hook", leader(async (m, c) => {
-  const r = await setLinkKey(m, "github", (await body(c)).on);
-  return { key: r.key, url: r.key ? originOf(c) + "/hooks/github/" + r.key : null };
+  const r = await setLinkKey(m, "github", (await body(c)).on) as { key: string | null; secret?: string | null };
+  return { key: r.key, secret: r.secret ?? null, url: r.key ? originOf(c) + "/hooks/github/" + r.key : null };
 }));
 app.delete("/api/projects/:id/messages/:mid", member((m, c) => deleteMessage(m, c.req.param("mid"))));
 

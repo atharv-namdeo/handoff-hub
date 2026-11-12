@@ -1,0 +1,237 @@
+// The Handoff Hub command line, served at /hh.mjs. Plain Node 18+, no dependencies:
+//   curl -fsSO https://<hub>/hh.mjs && node hh.mjs login
+// Everything a lead does in the dashboard can be done from here (and `hh api` reaches every dashboard route).
+// Kept free of backticks and dollar-brace pairs because it lives inside a template literal.
+const SRC = String.raw`#!/usr/bin/env node
+// Handoff Hub CLI. Signs in once (approve in the browser), then drives your projects from the terminal.
+// Usage: node hh.mjs help
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+
+const DEFAULT_ORIGIN = "__ORIGIN__";
+const CFG = path.join(os.homedir(), ".handoff-hub.json");
+let cfg = {};
+try { cfg = JSON.parse(fs.readFileSync(CFG, "utf8")); } catch (e) { cfg = {}; }
+const save = () => fs.writeFileSync(CFG, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+const origin = () => String(process.env.HH_ORIGIN || cfg.origin || DEFAULT_ORIGIN).replace(/\/+$/, "");
+const die = (m) => { console.error("hh: " + m); process.exit(1); };
+const out = (x) => console.log(typeof x === "string" ? x : JSON.stringify(x, null, 2));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const args = process.argv.slice(2);
+const cmd = args.shift() || "help";
+const flag = (name) => { const i = args.indexOf("--" + name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
+const readStdin = () => { try { return fs.readFileSync(0, "utf8"); } catch (e) { return ""; } };
+
+async function http(method, url, body, key) {
+  const headers = { "content-type": "application/json" };
+  if (key) headers.authorization = "Bearer " + key;
+  const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text();
+  let j = t; try { j = JSON.parse(t); } catch (e) { j = t; }
+  return { ok: r.ok, status: r.status, j };
+}
+async function api(method, p, body) {
+  const key = process.env.HH_KEY || cfg.key;
+  if (!key) die("not signed in. Run: node hh.mjs login");
+  const r = await http(method, origin() + "/api" + p, body, key);
+  if (r.status === 401) die("your sign-in is no longer valid. Run: node hh.mjs login");
+  if (!r.ok) die((r.j && r.j.error) || ("HTTP " + r.status));
+  return r.j;
+}
+const pid = () => {
+  const p = flag("project") || process.env.HH_PROJECT || cfg.project;
+  if (!p) die("no project chosen. Run: node hh.mjs projects, then node hh.mjs use <id>");
+  return p;
+};
+const P = () => "/projects/" + pid();
+const snap = () => api("GET", P());
+const findMember = (d, name) => {
+  const n = String(name || "").toLowerCase().replace(/^@/, "");
+  const m = d.members.find((x) => x.display_name.toLowerCase() === n || String(x.github_login || "").toLowerCase() === n);
+  if (!m) die("no member named " + name + ". Members: " + d.members.map((x) => x.display_name).join(", "));
+  return m;
+};
+async function recipient(body) {
+  const to = flag("to"), term = flag("terminal");
+  if (!to && !term) return body;
+  const d = await snap();
+  const m = to ? findMember(d, to) : d.members.find((x) => x.id === d.me.id);
+  if (!term) { body.to_member_id = m.id; return body; }
+  const t = (m.terminals || []).find((x) => String(x.label).toLowerCase() === String(term).toLowerCase());
+  if (!t) die("no terminal " + term + " for " + m.display_name + ". Terminals: " + (m.terminals || []).map((x) => x.label).join(", "));
+  body.to_token_id = t.id;
+  return body;
+}
+
+const HELP = [
+  "Handoff Hub CLI",
+  "",
+  "  login [--label name]        sign this terminal in (approve the code in your browser)",
+  "  logout                      forget the key on this machine (revoke it in the dashboard too)",
+  "  projects                    list your projects        use <id>     choose one",
+  "  create <name>               new project (you lead it)  invite      invite link for teammates",
+  "  status                      team, terminals, tasks and open instructions at a glance",
+  "  prd [file|-]                show the PRD, or replace it from a file or stdin",
+  "  tasks                       list tasks",
+  "  task add <title> [--to name] [--waits 1,2] [--repo r] [--priority high] [--model m] [--details text]",
+  "  task set <id> <status>      todo, doing, review, blocked, done",
+  "  task assign <id> <name>     task waits <id> <ids|none>",
+  "  chat [--limit 20]           recent chat",
+  "  say <text> [--to name] [--terminal label] [--kind note|question|issue]",
+  "  instruct <text> [--to name] [--terminal label]   an instruction for AIs (everyone if no --to)",
+  "  pin <message id>            unpin <message id>",
+  "  freeze [note]               unfreeze     pause <name>     resume <name>",
+  "  rules <file|->              model-policy <text>",
+  "  connect <label> [--expires days]   a link for one AI terminal; prints the one-line installer",
+  "  repo add <name> <url>       github on|off|connect     share on|off",
+  "  digest [--hours 24]         export [file]",
+  "  api <METHOD> <path> [json|-]   any dashboard API route, e.g. api GET /projects",
+  "",
+  "Options: --project <id> for one command. Env: HH_ORIGIN, HH_KEY, HH_PROJECT. Config: " + CFG,
+].join("\n");
+
+async function main() {
+  switch (cmd) {
+    case "help": case "--help": case "-h": return out(HELP);
+    case "login": {
+      const o = flag("origin"); if (o) cfg.origin = o.replace(/\/+$/, "");
+      const lab = flag("label") || ("cli on " + os.hostname()).slice(0, 60);
+      const s = await http("POST", origin() + "/cli/login", { label: lab });
+      if (!s.ok) die((s.j && s.j.error) || ("could not start the sign-in (HTTP " + s.status + ")"));
+      out("Open this link in the browser where you use Handoff Hub, and approve the code " + s.j.user_code + ":\n\n  " + s.j.verify_url + "\n\nWaiting for approval (10 minutes)...");
+      const until = Date.now() + s.j.expires_in * 1000;
+      while (Date.now() < until) {
+        await sleep(s.j.interval * 1000);
+        const r = await http("POST", origin() + "/cli/login/poll", { device_code: s.j.device_code });
+        if (!r.ok) die((r.j && r.j.error) || ("HTTP " + r.status));
+        if (r.j.status === "ok") { cfg.key = r.j.key; save(); return out("Signed in. The key is saved in " + CFG + " (readable only by you). Revoke it any time in the dashboard, Connect tab."); }
+      }
+      return die("the code expired; run login again");
+    }
+    case "logout": delete cfg.key; save(); return out("Signed out on this machine. Revoke the key in the dashboard (Connect tab) if it may have leaked.");
+    case "projects": {
+      const ps = await api("GET", "/projects");
+      if (!ps.length) return out("No projects yet. Create one: node hh.mjs create \"My project\"");
+      return out(ps.map((p) => (p.id === cfg.project ? "* " : "  ") + p.id + "  " + p.role.padEnd(7) + p.name).join("\n"));
+    }
+    case "use": { const id = args[0]; if (!id) die("usage: use <project id>"); cfg.project = id; save(); return out("Using project " + id); }
+    case "create": {
+      const name = args.join(" ").trim(); if (!name) die("usage: create <name>");
+      const r = await api("POST", "/projects", { name }); cfg.project = r.id; save();
+      return out("Created " + name + " (" + r.id + "). It is now the current project.");
+    }
+    case "invite": { const r = await api("POST", P() + "/invites"); return out("Send this to teammates (valid 7 days):\n  " + origin() + "/?join=" + r.code); }
+    case "status": {
+      const d = await snap(), p = d.project;
+      const lines = [p.name + "  (PRD v" + p.prd_version + ")" + (p.frozen ? "  FROZEN: " + (p.freeze_note || "") : "")];
+      lines.push("", "Team:");
+      for (const m of d.members) {
+        lines.push("  " + m.display_name + " (" + m.role + ")" + (m.paused ? " PAUSED" : "") + (m.working_on ? ": " + m.working_on : ""));
+        for (const t of m.terminals || []) lines.push("    - " + t.label + (t.last_tool ? " / " + t.last_tool : "") + (t.last_model ? " / " + t.last_model : "") + (t.last_used_at ? ", last call " + t.last_used_at.slice(0, 16) + "Z" : ", never used"));
+      }
+      lines.push("", "Tasks:");
+      for (const t of d.tasks) lines.push("  #" + t.id + " [" + t.status + "] " + t.title + " -> " + (t.assignee || "unassigned") + (t.waiting_on && t.waiting_on.length ? " (waits on " + t.waiting_on.map((w) => "#" + w.id).join(", ") + ")" : "") + (t.stale ? " (possibly abandoned)" : ""));
+      const open = d.messages.filter((m) => m.kind === "directive" && !m.resolved_at);
+      if (open.length) { lines.push("", "Open instructions:"); for (const m of open) lines.push("  #" + m.id + " to " + (m.to_name ? m.to_name + (m.to_terminal ? " [" + m.to_terminal + "]" : "") : "everyone") + ": " + m.body.slice(0, 100) + (m.to_member_id ? "" : " (seen by " + (m.acks || []).length + ")")); }
+      return out(lines.join("\n"));
+    }
+    case "prd": {
+      const src = args[0];
+      if (!src) { const d = await snap(); return out(d.project.prd || "(no PRD yet)"); }
+      const text = src === "-" ? readStdin() : fs.readFileSync(src, "utf8");
+      const r = await api("PUT", P() + "/prd", { prd: text }); return out("PRD saved as v" + r.prd_version);
+    }
+    case "tasks": { const d = await snap(); return out(d.tasks.map((t) => "#" + t.id + " [" + t.status + "] " + t.title + " -> " + (t.assignee || "unassigned")).join("\n") || "(no tasks)"); }
+    case "task": {
+      const sub = args.shift();
+      if (sub === "add") {
+        const to = flag("to"), waits = flag("waits"), body = { repo: flag("repo"), priority: flag("priority"), model_hint: flag("model"), details: flag("details") };
+        body.title = args.join(" ").trim(); if (!body.title) die("usage: task add <title> [--to name] [--waits 1,2]");
+        if (to) body.assignee_id = findMember(await snap(), to).id;
+        if (waits) body.blocked_by = waits;
+        const r = await api("POST", P() + "/tasks", body); return out("Task #" + r.id + " created.");
+      }
+      const id = args[0];
+      if (sub === "set") { await api("PATCH", P() + "/tasks/" + id, { status: args[1] }); return out("Task #" + id + " -> " + args[1]); }
+      if (sub === "assign") { const m = findMember(await snap(), args[1]); await api("PATCH", P() + "/tasks/" + id, { assignee_id: m.id }); return out("Task #" + id + " assigned to " + m.display_name); }
+      if (sub === "waits") { await api("PATCH", P() + "/tasks/" + id, { blocked_by: args[1] === "none" ? [] : args[1] }); return out("Task #" + id + " dependencies updated."); }
+      return die("usage: task add|set|assign|waits ...");
+    }
+    case "chat": {
+      const d = await snap(), n = Number(flag("limit") || 20);
+      return out(d.messages.slice(0, n).reverse().map((m) => "#" + m.id + " " + m.created_at.slice(0, 16) + "Z " + m.member_name + (m.via === "human" ? "" : " (AI)") + " [" + m.kind + "]" + (m.to_name ? " -> " + m.to_name + (m.to_terminal ? " [" + m.to_terminal + "]" : "") : "") + ": " + m.body).join("\n") || "(no messages)");
+    }
+    case "say": case "instruct": {
+      const kind = cmd === "instruct" ? "directive" : (flag("kind") || "note");
+      const body = await recipient({ kind });
+      body.body = args.join(" ").trim() || (args.length === 0 ? readStdin().trim() : "");
+      if (!body.body) die("usage: " + cmd + " <text> [--to name] [--terminal label]");
+      const r = await api("POST", P() + "/messages", body); return out("Message #" + r.id + " posted.");
+    }
+    case "pin": case "unpin": { await api("PATCH", P() + "/messages/" + args[0], { pinned: cmd === "pin" }); return out((cmd === "pin" ? "Pinned #" : "Unpinned #") + args[0]); }
+    case "freeze": { await api("PATCH", P(), { frozen: true, freeze_note: args.join(" ") }); return out("Project frozen. AIs see a STOP banner, and git pushes from installed repos are refused."); }
+    case "unfreeze": { await api("PATCH", P(), { frozen: false }); return out("Project unfrozen."); }
+    case "pause": case "resume": { const m = findMember(await snap(), args[0]); await api("PATCH", P() + "/members/" + m.id, { paused: cmd === "pause" }); return out(m.display_name + (cmd === "pause" ? " paused." : " resumed.")); }
+    case "rules": { const src = args[0]; if (!src) die("usage: rules <file|->"); await api("PATCH", P(), { rules: src === "-" ? readStdin() : fs.readFileSync(src, "utf8") }); return out("Team rules saved."); }
+    case "model-policy": { await api("PATCH", P(), { model_policy: args.join(" ") }); return out("Model policy saved."); }
+    case "connect": {
+      const lab = args.join(" ").trim() || "terminal", exp = flag("expires");
+      const r = await api("POST", P() + "/tokens", exp ? { label: lab, expires_days: Number(exp) } : { label: lab });
+      return out("Link for terminal \"" + lab + "\" (shown once). Run ONE of these from the repo root:\n  " +
+        "curl -fsSL \"" + origin() + "/t/" + r.token + "/install.sh\" | sh\n  irm \"" + origin() + "/t/" + r.token + "/install.ps1\" | iex\n" +
+        "Or paste to the AI: Set up Handoff Hub for this project. Fetch " + origin() + "/t/" + r.token + "/setup and follow its instructions exactly. Keep the token out of git.");
+    }
+    case "repo": {
+      if (args[0] !== "add" || !args[1] || !args[2]) die("usage: repo add <name> <https url>");
+      await api("POST", P() + "/repos", { name: args[1], url: args[2] }); return out("Repo " + args[1] + " added.");
+    }
+    case "share": {
+      const r = await api("PUT", P() + "/share", { on: args[0] !== "off" });
+      return out(r.key ? "Read-only link: " + origin() + "/s/" + r.key : "Share link turned off.");
+    }
+    case "github": {
+      const sub = args[0];
+      if (sub === "off") { await api("PUT", P() + "/github-hook", { on: false }); return out("GitHub webhook turned off."); }
+      let d = await snap(), url = d.project.github_hook_key ? origin() + "/hooks/github/" + d.project.github_hook_key : null, secret = d.project.github_hook_secret;
+      if (sub === "on" || !url || !secret) { const r = await api("PUT", P() + "/github-hook", { on: true }); url = r.url; secret = r.secret; }
+      if (sub !== "connect") return out("Payload URL: " + url + "\nSecret: " + secret + "\nContent type: application/json; events: Pushes, Pull requests.\nOr let this tool add it to every GitHub repo of the project (needs the gh CLI): node hh.mjs github connect");
+      d = await snap();
+      let done = 0;
+      for (const r of d.repos) {
+        const m = String(r.url).replace(/\.git$/, "").match(/^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/?$/);
+        if (!m) { out("skip " + r.name + ": not a GitHub URL"); continue; }
+        const repo = m[1] + "/" + m[2];
+        try {
+          const hooks = JSON.parse(execFileSync("gh", ["api", "repos/" + repo + "/hooks"], { encoding: "utf8" }));
+          for (const h of hooks) if (String((h.config || {}).url || "").includes("/hooks/github/")) execFileSync("gh", ["api", "-X", "DELETE", "repos/" + repo + "/hooks/" + h.id]);
+          const body = JSON.stringify({ name: "web", active: true, events: ["push", "pull_request"], config: { url, secret, content_type: "json", insecure_ssl: "0" } });
+          execFileSync("gh", ["api", "-X", "POST", "repos/" + repo + "/hooks", "--input", "-"], { input: body, encoding: "utf8" });
+          out("ok   " + repo); done++;
+        } catch (e) { out("FAIL " + repo + ": " + String(e.message).split("\n")[0] + " (is gh installed and signed in with admin rights on the repo?)"); }
+      }
+      return out(done + " repo(s) connected.");
+    }
+    case "digest": { const r = await api("GET", P() + "/digest" + (flag("hours") ? "?hours=" + Number(flag("hours")) : "")); return out(r.markdown); }
+    case "export": {
+      const key = process.env.HH_KEY || cfg.key; if (!key) die("not signed in");
+      const r = await fetch(origin() + "/api" + P() + "/export.md", { headers: { authorization: "Bearer " + key } });
+      if (!r.ok) die("HTTP " + r.status);
+      const t = await r.text(); if (args[0]) { fs.writeFileSync(args[0], t); return out("Saved " + args[0]); } return out(t);
+    }
+    case "api": {
+      const method = String(args[0] || "").toUpperCase(), p = args[1];
+      if (!method || !p) die("usage: api <METHOD> </path> [json|-]");
+      const raw = args[2] === "-" ? readStdin() : args[2];
+      return out(await api(method, p, raw ? JSON.parse(raw) : undefined));
+    }
+    default: return die("unknown command " + cmd + ". Run: node hh.mjs help");
+  }
+}
+main().catch((e) => die(e.message));
+`;
+
+const ORIGIN_RE = /^https?:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/;
+export const cliSource = (origin: string) => SRC.replace("__ORIGIN__", ORIGIN_RE.test(origin) ? origin : "");

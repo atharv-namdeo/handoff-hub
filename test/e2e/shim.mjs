@@ -9,7 +9,7 @@ const PORT = Number(process.env.SHIM_PORT || 8801);
 const R = new URL("../../supabase/migrations/", import.meta.url);
 const db = new PGlite({ extensions: { pgcrypto } });
 await db.exec("create schema auth; create table auth.users(id uuid primary key default gen_random_uuid(), email text, name text unique);");
-for (const f of ["0001_init.sql", "0002_v03.sql", "0003_terminal_claims.sql", "0004_team_features.sql"]) await db.exec(fs.readFileSync(new URL(f, R), "utf8"));
+for (const f of fs.readdirSync(R).filter((x) => /^\d{4}_.*\.sql$/.test(x)).sort()) await db.exec(fs.readFileSync(new URL(f, R), "utf8"));
 
 const types = {}, pks = {};
 for (const r of (await db.query("select table_name t, column_name c, udt_name u from information_schema.columns where table_schema='public'")).rows) (types[r.t] ??= {})[r.c] = r.u;
@@ -129,6 +129,12 @@ http.createServer(async (req, res) => {
       if (!m) return send(401, { code: 401, msg: "invalid JWT", message: "invalid JWT" });
       const r = (await db.query("insert into auth.users(name, email) values($1, $2) on conflict (name) do update set email = excluded.email returning id", [m[1], m[1] + "@dev.local"])).rows[0];
       return send(200, { id: r.id, aud: "authenticated", role: "authenticated", email: m[1] + "@dev.local", app_metadata: { provider: "github" }, user_metadata: { user_name: m[1], name: m[1], full_name: m[1] } });
+    }
+    const adm = u.pathname.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/);
+    if (adm) {
+      const r = (await db.query("select id, name, email from auth.users where id = $1", [adm[1]])).rows[0];
+      if (!r) return send(404, { code: 404, msg: "User not found" });
+      return send(200, { id: r.id, aud: "authenticated", role: "authenticated", email: r.email, app_metadata: { provider: "github" }, user_metadata: { user_name: r.name, name: r.name } });
     }
     const m = u.pathname.match(/^\/rest\/v1\/(\w+)$/);
     if (!m) return send(404, { code: "PGRST125", message: "shim: unknown path " + u.pathname });

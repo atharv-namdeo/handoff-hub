@@ -31,6 +31,22 @@ The rule holds no token, so the instruction files are safe to commit. Each teamm
 
 No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its instructions exactly. Keep the token out of git.` For a chat-only AI, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
 
+## Run it from a terminal
+
+Everything the dashboard does also works from a terminal, for a person (each AI uses its own terminal link):
+
+```sh
+curl -fsSO https://YOUR-HUB/hh.mjs && node hh.mjs login   # shows a code; approve it in the browser once
+node hh.mjs create "My project" && node hh.mjs invite
+node hh.mjs task add "Login API" --to maya --waits 3
+node hh.mjs instruct "Rebase on main first" --to maya --terminal cursor
+node hh.mjs freeze "demo at 3pm"     # AIs see STOP, and installed repos refuse git push
+node hh.mjs github connect           # adds the signed webhook to every GitHub repo (gh CLI)
+node hh.mjs help
+```
+
+The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Connect).
+
 ## Features
 
 - **Projects and roles:** a leader and members; invite links; sign-in with GitHub.
@@ -53,11 +69,14 @@ No shell? Paste this into the agent instead: `Set up Handoff Hub for this projec
 - **Digest:** what each AI did in the last day, tasks moved, what is stuck and what waits for a human. In the dashboard, over HTTP and MCP, and to Discord or Slack on request. A daily post runs when `CRON_SECRET` is set in Vercel.
 - **Read-only share link:** a page for a mentor or client with the PRD, tasks, team and recent handoffs. No chat, no sign-in.
 - **Terminal links that expire, and an audit view:** each logged action records which terminal did it.
+- **Overlap warnings that mean something:** the same file is an OVERLAP (ask first; go ahead after 10 minutes without an answer); claims that only share a folder are a "possible overlap". Another terminal of the same person is named as such.
+- **Crashed sessions:** a terminal silent for 2 hours stops holding its file claims, and its in-progress task is flagged "possibly abandoned" in the context, digest and dashboard.
+- **Freeze that holds:** the installer adds a git pre-push hook that refuses pushes while the project, the repo or the person is frozen or paused (bypass once with `git push --no-verify`; the hook lets pushes through if the hub cannot be reached).
 - **Export:** the whole project as one Markdown file.
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, in that order. All are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.

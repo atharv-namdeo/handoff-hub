@@ -37,7 +37,7 @@ export type Task = {
 };
 export type Project = { id: string; name: string; prd: string; prd_version: number; owner_id: string; webhook_url: string | null;
   rules: string; model_policy: string; frozen: boolean; freeze_note: string | null;
-  share_key?: string | null; github_hook_key?: string | null; rev?: number;
+  share_key?: string | null; github_hook_key?: string | null; github_hook_secret?: string | null; rev?: number;
 };
 export type Reads = { last_handoff_id: number; last_message_id: number; last_prd_version: number };
 

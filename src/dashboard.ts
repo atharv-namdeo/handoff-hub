@@ -426,7 +426,7 @@ var PRIORITY=["low","normal","high","urgent"];
 var PAGE=50;
 var TOOLS=[["claude-code","Claude Code"],["codex","Codex CLI"],["gemini-cli","Gemini CLI"],["antigravity","Antigravity"],["cursor","Cursor"],["copilot","VS Code Copilot"],["chat","ChatGPT / Claude.ai / Gemini (web)"]];
 var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:validTab(qs.get("tab")||(qs.get("p")?null:ls("hh_tab"))),
-  newProj:false,data:null,tokens:null,revealed:null,joinCode:qs.get("join"),busy:false,banner:null,confirm:null,focusK:null,scrollTo:null,drag:null,
+  newProj:false,data:null,tokens:null,revealed:null,joinCode:qs.get("join"),device:qs.get("device"),ukeys:null,busy:false,banner:null,confirm:null,focusK:null,scrollTo:null,drag:null,
   cn:{tool:ls("hh_tool")||"claude-code",os:/^win|windows/i.test((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||"")?"win":"unix",adv:false}};
 function resetProject(){
   S.revealed=null; S.confirm=null;
@@ -523,6 +523,7 @@ function ensure(){
       .then(function(list){S.team.gh=Array.isArray(list)?list:[]},function(){S.team.gh=[]}).then(render);
   }
   if(S.tab==="control"&&!S.st.data&&!S.st.loading&&!S.st.err) stFetch();
+  if(S.tab==="connect"&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
   if(S.tab==="files"){
     if(!S.fl.data&&!S.fl.loading&&!S.fl.err) flFetch();
     S.data.repos.forEach(function(r){ghTree(r)});
@@ -655,7 +656,21 @@ function landing(){
 }
 /* Opt-in: the normal sign-in cannot read private repos. This asks GitHub for the "repo" scope; the token stays in this browser tab only. */
 function signInRepos(){supa.auth.signInWithOAuth({provider:"github",options:{scopes:"repo",redirectTo:location.origin+"/"}})}
-function signIn(){supa.auth.signInWithOAuth({provider:"github",options:{redirectTo:location.origin+"/"+(S.joinCode?"?join="+encodeURIComponent(S.joinCode):"")}})}
+function signIn(){supa.auth.signInWithOAuth({provider:"github",options:{redirectTo:location.origin+"/"+(S.joinCode?"?join="+encodeURIComponent(S.joinCode):S.device?"?device="+encodeURIComponent(S.device):"")}})}
+/* A terminal ran "node hh.mjs login" and sent its person here with ?device=CODE. */
+function deviceView(){
+  var code=String(S.device||"").toUpperCase();
+  function answer(ok){
+    act(function(){return api("/device",{method:"POST",body:{user_code:code,approve:ok}})},ok?"Terminal signed in":"Sign-in denied",function(){S.device=null;history.replaceState(null,"",location.pathname)});
+  }
+  return h("div",{class:"empty",style:"margin-top:16px;max-width:560px"},
+    h("b",null,"Sign in a terminal?"),
+    h("p",{class:"mut",style:"margin:6px 0 10px"},"A terminal asked to act as you in Handoff Hub, with your role in each of your projects. Approve only if you just ran the login command and it shows this code:"),
+    h("div",{class:"mono",style:"font-size:22px;letter-spacing:2px;margin:6px 0 14px"},code),
+    h("div",{class:"row"},h("button",{class:"btn primary","data-k":"dv-ok",onclick:function(){answer(true)}},"Approve"),
+      h("button",{class:"btn ghost","data-k":"dv-no",onclick:function(){answer(false)}},"Deny")),
+    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Connect, under Terminal sign-ins."));
+}
 
 function sidebar(){
   var u=S.session.user||{}, um=u.user_metadata||{}, name=um.user_name||um.name||u.email||"you";
@@ -908,14 +923,17 @@ function codeRefView(m,d){
 /* An instruction sent to everyone is acknowledged person by person. */
 function ackInfo(m,d){
   if(m.kind!=="directive"||m.to_member_id||m.parent_id) return null;
-  var a=Array.isArray(m.acks)?m.acks:[];
-  return {n:d.members.filter(function(x){return a.indexOf(x.id)>=0}).length,total:d.members.length,mine:a.indexOf(d.me.id)>=0,
-    seen:d.members.filter(function(x){return a.indexOf(x.id)>=0}).map(function(x){return x.display_name}),
-    wait:d.members.filter(function(x){return a.indexOf(x.id)<0}).map(function(x){return x.display_name})};
+  var a=Array.isArray(m.acks)?m.acks:[], need=d.members.filter(function(x){return x.id!==m.member_id});
+  return {n:need.filter(function(x){return a.indexOf(x.id)>=0}).length,total:need.length,mine:a.indexOf(d.me.id)>=0||d.me.id===m.member_id,
+    seen:need.filter(function(x){return a.indexOf(x.id)>=0}).map(function(x){return x.display_name}),
+    wait:need.filter(function(x){return a.indexOf(x.id)<0}).map(function(x){return x.display_name}),
+    notes:(Array.isArray(m.ack_notes)?m.ack_notes:[]).map(function(x){return {who:(memById(d,x.member_id)||{}).display_name||"member",note:x.note,declined:x.declined}})};
 }
 function ackLine(m,d){
-  var k=ackInfo(m,d); if(!k||m.resolved_at) return null;
-  return h("div",{class:"faint small",style:"margin-top:4px"},"Seen by "+k.n+" of "+k.total+(k.seen.length?": "+k.seen.join(", "):"")+(k.wait.length?" · waiting for "+k.wait.join(", "):""));
+  var k=ackInfo(m,d); if(!k) return null;
+  return h("div",{class:"small",style:"margin-top:4px"},
+    m.resolved_at?null:h("div",{class:"faint"},"Seen by "+k.n+" of "+k.total+(k.seen.length?": "+k.seen.join(", "):"")+(k.wait.length?" · waiting for "+k.wait.join(", "):"")),
+    k.notes.map(function(x){return h("div",{style:"word-break:break-word"},h("b",{style:x.declined?"color:var(--s-blocked)":null},x.who+(x.declined?" declined":"")+": "),x.note||"")}));
 }
 function ackBtn(m,d,key){
   var k=ackInfo(m,d); if(!k||m.resolved_at||k.mine) return null;
@@ -1179,6 +1197,7 @@ function taskCard(t,d,L){
       t.repo?h("span",{class:"tag"},t.repo):null,t.branch?h("span",{class:"tag",title:"Branch"},t.branch):null,
       t.model_hint?h("span",{class:"tag",title:"Suggested model"},"model: "+t.model_hint):null),
     h("div",{class:"tt"},t.title), t.details?h("p",{class:"dd"},t.details):null,
+    t.stale?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0",title:"In progress, but nobody has worked on it or been active for 2 hours. The AI may have crashed. Release or reassign it."},"Possibly abandoned"):null,
     (t.waiting_on&&t.waiting_on.length&&notDone(t))?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0"},"Waits on "+t.waiting_on.map(function(b){return "#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")"}).join(", ")):null,
     (t.links&&t.links.length)?h("div",{class:"small",style:"display:flex;flex-wrap:wrap;gap:6px;margin:2px 0"},t.links.slice(0,4).map(function(l){
       return https(l.url)?ext(l.url,(l.kind==="pr"?"PR ":"commit ")+cut(l.title,36)+(l.state?" · "+l.state:""),"tag"):null})):null,
@@ -1609,6 +1628,15 @@ function connectTab(d){
       seg("AI tool",TOOLS,C.tool,function(v){C.tool=v;ls("hh_tool",v);render()}),
       result),
     paste,
+    h("section",{"aria-label":"Terminal sign-ins"},h("h2",{class:"sh",style:"margin-top:0"},"Run the project from your terminal"),
+      h("p",{class:"mut",style:"margin:0 0 8px"},"Everything on this dashboard also works from a terminal, for you as a person (an AI uses its own link above). Sign in once; the command shows a code you approve here."),
+      codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
+      h("p",{class:"faint small",style:"margin:6px 0 10px"},"Then: node hh.mjs projects, use <id>, status, task add, instruct, freeze, digest, github connect. node hh.mjs help lists everything."),
+      Array.isArray(S.ukeys)&&S.ukeys.length?h("div",{class:"panel rows"},S.ukeys.map(function(k){
+        return h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},k.prefix+"…"),
+          h("span",{class:"grow"},k.label,h("span",{class:"faint small",style:"display:block"},"signed in "+ago(k.created_at)+" · "+(k.last_used_at?"last used "+ago(k.last_used_at):"never used"))),
+          confirmBtn("uk-"+k.id,"Revoke","Revoke? That terminal is signed out.","Revoke",function(){act(function(){return api("/keys/"+k.id,{method:"DELETE"})},"Terminal signed out",function(){S.ukeys=null})}));
+      })):h("p",{class:"faint small",style:"margin:0"},"No terminal is signed in as you.")),
     h("section",{"aria-label":"Your tokens"},h("h2",{class:"sh",style:"margin-top:0"},"Your tokens"),
       n?h("div",{class:"panel rows"},S.tokens.map(function(t){
         var gone=t.expires_at&&new Date(t.expires_at).getTime()<=Date.now();
@@ -1632,7 +1660,12 @@ function integrations(d,L){
   var gh=h("section",{class:"panel stack","aria-label":"GitHub"},
     h("div",{class:"row"},h("b",{class:"grow"},"GitHub: link pull requests and commits to tasks"),badge(p.github_linked)),
     h("p",{class:"mut",style:"margin:0"},"Put HH-<task number> (for example HH-12) in a branch name, commit message or pull request title. An opened pull request moves the task to In review, and a merged one marks it Done."),
-    L?(hookUrl?[h("div",null,h("div",{class:"lbl"},"In each GitHub repo open Settings, Webhooks, Add webhook. Paste this as the Payload URL, set Content type to application/json, and select the Pushes and Pull requests events."),codeBlock(hookUrl)),
+    L?(hookUrl?[h("div",{class:"row"},h("button",{class:"btn primary","data-k":"gh-connect",onclick:function(){ghConnect(d)}},"Add it to this project's GitHub repos"),
+          h("span",{class:"faint small grow"},"One click: uses your GitHub sign-in to add the webhook to every GitHub repo listed in Team.")),
+        h("details",null,h("summary",{class:"mut small"},"Or add it by hand, or from a terminal"),
+          h("div",{class:"lbl"},"In each GitHub repo open Settings, Webhooks, Add webhook. Payload URL:"),codeBlock(hookUrl),
+          p.github_hook_secret?[h("div",{class:"lbl"},"Secret (GitHub signs every delivery with it; unsigned deliveries are refused):"),codeBlock(p.github_hook_secret)]:h("div",{class:"warn"},"This webhook has no secret yet. Click New URL to get one; deliveries are then signed and checked."),
+          h("div",{class:"lbl"},"Content type application/json; events: Pushes and Pull requests. From a terminal with the gh CLI: node hh.mjs github connect")),
         h("div",{class:"row"},confirmBtn("gh-off","Turn off","Turn off? The URL stops working.","Turn off",function(){put("/github-hook",false,"GitHub webhook turned off")}),
           confirmBtn("gh-new","New URL","Replace the URL? The old one stops working.","Replace",function(){put("/github-hook",true,"New webhook URL created")}))]
       :h("div",null,h("button",{class:"btn","data-k":"gh-on",onclick:function(){put("/github-hook",true,"Webhook URL created")}},"Create webhook URL")))
@@ -1653,6 +1686,28 @@ function integrations(d,L){
     h("p",{class:"mut",style:"margin:0"},"What each person's AI did, which tasks moved, what is stuck and what waits for a human."+(p.has_webhook?"":" Save a Discord or Slack webhook in Team to send it to a channel.")),
     X.digest?h("div",{class:"code"},h("pre",{style:"white-space:pre-wrap"},X.digest),h("button",{class:"btn",onclick:function(){copy(X.digest)}},"Copy")):null);
   return h("div",{class:"stack"},gh,sh,dg);
+}
+/* One click: add the project's webhook to each of its GitHub repos with the person's GitHub sign-in. GitHub only
+   allows this with the admin:repo_hook permission, so the first click may ask GitHub for it. */
+function signInHooks(){supa.auth.signInWithOAuth({provider:"github",options:{scopes:"repo admin:repo_hook",redirectTo:location.origin+"/?p="+encodeURIComponent(S.pid)+"&tab=control"}})}
+function ghConnect(d){
+  var p=d.project, tok=ghToken();
+  if(!tok){signInHooks();return}
+  var url=location.origin+"/hooks/github/"+p.github_hook_key, repos=d.repos.map(function(r){return ghRepoPath(r)}).filter(Boolean);
+  if(!repos.length){toast("Add a GitHub repo in Team first",true);return}
+  if(!p.github_hook_secret){toast("Click New URL first so the webhook gets a secret",true);return}
+  var H={authorization:"Bearer "+tok,accept:"application/vnd.github+json","content-type":"application/json"}, okN=0, needScope=false;
+  toast("Adding the webhook…");
+  repos.reduce(function(chain,g){return chain.then(function(){
+    var base="https://api.github.com/repos/"+g[0]+"/"+g[1]+"/hooks";
+    return fetch(base,{headers:H}).then(function(r){if(r.status===401||r.status===403||r.status===404){needScope=true;throw 0}return r.json()})
+      .then(function(list){return Promise.all((list||[]).filter(function(x){return String((x.config||{}).url||"").indexOf("/hooks/github/")>=0}).map(function(x){return fetch(base+"/"+x.id,{method:"DELETE",headers:H})}))})
+      .then(function(){return fetch(base,{method:"POST",headers:H,body:JSON.stringify({name:"web",active:true,events:["push","pull_request"],config:{url:url,secret:p.github_hook_secret,content_type:"json",insecure_ssl:"0"}})})})
+      .then(function(r){if(r.ok)okN++;else needScope=true}).catch(function(){});
+  })},Promise.resolve()).then(function(){
+    if(okN) toast("Webhook added to "+okN+" of "+repos.length+" repo"+(repos.length===1?"":"s"));
+    if(needScope){ if(okN) toast("Some repos need more GitHub access; click again after approving",true); ss("hh_gh",null); signInHooks(); }
+  });
 }
 /* What one terminal did, from the activity log. */
 function auditBtn(tid){
@@ -2031,7 +2086,7 @@ function render(){
   if(fk){try{s0=a.selectionStart;s1=a.selectionEnd}catch(e){}}
   if(!S.session){ root.replaceChildren(landing()); return; }
   if(S.projects===null){ root.replaceChildren(h("div",{class:"main mut"},"Loading…")); return; }
-  var content=S.newProj?newProjectView():(S.data?projectView():(S.pid&&!S.banner&&!S.loadFailed?h("p",{class:"mut"},"Loading…"):homeView()));
+  var content=S.device?deviceView():S.newProj?newProjectView():(S.data?projectView():(S.pid&&!S.banner&&!S.loadFailed?h("p",{class:"mut"},"Loading…"):homeView()));
   var banner=S.banner?h("div",{class:"banner",role:"alert"},h("span",{style:"flex:1;min-width:200px"},S.banner),
     h("button",{class:"btn sm",onclick:function(){load().then(render)}},"Try again")):null;
   root.replaceChildren(h("div",{class:"app"},sidebar(),h("main",{class:"main"},banner,content)));

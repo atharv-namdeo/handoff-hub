@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 // v0.4 features against the real server (BASE, default port 8798) backed by the local Supabase stand-in.
 const B = process.env.BASE || "http://localhost:8798";
 let pass = 0, fail = 0;
@@ -52,7 +53,7 @@ r = await tok(R, "GET", ""); ok("raj's AI still sees the instruction", /Instruct
 r = await call("raj", "PATCH", P + "/messages/" + d1, { ack: true }); ok("a human can acknowledge from the dashboard", r.s === 200, r.t);
 r = await call("lead", "PATCH", P + "/messages/" + d1, { ack: true });
 snap = await snapOf("lead", P); dm = snap.messages.find((x) => x.id === d1);
-ok("it closes once everyone has acknowledged", !!dm.resolved_at && dm.acks.length === 3, JSON.stringify(dm));
+ok("it closes once everyone except the sender has acknowledged", !!dm.resolved_at && dm.acks.length >= 2, JSON.stringify(dm));
 
 // 7. task dependencies
 const t1 = (await call("lead", "POST", P + "/tasks", { title: "API schema", assignee_id: id.raj })).j.id;
@@ -67,8 +68,12 @@ r = await call("lead", "PATCH", P + "/tasks/" + t2, { blocked_by: [999999] }); o
 // 2. GitHub
 r = await call("mia", "PUT", P + "/github-hook", { on: true }); ok("only a leader can turn the GitHub webhook on", r.s === 403, r.s);
 r = await call("lead", "PUT", P + "/github-hook", { on: true }); ok("leader gets a webhook URL", r.s === 200 && /\/hooks\/github\//.test(r.j?.url || ""), r.t);
-const hook = new URL(r.j.url).pathname;
-const gh = (event, body) => call(null, "POST", hook, body, { "x-github-event": event });
+const hook = new URL(r.j.url).pathname, secret = r.j.secret;
+ok("webhook comes with a secret", typeof secret === "string" && secret.length > 20, r.t);
+const sign = (body) => "sha256=" + createHmac("sha256", secret).update(JSON.stringify(body)).digest("hex");
+const gh = (event, body) => call(null, "POST", hook, body, { "x-github-event": event, "x-hub-signature-256": sign(body) });
+r = await call(null, "POST", hook, { zen: "x" }, { "x-github-event": "ping" }); ok("unsigned delivery is refused", r.s === 401, r.s);
+r = await call(null, "POST", hook, { zen: "x" }, { "x-github-event": "ping", "x-hub-signature-256": "sha256=" + "0".repeat(64) }); ok("badly signed delivery is refused", r.s === 401, r.s);
 r = await gh("ping", { zen: "x" }); ok("ping accepted", r.s === 200, r.t);
 await tok(R, "POST", "/task", { id: t1, status: "doing" });
 r = await gh("push", { commits: [{ url: "https://github.com/acme/api/commit/abc123", message: `HH-${t1} add schema\n\nbody` }, { url: "https://evil.example/x", message: `HH-${t1} bad` }] });

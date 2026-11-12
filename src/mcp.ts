@@ -6,7 +6,7 @@ import {
   postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
 } from "./service.js";
 
-export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, then 0004_team_features.sql.";
+export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, then 0005_cli_and_fixes.sql.";
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const fail = (t: string) => ({ ...text(t), isError: true });
@@ -25,14 +25,14 @@ const run = <A>(fn: (args: A) => Promise<string>) => async (args: A) => {
 const redacted = (n: number) => (n ? ` ${n} possible secret(s) were redacted.` : "");
 
 export function buildMcpServer(m: Member) {
-  const s = new McpServer({ name: "handoff-hub", version: "0.4.0" });
+  const s = new McpServer({ name: "handoff-hub", version: "0.5.0" });
   // A freeze or pause set after this AI connected only reaches it on its next call, so task tools repeat it.
   const withNotice = async (t: string) => { const n = await controlNotice(m); return n ? `${n}\n\n${t}` : t; };
 
   s.registerTool("get_context", {
     description: "Call at the START of a session. Returns any stop notice and instructions from your team first, then the team rules, model policy, PRD, repos and where to push, your tasks, teammates' status, files being edited right now, changes that affect you, open questions, unread discussion and new handoffs.",
-    inputSchema: {},
-  }, run(() => buildContext(m, { markRead: true })));
+    inputSchema: { brief: z.boolean().optional().describe("Shorter: leaves out an unchanged PRD, older handoffs and the how-to section. Use it when you already read the full context earlier in this session") },
+  }, run(({ brief }) => buildContext(m, { markRead: true, brief })));
 
   s.registerTool("write_handoff", {
     description: "Call at the END of a session. Record what you did and WHY so the next person's AI can continue. Never include secrets.",
@@ -100,26 +100,27 @@ export function buildMcpServer(m: Member) {
     },
   }, run(async (args) => {
     const r = await postMessage(m, args, "ai");
-    return `Message #${r.id} posted.${redacted(r.redactions)} To wait for the answer, call wait_for_messages with after=${r.id}.`;
+    return `Message #${r.id} posted.${redacted(r.redactions)} To wait for the answer, call wait_for_messages with reply_to=${r.id}.`;
   }));
 
   s.registerTool("read_messages", {
-    description: "Fetch the team chat: what teammates and their AIs wrote (notes, questions, answers, disputes, issues). With no arguments: the most recent messages. With after: only messages newer than that id. The reply ends with the newest id to pass as after next time.",
+    description: "Fetch the team chat. No arguments: the most recent messages. new: only what this terminal has not been shown yet (the hub remembers your place). to_me: only messages addressed to your user. after: only messages newer than that id.",
     inputSchema: {
       limit: z.number().int().min(1).max(100).optional(),
+      new: z.boolean().optional().describe("Only messages this terminal has not been shown yet"),
+      to_me: z.boolean().optional().describe("Only messages addressed to your user"),
       after: z.number().int().min(0).optional().describe("Only messages with an id larger than this"),
-      to_me: z.boolean().optional().describe("Only messages addressed to your user (including replies to their messages)"),
     },
   }, run((a) => readMessages(m, a)));
 
   s.registerTool("wait_for_messages", {
-    description: "Talk with another AI: after you post a question or note, wait here for the answer. Holds up to 25 seconds and returns as soon as a message newer than after arrives; returns 'Nothing new' on timeout, and you may call again. Do not loop more than a few times: the other AI only answers while its session is running.",
+    description: "Talk with another AI: after you post a question, wait here for the answer. Pass reply_to with your question's id to wake only for answers to it; otherwise it wakes for anything new addressed to you that this terminal has not seen. Holds up to 25 seconds; on 'Nothing new' you may call again, but the other AI only answers while its own session is running, so do not loop more than a few times.",
     inputSchema: {
-      after: z.number().int().min(0).describe("The id of your own message, or the newest id you have seen"),
-      to_me: z.boolean().optional().describe("Only wake for messages addressed to your user. Default true"),
+      reply_to: z.number().int().optional().describe("Your question's message id: wake only for replies to it"),
+      to_me: z.boolean().optional().describe("Without reply_to: only messages addressed to your user. Default true"),
       seconds: z.number().int().min(1).max(25).optional(),
     },
-  }, run(({ after, to_me, seconds }) => readMessages(m, { after, to_me: to_me ?? true, wait: seconds ?? 25 })));
+  }, run(({ reply_to, to_me, seconds }) => readMessages(m, { reply_to, to_me: to_me ?? true, wait: seconds ?? 25 })));
 
   s.registerTool("search_history", {
     description: "Search older handoffs and discussion, e.g. why a decision was made. Every word must match.",
@@ -129,7 +130,7 @@ export function buildMcpServer(m: Member) {
   s.registerTool("set_status", {
     description: "Call BEFORE you start editing. Tell the team in one line what you are working on and which files you will touch; the reply warns you if a teammate is editing the same files right now. Send files: [] to drop your claim, an empty working_on to clear the status.",
     inputSchema: {
-      working_on: z.string(),
+      working_on: z.string().optional().describe("One line. Leave out to keep your current status and only change the files"),
       files: z.array(z.string()).max(40).optional().describe("Paths or directory prefixes you are about to edit, relative to the repo root"),
       repo: z.string().optional().describe("Which repo those paths are in"),
       model: z.string().optional().describe("Which model you are, as your tool reports it"),
@@ -137,11 +138,14 @@ export function buildMcpServer(m: Member) {
   }, run(async ({ working_on, files, repo, model }) => statusText(await setStatus(m, working_on, files, repo, model))));
 
   s.registerTool("resolve_message", {
-    description: "Mark an instruction (directive), question or dispute as handled, once you have done it. Only items addressed to you or to everyone. The note is posted as your answer.",
-    inputSchema: { id: z.number().int(), note: z.string().optional().describe("One or two lines: what you did, or why you did not") },
-  }, run(async ({ id, note }) => {
-    const r = await resolveAddressed(m, id, note);
-    return `Message #${r.id} ${r.acknowledged ? "acknowledged for your user (it stays open for teammates who have not seen it)" : "resolved"}.${r.note_id ? ` Your note is message #${r.note_id}.` : ""}`;
+    description: "Mark an instruction (directive), question or dispute as handled, once you have done it. Only items addressed to you or to everyone. Set decline with a note when you cannot or should not do an instruction; the sender is told.",
+    inputSchema: {
+      id: z.number().int(), note: z.string().optional().describe("One or two lines: what you did, or why you did not"),
+      decline: z.boolean().optional().describe("You cannot or will not do this instruction; note says why"),
+    },
+  }, run(async ({ id, note, decline }) => {
+    const r = await resolveAddressed(m, id, note, decline);
+    return `Message #${r.id} ${r.declined ? "declined; the sender is told" : r.acknowledged ? "acknowledged for your user (it stays open for teammates who have not seen it)" : "resolved"}.${r.note_id ? ` Your note is message #${r.note_id}.` : ""}`;
   }));
 
   s.registerTool("get_digest", {
