@@ -568,6 +568,60 @@ kbd{border-radius:6px;background:var(--raise);border-color:var(--line2)}
   .hero2 .btn.lg{width:100%;justify-content:center}
   .hero2>.row{flex:1 1 100%}
 }
+/* ================= v0.8 structure: top bar, filter chips, inbox rows, detail panel ================= */
+.topbar{display:flex;align-items:center;gap:8px;margin:-14px 0 26px;min-width:0;flex-wrap:wrap}
+.topbar .crumbs{margin:0;min-width:0;flex:0 1 auto}
+.topbar .crumbs>.ell{max-width:none}
+.pill{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--mut);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.pill:hover{color:var(--fg);border-color:var(--line2)}
+.pill .tdot{margin:0}
+.pill.on{color:var(--fg)}
+.pill.on .tdot{box-shadow:0 0 0 3px rgba(148,199,168,.18)}
+.pill.warn{color:var(--s-review);border-color:rgba(214,185,126,.35);background:rgba(214,185,126,.06)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 20px}
+.chipbtn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:var(--mut);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+.chipbtn:hover{color:var(--fg);background:rgba(255,255,255,.04)}
+.chipbtn[aria-pressed=true]{background:var(--ink);color:var(--inkfg);border-color:transparent;font-weight:550}
+.chipbtn .ct{font:500 11px var(--mono);opacity:.75}
+.chipbtn .ct.hot{color:var(--s-review);opacity:1}
+.chipbtn[aria-pressed=true] .ct,.chipbtn[aria-pressed=true] .ct.hot{color:inherit}
+.sh .cnt{margin-left:8px;vertical-align:1px}
+.inbox .irow{display:flex;align-items:center;gap:10px;padding:4px 0}
+#needs{margin-bottom:30px}
+.inbox .irow>.linebtn{flex:1;min-width:0}
+.inbox .irow>.btn{flex:none}
+.hcard{box-shadow:var(--sh-2),inset 3px 0 0 var(--s-done)}
+.task .tt.lnk{display:block;text-align:left;width:100%;border:0;background:none;padding:0;font:inherit;font-weight:550;color:var(--fg);cursor:pointer;text-decoration:none;word-break:break-word}
+.task .tt.lnk:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.3)}
+button.lnk{border:0;background:none;padding:0;font:inherit;cursor:pointer;text-decoration:underline;word-break:normal}
+.lnk.nm{font-weight:550;text-decoration:none}
+.lnk.nm:hover{text-decoration:underline}
+.dscrim{position:fixed;inset:0;background:rgba(4,4,5,.35);z-index:40}
+.drawer{position:fixed;top:12px;right:12px;bottom:12px;width:min(520px,calc(100vw - 24px));z-index:41;display:flex;flex-direction:column;border:1px solid var(--line2);border-radius:var(--r-xl);background:linear-gradient(180deg,#17171a,#121214);box-shadow:var(--sh-3);animation:slidein .22s cubic-bezier(.2,.7,.2,1)}
+@keyframes slidein{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+.dhead{display:flex;align-items:center;gap:10px;padding:14px 16px 12px 22px;border-bottom:1px solid var(--line)}
+.dhead .grow{flex:1;min-width:0}
+.dbody{overflow-y:auto;padding:20px 22px 28px;flex:1}
+.dtitle{font-size:22px;font-weight:500;letter-spacing:-.025em;line-height:1.2;margin:0}
+.dsub{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--faint);font-weight:500;margin:6px 0 8px}
+.dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 18px;margin:0;font-size:13.5px}
+.dl dt{color:var(--faint)}
+.dl dd{margin:0;min-width:0;word-break:break-word}
+.drawer .mcard{box-shadow:none}
+@media (min-width:1280px){.app.has-drawer .main{padding-right:calc(min(520px,100vw - 24px) + 40px)}.app.has-drawer~.dscrim{display:none}}
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:static}
+  .topbar{margin:0 0 18px}
+  .topbar .crumbs{flex:1 1 100%}
+  .hide-sm{display:none}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:-2px;padding:2px}
+  .chips::-webkit-scrollbar{display:none}
+  .drawer{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:86vh;border-radius:var(--r-lg)}
+  .inbox .irow{flex-wrap:wrap}
+  .inbox .irow>.btn{margin-left:auto}
+}
+@media (prefers-reduced-motion:reduce){.drawer{animation:none}}
 </style>
 </head>
 <body>
@@ -736,36 +790,47 @@ function repoBase(d,name){
 /* ---------- state + api ---------- */
 var supa=window.supabase.createClient(CFG.url,CFG.anon);
 var qs=new URLSearchParams(location.search);
-var TABS=["overview","tasks","timeline","discussion","decisions","prd","files","control","team","connect"];
-var TAB_NAME={overview:"Home",tasks:"Tasks",timeline:"AI handoffs",discussion:"Chat",decisions:"Decisions",prd:"Plan (PRD)",files:"Files",control:"Control room",team:"Team",connect:"Connect your AI"};
+/* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
+var TABS=["inbox","tasks","activity","live","prd","settings"];
+var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",settings:"Settings"};
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
-var NAV=[[null,[["overview","home","Your project at a glance"]]],
-  ["Work",[["tasks","tasks","Who is doing what"],["discussion","chat","Talk to teammates and their AIs"],["timeline","layers","What each AI did, and why"]]],
-  ["Knowledge",[["prd","doc","What you are building"],["decisions","flag","What was decided, and why"],["files","folder","Who is touching which files"]]],
-  ["People",[["team","users","Members, repos and invites"],["control","sliders","Steer every AI at once"],["connect","plug","One command per AI"]]]];
+var NAV=[[null,[["inbox","home","What needs you, and what changed"]]],
+  ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
+  ["Project",[["prd","doc","What you are building"],["settings","sliders","Team, repos, AI connections and rules"]]]];
 var TAB_ICON={}, TAB_DESC={}; NAV.forEach(function(g){g[1].forEach(function(t){TAB_ICON[t[0]]=t[1];TAB_DESC[t[0]]=t[2]})});
+/* Activity views and Settings sections */
+var ACT_VIEWS=[["all","Everything"],["handoffs","Handoffs"],["chat","Messages"],["open","Questions"],["issues","Issues"],["instr","Instructions"],["decisions","Decisions"],["pinned","Pinned"],["me","To me"]];
+var SET_SUBS=[["team","Team"],["repos","Repos"],["connect","Connect your AI"],["rules","Rules and control"],["integrations","Integrations"],["project","Project"]];
+/* old tab name -> [new tab, activity view or settings section] */
+var LEGACY={overview:["inbox"],home:["inbox"],timeline:["activity","handoffs"],discussion:["activity","chat"],chat:["activity","chat"],decisions:["activity","decisions"],
+  files:["live"],control:["settings","rules"],team:["settings","team"],connect:["settings","connect"],repos:["settings","repos"],board:["tasks"],plan:["prd"]};
 /* First-visit tips: what this page is for, in three short lines. Dismissed per page (remembered in this browser). */
 var TIPS={
-  tasks:["Drag a card between columns to change its status.","Assign tasks to people; their AI sees its own tasks when it checks in.","A task can wait on another one; AIs are told not to start it until then."],
-  discussion:["Everyone, and every connected AI, reads this chat.","Write @name to address one person's AI; it answers the next time it checks in.","Mark a message as a question or issue so it stays visible until resolved."],
-  timeline:["Each card is a handoff an AI wrote at the end of a session.","It lists what changed, decisions with reasons, and what is left to do.","Reply, verify or dispute a handoff; the AI that wrote it sees your note."],
+  inbox:["This page lists only what needs you: questions, instructions, reviews, blocked work and file collisions.","Act on a row right here, or open it to see the whole story.","Below it, see what changed across the team since you last looked."],
+  tasks:["Drag a card between columns to change its status. Click a card to open its details.","Assign tasks to people; their AI sees its own tasks when it checks in.","A task can wait on another one; AIs are told not to start it until then."],
+  activity:["One feed for everything: handoffs AIs wrote, chat, questions, instructions and decisions.","Use the chips to narrow it down. Write @name to address one person's AI.","Click a handoff to open it beside the feed."],
+  live:["Who is working right now, with which AI, on which files.","Two people on the same file shows up as a collision before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
   prd:["The plan, or PRD, is the first thing every AI reads.","Write what you are building and what done looks like, in plain words.","Every save keeps a version, so you can always go back."],
-  decisions:["Every decision an AI recorded, with its reason.","Search before re-deciding something; rejected options are listed too."],
-  files:["See which files each person and AI touched, and who is editing what right now.","Two people on the same file shows up as a collision before it becomes a merge conflict."],
-  team:["Invite teammates with a link; each joins with their GitHub account.","Add your repos so each AI knows what lives where."],
-  control:["Send an instruction that a person's AI must follow next time it checks in.","Freeze the project to stop every AI from pushing, for example before a demo.","Set team rules and which AI models to use for what."],
-  connect:["Pick your AI tool, create a link, and run the one command it shows in your repo.","That's the whole setup; your AI then reads and writes the shared log by itself."]};
-function validTab(t){if(t==="chat")t="discussion";return TABS.indexOf(t)>=0?t:"overview"}
+  settings:["Invite teammates, add repos and connect each AI here.","Rules and control: team rules, model policy, and pausing a person or a repo.","Freeze and Instruct AI are also in the top bar on every page."]};
+function validTab(t){if(LEGACY[t])t=LEGACY[t][0];return TABS.indexOf(t)>=0?t:"inbox"}
 var STATUS=["todo","doing","review","blocked","done"];
 var STATUS_LABEL={todo:"To do",doing:"In progress",review:"In review",blocked:"Blocked",done:"Done"};
 var PRIORITY=["low","normal","high","urgent"];
 var PAGE=50;
 var TOOLS=[["claude-code","Claude Code"],["codex","Codex CLI"],["gemini-cli","Gemini CLI"],["antigravity","Antigravity"],["cursor","Cursor"],["copilot","VS Code Copilot"],["chat","ChatGPT / Claude.ai / Gemini (web)"]];
-var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:validTab(qs.get("tab")||(qs.get("p")?null:ls("hh_tab"))),
+var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:"inbox",av:"all",ss:"team",
   newProj:false,data:null,tokens:null,revealed:null,joinCode:qs.get("join"),device:qs.get("device"),ukeys:null,busy:false,banner:null,confirm:null,focusK:null,scrollTo:null,drag:null,
   cn:{tool:ls("hh_tool")||"claude-code",os:/^win|windows/i.test((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||"")?"win":"unix",adv:false}};
+/* page, activity view and settings section from a tab name (old names included) plus the optional v= parameter */
+function setTab(t,v){
+  var lg=LEGACY[t]; S.tab=validTab(t);
+  if(lg&&lg[1]) v=v||lg[1];
+  if(S.tab==="activity"&&v&&ACT_VIEWS.some(function(x){return x[0]===v})) S.av=v;
+  if(S.tab==="settings"&&v&&SET_SUBS.some(function(x){return x[0]===v})) S.ss=v;
+}
+setTab(qs.get("tab")||(qs.get("p")?"inbox":ls("hh_tab"))||"inbox",qs.get("v"));
 function resetProject(){
-  S.revealed=null; S.confirm=null;
+  S.revealed=null; S.confirm=null; S.sel=null; S.modal=null;
   S.ov={allEv:false,claim:false};
   S.dc={q:"",items:null,loading:false,err:null,seq:0};
   S.ghc={};
@@ -799,23 +864,27 @@ function norm(d){
   return d;
 }
 function setUrl(replace){
-  var u=S.pid?"/?p="+encodeURIComponent(S.pid)+(S.tab!=="overview"?"&tab="+S.tab:""):"/";
+  var v=S.tab==="activity"&&S.av!=="all"?S.av:S.tab==="settings"?S.ss:null;
+  var u=S.pid?"/?p="+encodeURIComponent(S.pid)+(S.tab!=="inbox"?"&tab="+S.tab:"")+(v?"&v="+v:""):"/";
   try{history[replace?"replaceState":"pushState"](null,"",u)}catch(e){}
   ls("hh_pid",S.pid||null); ls("hh_tab",S.tab);
 }
 function route(pid,tab){
   if(pid!==S.pid){resetProject();S.data=null;S.loadFailed=false}
-  S.pid=pid; S.tab=validTab(tab); S.newProj=false; S.confirm=null;
+  S.pid=pid; setTab(tab||"inbox"); S.newProj=false; S.confirm=null;
   setUrl(); render(); load().then(render);
 }
-function go(tab){ S.tab=validTab(tab); S.confirm=null; setUrl(); if(S.tab==="decisions"&&S.data){S.dc.err=null;dcFetch()}
-  if(S.tab==="control"&&S.data){S.st.err=null;stFetch()}
-  if(S.tab==="files"&&S.data){S.fl.err=null;flFetch()}
-  ensure(); render(); }
+/* go("activity","handoffs"), go("settings","repos"); old names such as go("timeline") still work */
+function go(tab,v){
+  if(tab==="discussion"&&!v) v=S.ds.filter==="all"?"chat":S.ds.filter;
+  setTab(tab,v); S.confirm=null; S.pm=false; setUrl();
+  if(S.tab==="activity"&&S.av==="decisions"&&S.data){S.dc.err=null;dcFetch()}
+  if(S.tab==="live"&&S.data){S.st.err=null;stFetch();S.fl.err=null;flFetch()}
+  ensure(); render(); window.scrollTo(0,0); }
 window.addEventListener("popstate",function(){
   var q=new URLSearchParams(location.search),pid=q.get("p");
   if(pid!==S.pid){resetProject();S.data=null}
-  S.pid=pid; S.tab=validTab(q.get("tab")); S.newProj=false; render(); load().then(render);
+  S.pid=pid; setTab(q.get("tab")||"inbox",q.get("v")); S.newProj=false; render(); load().then(render);
 });
 
 function load(){
@@ -852,15 +921,16 @@ function ensure(){
     api("/projects/"+S.pid+"/prd/versions").then(function(v){S.prd.versions=Array.isArray(v)?v:[];S.prd.err=null},function(e){S.prd.versions=[];S.prd.err=e.message})
       .then(function(){S.prd.loading=false;render()});
   }
-  if(S.tab==="team"&&S.team.gh===null&&ghToken()){
+  if(S.tab==="activity"&&S.av==="decisions"&&S.dc.items===null&&!S.dc.loading&&!S.dc.err) dcFetch();
+  if(S.tab==="settings"&&S.ss==="repos"&&S.team.gh===null&&ghToken()){
     S.team.gh="loading";
     fetch("https://api.github.com/user/repos?sort=pushed&per_page=30",{headers:{authorization:"Bearer "+ghToken(),accept:"application/vnd.github+json"}})
       .then(function(r){if(r.status===401)ss("hh_gh",null);if(!r.ok)throw new Error("github");return r.json()})
       .then(function(list){S.team.gh=Array.isArray(list)?list:[]},function(){S.team.gh=[]}).then(render);
   }
-  if(S.tab==="control"&&!S.st.data&&!S.st.loading&&!S.st.err) stFetch();
-  if(S.tab==="connect"&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
-  if(S.tab==="files"){
+  if(S.tab==="live"&&!S.st.data&&!S.st.loading&&!S.st.err) stFetch();
+  if(S.tab==="settings"&&S.ss==="connect"&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
+  if(S.tab==="live"){
     if(!S.fl.data&&!S.fl.loading&&!S.fl.err) flFetch();
     S.data.repos.forEach(function(r){ghTree(r)});
   }
@@ -898,7 +968,7 @@ function ghTree(r,force){
       st.paths=list.filter(function(x){return x&&x.type==="blob"&&typeof x.path==="string"}).map(function(x){return x.path}).slice(0,20000);
       st.truncated=!!j.truncated||list.length>20000; st.status="ok";
     },function(){st.status="fail";st.err="GitHub could not be reached"})
-    .then(function(){if(S.tab==="files")render()});
+    .then(function(){if(S.tab==="live")render()});
 }
 function dcFetch(){
   var seq=++S.dc.seq; S.dc.loading=true;
@@ -925,15 +995,19 @@ function overlaps(d){
   return out;
 }
 function clashWith(d,m){var out=[];overlaps(d).forEach(function(o){if(o.a.id===m.id)out.push(o.b.display_name);else if(o.b.id===m.id)out.push(o.a.display_name)});return out}
-/* open one handoff in the timeline, fetching it if it is older than what is loaded */
+/* ---------- detail panel: a task, a handoff or a person opens beside the page ---------- */
+function openSel(type,id,obj){ S.sel={type:type,id:id,obj:obj||null}; S.confirm=null; render(); setTimeout(function(){var c=document.getElementById("drawer-close");if(c)try{c.focus({preventScroll:true})}catch(e){}},0); }
+function closeSel(){ var t=S.sel; S.sel=null; render(); if(t){var el=document.querySelector("[data-open='"+t.type+"-"+t.id+"']");if(el)try{el.focus({preventScroll:true})}catch(e){}} }
+function openTask(id){ openSel("task",+id); }
+function openMember(id){ openSel("member",id); }
+/* a handoff older than the ones loaded is fetched once */
 function jumpHandoff(id){
   var d=S.data; if(!d) return;
-  S.tl.q="";S.tl.member="";S.tl.repo="";S.tl.results=null;S.tl.seq++;S.tl.loading=false;S.tl.pin=null;
-  S.tl.open[id]=true; S.scrollTo="h-"+id;
-  if(tlAll(d).some(function(x){return x.id===id})){go("timeline");return}
+  var have=tlAll(d).filter(function(x){return x.id===id})[0];
+  if(have){openSel("handoff",id,have);return}
   api("/projects/"+S.pid+"/handoffs?limit=1&before="+(id+1)).then(function(r){
-    if(Array.isArray(r)&&r[0]&&r[0].id===id) S.tl.pin=r[0]; else {S.scrollTo=null;toast("That handoff is no longer available",true)}
-  },function(e){S.scrollTo=null;fail(e)}).then(function(){go("timeline")});
+    if(Array.isArray(r)&&r[0]&&r[0].id===id) openSel("handoff",id,r[0]); else toast("That handoff is no longer available",true);
+  },fail);
 }
 function memById(d,id){for(var i=0;i<d.members.length;i++)if(d.members[i].id===id)return d.members[i];return null}
 function memAvatar(m,small){return avatar(m?m.display_name:"?",small,ghAvatar(m&&m.github_login))}
@@ -1005,13 +1079,13 @@ function deviceView(){
     h("div",{class:"mono",style:"font-size:22px;letter-spacing:2px;margin:6px 0 14px"},code),
     h("div",{class:"row"},h("button",{class:"btn primary","data-k":"dv-ok",onclick:function(){answer(true)}},"Approve"),
       h("button",{class:"btn ghost","data-k":"dv-no",onclick:function(){answer(false)}},"Deny")),
-    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Connect, under Terminal sign-ins."));
+    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Settings, Connect your AI, under Terminal sign-ins."));
 }
 
 function sidebar(){
   var u=S.session.user||{}, um=u.user_metadata||{}, name=um.user_name||um.name||u.email||"you";
   var items=(S.projects||[]).map(function(p){
-    return h("button",{class:"navlink","aria-current":String(p.id===S.pid&&!S.newProj),onclick:function(){S.pm=false;route(p.id,p.id===S.pid?S.tab:"overview")}},h("span",{class:"n"},p.name),p.role==="leader"?h("span",{class:"tag"},"lead"):null);
+    return h("button",{class:"navlink","aria-current":String(p.id===S.pid&&!S.newProj),onclick:function(){S.pm=false;route(p.id,p.id===S.pid?S.tab:"inbox")}},h("span",{class:"n"},p.name),p.role==="leader"?h("span",{class:"tag"},"lead"):null);
   });
   var inProj=!!(S.data&&!S.newProj&&!S.device), cur=inProj?S.data.project:null;
   var projBlock=inProj?[
@@ -1039,7 +1113,7 @@ function newProjectView(){
   function create(){ if(!name.value.trim()){name.focus();return}
     if(S.busy) return; S.busy=true;
     api("/projects",{method:"POST",body:{name:name.value.trim()}}).then(function(r){
-      name.value=""; resetProject(); S.data=null; S.newProj=false; S.tab="overview"; S.pid=r.id; setUrl(); return load();
+      name.value=""; resetProject(); S.data=null; S.newProj=false; S.tab="inbox"; S.pid=r.id; setUrl(); return load();
     }).catch(fail).then(function(){S.busy=false;render()});
   }
   name.addEventListener("keydown",function(e){if(e.key==="Enter")create()});
@@ -1065,32 +1139,46 @@ function homeView(){
 
 function projectView(){
   var d=S.data, L=d.me.role==="leader", p=d.project;
-  var open=d.tasks.filter(notDone).length, oq=d.messages.filter(openQ).length+d.messages.filter(openIssue).length;
   var meM=memById(d,d.me.id)||{};
-  var body=({overview:overviewTab,timeline:timelineTab,tasks:tasksTab,discussion:discussionTab,decisions:decisionsTab,prd:prdTab,files:filesTab,control:controlTab,team:teamTab,connect:connectTab})[S.tab]||overviewTab;
+  var body=({inbox:inboxTab,tasks:tasksTab,activity:activityTab,live:liveTab,prd:prdTab,settings:settingsTab})[S.tab]||inboxTab;
   var frozenRepos=d.repos.filter(function(r){return r.frozen}).map(function(r){return r.name});
-  var view=S.pid+":"+S.tab, fresh=S.lastView!==view; S.lastView=view; S.fresh=fresh;
-  if(!S.tourAuto&&ls("hh_tour")!=="1"){S.tourAuto=true;setTimeout(function(){if(!S.pal&&!S.help&&S.data)openTour()},500)}
-  var isHome=S.tab==="overview";
+  var view=S.pid+":"+S.tab+":"+(S.tab==="activity"?S.av:S.tab==="settings"?S.ss:""), fresh=S.lastView!==view; S.lastView=view; S.fresh=fresh;
+  if(!S.tourAuto&&ls("hh_tour")!=="1"){S.tourAuto=true;setTimeout(function(){if(!S.pal&&!S.help&&!S.modal&&S.data)openTour()},500)}
+  var isHome=S.tab==="inbox";
   return h("div",null,
-    h("div",{class:"crumbs"},h("span",{class:"ell"},p.name),h("span",{class:"faint"},"/"),h("span",{class:"faint"},TAB_NAME[S.tab]),h("span",{style:"flex:1"}),
-      h("button",{class:"btn ghost sm",title:"Search and run any action (Ctrl+K)",onclick:openPal},"Search actions ",h("kbd",null,"Ctrl K"))),
+    topbar(d,L),
     isHome?null:h("header",{class:"phead"+(fresh?" enter":"")},
       h("span",{class:"phico","aria-hidden":"true"},svg(ICON[TAB_ICON[S.tab]]||ICON.home,22)),
       h("div",{style:"min-width:0"},h("h1",null,TAB_NAME[S.tab]),h("p",{class:"mut",style:"margin:2px 0 0"},TAB_DESC[S.tab]))),
     p.frozen?h("div",{class:"frozen",role:"status"},h("b",null,"Project frozen"),
       h("span",{style:"flex:1;min-width:180px;word-break:break-word"},(p.freeze_note?p.freeze_note+" · ":"")+"Each AI sees the freeze the next time it checks in."),
-      S.tab!=="control"?h("button",{class:"btn sm",onclick:function(){go("control")}},"Control"):null)
+      L?h("button",{class:"btn sm",onclick:function(){setFreeze(false)}},"Unfreeze"):null)
      :(frozenRepos.length?h("div",{class:"frozen",role:"status"},h("b",null,"Frozen repos"),h("span",{style:"flex:1;min-width:180px"},frozenRepos.join(", "))):null),
     meM.paused?h("div",{class:"frozen",role:"status"},h("b",null,"Your AI is paused"),h("span",{style:"flex:1;min-width:180px"},"The lead paused you. Your AI sees this the next time it checks in.")):null,
     tipCard(S.tab),
     h("div",{id:"panel",class:fresh?"enter":null},body(d,L)));
 }
+/* One bar on every page: where you are, who is live, and the two actions a lead reaches for most. */
+function topbar(d,L){
+  var p=d.project, lt=liveTerms(d);
+  var crumb=TAB_NAME[S.tab]+(S.tab==="activity"&&S.av!=="all"?" / "+actLabel(S.av):S.tab==="settings"?" / "+subLabel(S.ss):"");
+  return h("div",{class:"topbar"},
+    h("div",{class:"crumbs"},h("span",{class:"ell"},p.name),h("span",{class:"faint"},"/"),h("span",{class:"faint ell"},crumb)),
+    h("span",{style:"flex:1"}),
+    h("button",{class:"pill"+(lt[0]?" on":""),title:lt[1]?lt[0]+" of "+lt[1]+" connected terminals active in the last 20 minutes":"No AI connected yet",onclick:function(){go(lt[1]?"live":"connect")}},
+      h("span",{class:"tdot"+(lt[0]?" on":""),"aria-hidden":"true"}),lt[1]?(lt[0]===1?"1 AI live":lt[0]+" AIs live"):"Connect an AI"),
+    p.frozen?h("button",{class:"pill warn",title:p.freeze_note||"Frozen",onclick:function(){if(L)setFreeze(false);else toast("Only the lead can unfreeze the project.")}},svg(ICON.alert,13),L?"Frozen · Unfreeze":"Frozen")
+      :(L?h("button",{class:"btn ghost sm","data-k":"tb-freeze",title:"Stop every AI from pushing",onclick:function(){openModal("freeze")}},"Freeze"):null),
+    h("button",{class:"btn sm","data-k":"tb-instr",title:L?"Send an instruction to one AI or to every AI":"Send an instruction to your own AI",onclick:function(){openModal("instr")}},svg(ICON.bolt,13),L?"Instruct AI":"Instruct my AI"),
+    h("button",{class:"btn ghost sm",title:"Search and run any action (Ctrl+K)","aria-label":"Search and run any action",onclick:openPal},svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',14),h("kbd",{class:"hide-sm"},"Ctrl K")));
+}
+function actLabel(v){for(var i=0;i<ACT_VIEWS.length;i++)if(ACT_VIEWS[i][0]===v)return ACT_VIEWS[i][1];return v}
+function subLabel(v){for(var i=0;i<SET_SUBS.length;i++)if(SET_SUBS[i][0]===v)return SET_SUBS[i][1];return v}
 /* counts shown next to each section in the sidebar; "hot" ones need someone */
 function navCounts(d){
-  var oq=d.messages.filter(openQ).length+d.messages.filter(openIssue).length, od=d.messages.filter(openDirective).length;
-  return {tasks:[d.tasks.filter(notDone).length,false,"open tasks"],discussion:[oq,true,"open questions or issues"],
-    timeline:[d.handoffs.length>=PAGE?PAGE+"+":d.handoffs.length,false,"handoffs"],control:[od,true,"instructions waiting"],team:[d.members.length,false,"members"]};
+  var oq=d.messages.filter(openQ).length+d.messages.filter(openIssue).length, mine=myItems(d).length;
+  return {inbox:[mine,true,"items need you"],tasks:[d.tasks.filter(notDone).length,false,"open tasks"],activity:[oq,true,"open questions or issues"],
+    live:[liveTerms(d)[0],false,"AIs working now"]};
 }
 function sectionNav(d){
   var c=navCounts(d);
@@ -1117,8 +1205,8 @@ function setupItems(d,L){
   var connected=!!((S.tokens&&S.tokens.length)||d.me.last_seen_at||(memById(d,d.me.id)||{}).last_seen_at);
   var items=[
     [!!(d.project.prd&&String(d.project.prd).trim()),L?"Write the PRD":"The lead writes the PRD","What you are building. Every AI reads it before it starts.","prd"],
-    [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push.","team"],
-    [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links on the Team tab.","team"],
+    [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push.","repos"],
+    [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links in Settings.","team"],
     [connected,"Connect your AI","One command, run once in your repo.","connect"],
     [d.handoffs.length>0,"First handoff","Your AI writes it by itself at the end of a session.","timeline"]];
   return items;
@@ -1149,14 +1237,14 @@ function homeHero(d,L){
   var me=memById(d,d.me.id)||d.me, nm=String(me.display_name||"there").split(/\s+/)[0];
   var mine=d.tasks.filter(function(t){return t.assignee_id===d.me.id&&notDone(t)}).length;
   var doing=d.tasks.filter(function(t){return t.status==="doing"}).length, blocked=d.tasks.filter(function(t){return t.status==="blocked"}).length;
-  var lt=liveTerms(d), att=attentionRows(d).length, steps=setupItems(d,L), next=null;
+  var lt=liveTerms(d), att=myItems(d).length, steps=setupItems(d,L), next=null;
   steps.some(function(s){if(!s[0]){next=s;return true}return false});
   var parts=[];
   parts.push(mine?(mine===1?"1 task is yours":mine+" tasks are yours"):"Nothing is assigned to you");
   if(doing) parts.push(doing+" in progress");
   if(blocked) parts.push(blocked+" blocked");
   parts.push(lt[0]?(lt[0]===1?"1 AI is working right now":lt[0]+" AIs are working right now"):"no AI is active right now");
-  var cta=next?[next[1],function(){go(next[3])}]:att?["See what needs attention",function(){S.scrollTo="attn";render()}]:["Open tasks",function(){go("tasks")}];
+  var cta=next?[next[1],function(){go(next[3])}]:att?["See what needs you",function(){S.scrollTo="needs";render()}]:["Open tasks",function(){go("tasks")}];
   return h("section",{class:"hero2"+(S.fresh?" enter":"")},
     h("div",{style:"min-width:0;flex:1"},
       h("p",{class:"eyebrow"},d.project.name),
@@ -1195,7 +1283,7 @@ function perDay(list,days){
 }
 function homeTiles(d){
   var total=d.tasks.length, done=d.tasks.filter(function(t){return t.status==="done"}).length, pct=total?Math.round(done/total*100):0;
-  var att=attentionRows(d).length, lt=liveTerms(d);
+  var att=myItems(d).length, lt=liveTerms(d);
   var week=perDay(d.handoffs,7).reduce(function(a,b){return a+b},0), act=perDay(d.handoffs.concat(d.messages),14);
   var online=d.members.filter(function(m){return m.last_seen_at&&Date.now()-new Date(m.last_seen_at).getTime()<20*60*1000});
   function tile(cls,label,sub,big,side,fn,aria){
@@ -1206,31 +1294,15 @@ function homeTiles(d){
   return h("section",{class:"tiles"+(S.fresh?" enter":""),"aria-label":"Project at a glance"},
     tile("t-ring","Tasks done",total?done+" of "+total+" tasks":"No tasks yet",h("span",null,pctEl,h("small",null,"%")),
       h("div",{class:"ringwrap"},ring(pct)),function(){go("tasks")},"Tasks done: "+pct+" percent. Open tasks."),
-    tile(att?"t-hot":"","Needs attention",att?"blocked, overdue or unanswered":"all clear",countUp(h("span",null,String(att)),att),
+    tile(att?"t-hot":"","Needs you",att?"questions, instructions, reviews":"all clear",countUp(h("span",null,String(att)),att),
       h("span",{class:"tico lg"+(att?" hot":""),"aria-hidden":"true"},svg(att?ICON.alert:'<path d="M5 12l5 5 9-10"/>',18)),
-      function(){S.scrollTo="attn";render()},att+" items need attention. Show them."),
+      function(){S.scrollTo="needs";render()},att+" items need you. Show them."),
     tile("","AIs working now",lt[1]?"of "+lt[1]+" connected terminals":"no AI connected yet",countUp(h("span",null,String(lt[0])),lt[0]),
       h("div",{class:"avstack"},online.slice(0,4).map(function(m){var a=memAvatar(m,true);a.classList.add("live");return a}),
         online.length?null:h("span",{class:"tico lg","aria-hidden":"true"},svg(ICON.cpu,18))),
-      function(){if(lt[1]){S.scrollTo="teamsec";render()}else go("connect")},lt[0]+" AIs working now. "+(lt[1]?"Show the team.":"Connect an AI.")),
+      function(){go(lt[1]?"live":"connect")},lt[0]+" AIs working now. "+(lt[1]?"Open Live.":"Connect an AI.")),
     tile("","Handoffs this week",act.some(Boolean)?"activity over the last 14 days":"no activity yet",countUp(h("span",null,String(week)),week),
       spark(act),function(){go("timeline")},week+" handoffs this week. Open AI handoffs."));
-}
-function taskFlow(d){
-  var total=d.tasks.length;
-  if(!total) return h("section",{class:"panel flowcard"},h("div",{class:"row"},
-    h("div",{class:"grow"},h("b",null,"Task flow"),h("p",{class:"mut",style:"margin:3px 0 0"},"No tasks yet. Break the plan into tasks and assign them; each AI sees its own.")),
-    h("button",{class:"btn",onclick:function(){S.tk.form=true;S.tk.edit=null;S.focusK="tn-title";go("tasks")}},svg(ICON.plus,14),"Add the first task")));
-  var by={}; STATUS.forEach(function(s){by[s]=0}); d.tasks.forEach(function(t){by[t.status]=(by[t.status]||0)+1});
-  return h("section",{class:"panel flowcard","aria-label":"Task flow"},
-    h("div",{class:"row",style:"margin-bottom:12px"},h("b",{class:"grow"},"Task flow"),h("button",{class:"btn ghost sm",onclick:function(){go("tasks")}},"Open board",svg(ICON.arrow,13))),
-    h("div",{class:"fbar"+(S.fresh?" anim":"")},STATUS.filter(function(s){return by[s]}).map(function(s){
-      var seg=h("button",{class:"fseg",title:STATUS_LABEL[s]+": "+by[s],"aria-label":STATUS_LABEL[s]+": "+by[s]+" tasks",onclick:function(){go("tasks")}});
-      seg.style.flexGrow=String(by[s]); seg.style.background="var(--s-"+s+")"; return seg;
-    })),
-    h("div",{class:"flegend"},STATUS.map(function(s){
-      return h("span",{class:by[s]?"":"faint"},h("i",{style:"background:var(--s-"+s+")"}),STATUS_LABEL[s],h("b",null,String(by[s])));
-    })));
 }
 function claimBlock(m,d,me){
   var files=claimFiles(m), live=claimLive(m), clash=clashWith(d,m), path="/projects/"+S.pid+"/members/"+m.id;
@@ -1268,14 +1340,14 @@ function memberCard(m,d){
   } else wo=m.working_on?h("p",{style:"margin:0;word-break:break-word"},m.working_on):h("p",{class:"faint",style:"margin:0"},"No status set");
   return h("section",{class:"mcard"+(clashWith(d,m).length?" clash":""),"aria-label":m.display_name},
     h("div",{class:"who"},memAvatar(m),
-      h("div",{style:"min-width:0;flex:1"},h("div",{class:"ell"},h("b",null,m.display_name),me?h("span",{class:"faint"}," (you)"):null),
+      h("div",{style:"min-width:0;flex:1"},h("div",{class:"ell"},S.sel&&S.sel.type==="member"&&S.sel.id===m.id?h("b",null,m.display_name):h("button",{class:"lnk nm","data-open":"member-"+m.id,onclick:function(){openMember(m.id)}},m.display_name),me?h("span",{class:"faint"}," (you)"):null),
         h("div",{class:"faint small ell"},m.last_seen_at?("seen "+ago(m.last_seen_at)+(m.last_tool?" with "+m.last_tool:"")+(m.last_model?" · "+m.last_model:"")):"no AI connected yet")),
       m.paused?h("span",{class:"badge b-review"},"paused"):null,
       h("span",{class:"tag"},m.role==="leader"?"lead":"member")),
     wo, termsView(m), claimBlock(m,d,me),
     open.length?h("div",null,open.slice(0,3).map(function(t){
       var dot=h("span",{class:"dot",title:STATUS_LABEL[t.status]||t.status}); dot.style.background="var(--s-"+t.status+")";
-      return h("button",{class:"linebtn",style:"align-items:center",onclick:function(){S.scrollTo="t-"+t.id;go("tasks")}},dot,h("span",{class:"t"},h("span",{class:"sr"},(STATUS_LABEL[t.status]||t.status)+": "),t.title),isOverdue(t)?h("span",{class:"due late small"},"overdue"):null);
+      return h("button",{class:"linebtn",style:"align-items:center",onclick:function(){openTask(t.id)}},dot,h("span",{class:"t"},h("span",{class:"sr"},(STATUS_LABEL[t.status]||t.status)+": "),t.title),isOverdue(t)?h("span",{class:"due late small"},"overdue"):null);
     }),open.length>3?h("div",{class:"faint small",style:"padding:2px 0"},"and "+(open.length-3)+" more"):null):h("div",{class:"faint small"},"No open tasks"),
     lastH?h("button",{class:"linebtn small",onclick:function(){jumpHandoff(lastH.id)}},h("span",{class:"faint",style:"flex:none"},"Handoff "+ago(lastH.created_at)),h("span",{class:"t mut"},cut(lastH.summary,140)))
       :h("div",{class:"faint small"},"No handoffs yet"));
@@ -1293,19 +1365,8 @@ function termsView(m){
       (S.data&&S.data.me.role==="leader")?auditBtn(x.id):null),auditList(x.id)];
   }));
 }
-function pinStrip(d){
-  var p=d.pinned||[]; if(!p.length) return null;
-  return h("section",{class:"pins","aria-label":"Pinned messages"},
-    h("div",{class:"row",style:"gap:8px"},h("b",{class:"small"},"Pinned"),h("span",{class:"faint small"},String(p.length))),
-    h("div",{class:"rows"},p.slice(0,8).map(function(m){
-      return h("button",{class:"linebtn wrap",onclick:function(){S.ds.filter="all";S.scrollTo="m-"+m.id;go("discussion")}},
-        m.kind&&m.kind!=="note"?h("span",{class:"badge "+(m.resolved_at?"b-mut":(KIND_CLS[m.kind]||"b-mut"))},KIND_LABEL[m.kind]||m.kind):null,
-        h("span",{class:"t"},cut(m.body,160),h("span",{class:"faint"}," · "+(m.member_name||"member"))),
-        m.code_ref?h("span",{class:"chip",style:"flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis"},cut(m.code_ref,48)):null);
-    })),p.length>8?h("div",{class:"faint small"},"and "+(p.length-8)+" more in Chat, under Pinned"):null);
-}
-function attention(d){
-  var rows=attentionRows(d);
+function attention(d,rows){
+  rows=rows||attentionRows(d);
   if(!rows.length) return h("p",{class:"mut",style:"margin:0"},"Nothing is blocked, waiting for review, overdue or unanswered.");
   return h("div",{class:"rows"},rows.map(function(r){
     return h("button",{class:"linebtn wrap"+(r.hot?" hot":""),onclick:r.fn},r.tags.map(function(t){return h("span",{class:"badge "+t[1]},t[0])}),
@@ -1315,11 +1376,11 @@ function attention(d){
 function attentionRows(d){
   var rows=[];
   d.messages.filter(openIssue).forEach(function(m){
-    rows.push({rank:1,tags:[["Issue","b-blocked"]],text:cut(m.body,120),sub:(m.member_name||"member")+(m.code_ref?" · "+m.code_ref:""),fn:function(){S.ds.filter="issues";go("discussion")}});
+    rows.push({key:"msg-"+m.id,rank:1,tags:[["Issue","b-blocked"]],text:cut(m.body,120),sub:(m.member_name||"member")+(m.code_ref?" · "+m.code_ref:""),fn:function(){S.ds.filter="issues";go("discussion")}});
   });
   overlaps(d).forEach(function(o){
-    rows.push({rank:-1,hot:true,tags:[["Collision","b-blocked solid"]],text:o.a.display_name+" and "+o.b.display_name+" are both editing "+o.files.slice(0,3).join(", ")+(o.repo?" ("+o.repo+")":""),
-      sub:"coordinate before either pushes",fn:function(){go("discussion")}});
+    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:-1,hot:true,tags:[["Collision","b-blocked solid"]],text:o.a.display_name+" and "+o.b.display_name+" are both editing "+o.files.slice(0,3).join(", ")+(o.repo?" ("+o.repo+")":""),
+      sub:"coordinate before either pushes",fn:function(){go("live")}});
   });
   d.tasks.forEach(function(t){
     var tags=[],rank=9;
@@ -1327,16 +1388,16 @@ function attentionRows(d){
     if(t.status==="review"){tags.push(["In review","b-review"]);rank=Math.min(rank,2)}
     if(isOverdue(t)){tags.push(["Overdue","b-blocked"]);rank=Math.min(rank,3)}
     if(!t.assignee_id&&notDone(t)){tags.push(["Unassigned","b-mut"]);rank=Math.min(rank,4)}
-    if(tags.length) rows.push({rank:rank,tags:tags,text:"#"+t.id+" "+t.title,sub:t.assignee||null,fn:function(){S.scrollTo="t-"+t.id;go("tasks")}});
+    if(tags.length) rows.push({key:"task-"+t.id,rank:rank,tags:tags,text:"#"+t.id+" "+t.title,sub:t.assignee||null,fn:function(){openTask(t.id)}});
   });
   d.messages.filter(openQ).forEach(function(m){
-    rows.push({rank:1,tags:[[m.kind==="dispute"?"Dispute":"Question",m.kind==="dispute"?"b-blocked":"b-q"]],text:cut(m.body,120),
+    rows.push({key:"msg-"+m.id,rank:1,tags:[[m.kind==="dispute"?"Dispute":"Question",m.kind==="dispute"?"b-blocked":"b-q"]],text:cut(m.body,120),
       sub:(m.member_name||"member")+(m.to_name?" to "+m.to_name:""),fn:function(){S.ds.filter="open";go("discussion")}});
   });
   rows.sort(function(a,b){return a.rank-b.rank});
   return rows;
 }
-var EV_TAB={handoff:"timeline",message:"discussion",task_created:"tasks",task_status:"tasks",task_assigned:"tasks",prd_updated:"prd",member_joined:"team",member_left:"team",repo_added:"team"};
+var EV_TAB={handoff:"timeline",message:"activity",task_created:"tasks",task_status:"tasks",task_assigned:"tasks",prd_updated:"prd",member_joined:"team",member_left:"team",repo_added:"repos"};
 function activity(d){
   if(!d.events.length) return h("p",{class:"mut",style:"margin:0"},"Nothing has happened yet. Activity from every teammate and AI shows up here.");
   var list=S.ov.allEv?d.events:d.events.slice(0,12);
@@ -1346,44 +1407,80 @@ function activity(d){
     return h("button",{class:"linebtn wrap",onclick:function(){
         var rf=String(ev.ref||"").match(/^(task|handoff|message):(\d+)$/);
         if(rf&&rf[1]==="handoff"){jumpHandoff(+rf[2]);return}
-        if(rf) S.scrollTo=(rf[1]==="task"?"t-":"m-")+rf[2];
-        go(EV_TAB[ev.type]||"overview");
+        if(rf&&rf[1]==="task"){openTask(+rf[2]);return}
+        if(rf){S.scrollTo="m-"+rf[2];go("activity","all");return}
+        go(EV_TAB[ev.type]||"inbox");
       }},
       h("span",{class:"t"},nm?h("b",{style:"font-weight:600"},nm+" "):null,txt),h("time",{class:"faint small",datetime:ev.created_at,style:"flex:none"},ago(ev.created_at)));
   })),
   d.events.length>12?h("button",{class:"btn ghost sm",style:"margin-top:8px","data-k":"ev-more",onclick:function(){S.ov.allEv=!S.ov.allEv;render()}},S.ov.allEv?"Show fewer":"Show all "+d.events.length):null);
 }
-function impact(d){
-  var list=d.handoffs.filter(function(x){return x.affects}).slice(0,5); if(!list.length) return null;
-  var me=memById(d,d.me.id)||d.me, keys=[me.display_name,me.github_login].filter(Boolean).map(function(x){return String(x).toLowerCase()});
-  d.tasks.forEach(function(t){if(t.assignee_id===d.me.id&&notDone(t)&&t.repo)keys.push(String(t.repo).toLowerCase())});
-  return h("section",null,h("h2",{class:"sh"},"Changes that affect other repos"),
-    h("div",{class:"panel rows"},list.map(function(x){
-      var txt=String(x.affects).toLowerCase(), mine=x.member_id!==d.me.id&&keys.some(function(k){return txt.indexOf(k)>=0});
-      return h("button",{class:"linebtn wrap",onclick:function(){jumpHandoff(x.id)}},
-        mine?h("span",{class:"badge b-review"},"May need you"):null,
-        h("span",{class:"t"},h("b",{style:"font-weight:600"},(x.member_name||"member")+(x.repo?" in "+x.repo:"")+": "),cut(x.affects,240)),
-        h("time",{class:"faint small",datetime:x.created_at,style:"flex:none"},ago(x.created_at)));
-    })));
+/* ---------- inbox: only what needs this person, each row with its action ---------- */
+function answerMsg(m){ S.ds.reply=m.id; S.focusK="dr-"+m.id; S.scrollTo="m-"+m.id; go("activity",m.kind==="issue"?"issues":m.kind==="directive"?"instr":"open"); }
+function myItems(d){
+  var me=d.me.id, L=d.me.role==="leader", rows=[];
+  var self=memById(d,me)||d.me, keys=[self.display_name,self.github_login].filter(Boolean).map(function(x){return String(x).toLowerCase()});
+  d.tasks.forEach(function(t){if(t.assignee_id===me&&notDone(t)&&t.repo)keys.push(String(t.repo).toLowerCase())});
+  overlaps(d).forEach(function(o){
+    if(o.a.id!==me&&o.b.id!==me) return; var other=o.a.id===me?o.b:o.a;
+    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:0,tag:["Collision","b-blocked solid"],text:"You and "+other.display_name+" are both editing "+o.files.slice(0,3).join(", "),sub:o.repo||null,
+      open:function(){go("live")},act:["Message "+other.display_name,function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}]});
+  });
+  d.messages.forEach(function(m){
+    if(m.parent_id||m.member_id===me) return;
+    var who=(m.member_name||"member"), toMe=m.to_member_id===me;
+    if(m.kind==="directive"&&!m.resolved_at){
+      var k=ackInfo(m,d);
+      if(toMe) rows.push({key:"msg-"+m.id,rank:1,tag:["Instruction","b-review"],text:cut(m.body,140),sub:"from "+who+" to your AI",
+        open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["Mark done",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{resolved:true}})},"Marked acknowledged")}]});
+      else if(!m.to_member_id&&k&&!k.mine) rows.push({key:"msg-"+m.id,rank:2,tag:["Instruction","b-review"],text:cut(m.body,140),sub:"from "+who+" to every AI",
+        open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["I've seen it",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}]});
+      return;
+    }
+    if(openQ(m)&&(toMe||!m.to_member_id)) rows.push({key:"msg-"+m.id,rank:toMe?1:4,tag:[m.kind==="dispute"?"Dispute":toMe?"Question for you":"Open question",m.kind==="dispute"?"b-blocked":"b-q"],
+      text:cut(m.body,140),sub:who,open:function(){answerMsg(m)},act:["Answer",function(){answerMsg(m)}]});
+    else if(openIssue(m)&&(toMe||L)) rows.push({key:"msg-"+m.id,rank:3,tag:["Issue","b-blocked"],text:cut(m.body,140),sub:who+(m.code_ref?" · "+m.code_ref:""),
+      open:function(){answerMsg(m)},act:["Reply",function(){answerMsg(m)}]});
+  });
+  d.tasks.forEach(function(t){
+    if(!notDone(t)) return;
+    var mine=t.assignee_id===me, o=function(){openTask(t.id)};
+    if(mine&&t.status==="blocked") rows.push({key:"task-"+t.id,rank:1,tag:["Your task is blocked","b-blocked"],text:"#"+t.id+" "+t.title,open:o,act:["Open",o]});
+    else if(mine&&t.stale) rows.push({key:"task-"+t.id,rank:2,tag:["Possibly abandoned","b-blocked"],text:"#"+t.id+" "+t.title,sub:"no activity for 2 hours",open:o,act:["Open",o]});
+    else if(mine&&isOverdue(t)) rows.push({key:"task-"+t.id,rank:2,tag:["Overdue","b-blocked"],text:"#"+t.id+" "+t.title,sub:"due "+fmtDay(t.due_date),open:o,act:["Open",o]});
+    else if(L&&t.status==="review") rows.push({key:"task-"+t.id,rank:2,tag:["Ready for review","b-review"],text:"#"+t.id+" "+t.title,sub:t.assignee||null,open:o,
+      act:["Mark done",function(){patchTask(t.id,{status:"done"},"Task done")}]});
+    else if(L&&!t.assignee_id) rows.push({key:"task-"+t.id,rank:5,tag:["Unassigned","b-mut"],text:"#"+t.id+" "+t.title,open:o,act:["Assign",o]});
+  });
+  var weekAgo=Date.now()-7*24*3600*1000;
+  d.handoffs.forEach(function(x){
+    if(!x.affects||x.member_id===me||new Date(x.created_at).getTime()<weekAgo) return;
+    var txt=String(x.affects).toLowerCase(); if(!keys.some(function(k){return txt.indexOf(k)>=0})) return;
+    var o=function(){jumpHandoff(x.id)};
+    rows.push({key:"ho-"+x.id,rank:3,tag:["May need you","b-review"],text:cut(x.affects,160),sub:(x.member_name||"member")+(x.repo?" in "+x.repo:"")+" · "+ago(x.created_at),open:o,act:["Read handoff",o]});
+  });
+  rows.sort(function(a,b){return a.rank-b.rank});
+  return rows;
 }
-function overviewTab(d,L){
-  var others=d.members.slice().sort(function(a,b){return (b.id===d.me.id)-(a.id===d.me.id)}), ov=overlaps(d);
+function inboxRows(rows,empty){
+  if(!rows.length) return empty;
+  return h("div",{class:"panel rows inbox"},rows.map(function(r){
+    return h("div",{class:"irow"},
+      h("button",{class:"linebtn wrap",onclick:r.open},h("span",{class:"badge "+r.tag[1]},r.tag[0]),h("span",{class:"t"},r.text,r.sub?h("span",{class:"faint"}," · "+r.sub):null)),
+      r.act?h("button",{class:"btn sm","data-k":"ia-"+r.key,onclick:r.act[1]},r.act[0]):null);
+  }));
+}
+function inboxTab(d,L){
+  var mine=myItems(d), seen={}; mine.forEach(function(r){seen[r.key]=1});
+  var team=attentionRows(d).filter(function(r){return !seen[r.key]});
+  var allClear=h("div",{class:"empty"},h("b",null,"You're all caught up"),"Nothing is waiting for you. Questions, instructions and reviews for you show up here.");
   return h("div",null,
-    ov.length?h("section",{class:"alert",role:"status","aria-label":"Editing collisions"},
-      h("b",{style:"color:var(--s-blocked)"},"Two people are editing the same files"),
-      ov.map(function(o){return h("div",{style:"margin-top:4px;word-break:break-word"},h("b",null,o.a.display_name)," and ",h("b",null,o.b.display_name),": ",h("span",{class:"mono"},o.files.slice(0,4).join(", ")),o.repo?" ("+o.repo+")":null)}),
-      h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"mut small"},"GitHub only reports this as a conflict at merge time. Sort it out now."),
-        h("button",{class:"btn sm",onclick:function(){go("discussion")}},"Open chat"))):null,
     homeHero(d,L),
-    homeTiles(d),
-    pinStrip(d),
     checklist(d,L),
-    taskFlow(d),
-    h("h2",{class:"sh",id:"teamsec"},"Team"),
-    h("div",{class:"mgrid"},others.map(function(m){return memberCard(m,d)})),
-    impact(d),
+    homeTiles(d),
+    h("section",{id:"needs","aria-label":"Needs you"},h("h2",{class:"sh"},"Needs you",mine.length?h("span",{class:"cnt hot"},String(mine.length)):null),inboxRows(mine,allClear)),
     h("div",{class:"ovgrid"},
-      h("section",{id:"attn"},h("h2",{class:"sh"},"Needs attention"),h("div",{class:"panel"},attention(d))),
+      h("section",{id:"attn"},h("h2",{class:"sh"},"Across the team"),h("div",{class:"panel"},team.length?attention(d,team):h("p",{class:"mut",style:"margin:0"},"Nothing else is blocked, overdue or unanswered."))),
       h("section",null,h("h2",{class:"sh"},"Recent activity"),h("div",{class:"panel"},activity(d)))));
 }
 
@@ -1432,7 +1529,7 @@ function msgView(m,d,L,opts){
       q&&m.resolved_at?h("span",{class:"faint small"},(dir?"acknowledged ":"resolved ")+ago(m.resolved_at)):null,
       toName?h("span",{class:"mut small"},"to "+toName):null,
       m.handoff_id&&!opts.inHandoff?h("button",{class:"btn ghost sm",onclick:function(){jumpHandoff(m.handoff_id)}},"on handoff #"+m.handoff_id):null,
-      m.task_id?h("button",{class:"btn ghost sm",onclick:function(){S.scrollTo="t-"+m.task_id;go("tasks")}},"on task #"+m.task_id):null,
+      m.task_id?h("button",{class:"btn ghost sm",onclick:function(){openTask(m.task_id)}},"on task #"+m.task_id):null,
       h("time",{datetime:m.created_at,title:new Date(m.created_at).toLocaleString()},ago(m.created_at))),
     h("p",{class:"body"},rich(m.body,null)),
     codeRefView(m,d), m.code_snippet?codeBlock(m.code_snippet):null, ackLine(m,d),
@@ -1541,17 +1638,18 @@ function handoffForm(d){
     h("div",{class:"grid2"},F("Next steps",f.next_steps),F("Gotchas",f.gotchas)),
     h("div",{class:"grid2"},F("Files touched",f.files),F("Links and references",f.refs)),
     h("div",{class:"grid2"},F("Repo",repo),F("Tool",tool)),
-    h("div",{class:"row"},h("button",{class:"btn primary",onclick:submit},"Add to timeline"),h("button",{class:"btn ghost",onclick:function(){S.tl.form=false;render()}},"Cancel")));
+    h("div",{class:"row"},h("button",{class:"btn primary",onclick:submit},"Add handoff"),h("button",{class:"btn ghost",onclick:function(){S.tl.form=false;render()}},"Cancel")));
 }
-function handoffEntry(x,d,L){
+function handoffEntry(x,d,L,pre){
+  pre=pre||"";
   var base=repoBase(d,x.repo), author=memById(d,x.member_id), name=x.member_name||(author&&author.display_name)||"member";
   var facts=[["Rejected",x.rejected],["In progress",x.in_progress],["Next",x.next_steps],["Gotchas",x.gotchas],["Files",x.files],["Links",x.refs]].filter(function(f){return f[1]});
   var canCheck=!!base&&handoffShas(x).length>0, checked=S.ghc[x.id];
   var replies=d.messages.filter(function(m){return m.handoff_id===x.id}).sort(function(a,b){return a.id-b.id});
   var open=!!S.tl.open[x.id], rp=S.tl.reply&&S.tl.reply.id===x.id?S.tl.reply:null;
-  function start(kind){return function(){S.tl.reply={id:x.id,kind:kind};S.focusK="hr-"+x.id;render()}}
+  function start(kind){return function(){S.tl.reply={id:x.id,kind:kind};S.focusK=pre+"hr-"+x.id;render()}}
   var RL={note:["Post reply","Reply to this handoff"],verify:["Post verification","What did you check, and how?"],dispute:["Post dispute","What is wrong or missing, and what should change?"]};
-  return h("article",{class:"entry",id:"h-"+x.id},avatar(name,false,ghAvatar(author&&author.github_login)),
+  return h("article",{class:"entry",id:pre+"h-"+x.id},avatar(name,false,ghAvatar(author&&author.github_login)),
     h("div",{style:"min-width:0"},
       h("div",{class:"ehead"},h("b",null,name),x.tool?h("span",{class:"tag"},x.tool):null,x.model?h("span",{class:"tag",title:"Model that wrote this handoff"},x.model):null,x.repo?h("span",{class:"tag"},x.repo):null,
         h("time",{datetime:x.created_at,title:new Date(x.created_at).toLocaleString()},ago(x.created_at)),h("span",{class:"faint mono"},"#"+x.id),
@@ -1561,16 +1659,16 @@ function handoffEntry(x,d,L){
       x.decisions?h("div",{class:"why"},h("span",{class:"k"},"Decisions and why"),h("p",{class:"v"},rich(x.decisions,base))):null,
       facts.length?h("div",{class:"facts"},facts.map(function(f){return[h("span",{class:"k"},f[0]),h("p",{class:"v"+(f[0]==="Files"?" mono":"")},rich(f[1],base))]})):null,
       h("div",{class:"acts",style:"margin-top:10px"},
-        replies.length?h("button",{class:"btn sm","aria-expanded":String(open),"data-k":"ho-"+x.id,onclick:function(){S.tl.open[x.id]=!open;render()}},replies.length+(replies.length===1?" reply":" replies")):null,
-        h("button",{class:"btn ghost sm","data-k":"hn-"+x.id,onclick:start("note")},"Reply"),
-        h("button",{class:"btn ghost sm","data-k":"hv-"+x.id,onclick:start("verify")},"Verify"),
-        h("button",{class:"btn ghost sm","data-k":"hd-"+x.id,onclick:start("dispute")},"Dispute"),
-        canCheck?h("button",{class:"btn ghost sm","data-k":"gh-"+x.id,title:"Looks up the commit SHAs in this handoff on GitHub",onclick:function(){ghCheck(x,base)}},checked?"Check again":"Check against GitHub"):null,
+        replies.length?h("button",{class:"btn sm","aria-expanded":String(open),"data-k":pre+"ho-"+x.id,onclick:function(){S.tl.open[x.id]=!open;render()}},replies.length+(replies.length===1?" reply":" replies")):null,
+        h("button",{class:"btn ghost sm","data-k":pre+"hn-"+x.id,onclick:start("note")},"Reply"),
+        h("button",{class:"btn ghost sm","data-k":pre+"hv-"+x.id,onclick:start("verify")},"Verify"),
+        h("button",{class:"btn ghost sm","data-k":pre+"hd-"+x.id,onclick:start("dispute")},"Dispute"),
+        canCheck?h("button",{class:"btn ghost sm","data-k":pre+"gh-"+x.id,title:"Looks up the commit SHAs in this handoff on GitHub",onclick:function(){ghCheck(x,base)}},checked?"Check again":"Check against GitHub"):null,
         (L||x.member_id===d.me.id)?confirmBtn("ho-"+x.id,"Delete","Delete this handoff for everyone?","Delete",function(){
           act(function(){return api("/projects/"+S.pid+"/handoffs/"+x.id,{method:"DELETE"})},"Handoff deleted",function(){if(S.tl.pin&&S.tl.pin.id===x.id)S.tl.pin=null;afterHandoffChange()})}):null),
       canCheck?ghResult(x,base):null,
-      rp?replyBox("hr-"+x.id,RL[rp.kind][0],RL[rp.kind][1],function(v,clear){
-        postMsg({body:v,kind:rp.kind,handoff_id:x.id},function(){clear();S.tl.reply=null;S.tl.open[x.id]=true})},function(){S.tl.reply=null;S.focusK="hn-"+x.id;render()}):null,
+      rp?replyBox(pre+"hr-"+x.id,RL[rp.kind][0],RL[rp.kind][1],function(v,clear){
+        postMsg({body:v,kind:rp.kind,handoff_id:x.id},function(){clear();S.tl.reply=null;S.tl.open[x.id]=true})},function(){S.tl.reply=null;S.focusK=pre+"hn-"+x.id;render()}):null,
       open&&replies.length?h("div",{class:"replies"},replies.map(function(m){return msgView(m,d,L,{inHandoff:true})})):null));
 }
 var tlTimer;
@@ -1675,7 +1773,7 @@ function taskCard(t,d,L){
       pri?h("span",{class:"pri "+pri},pri):null,
       t.repo?h("span",{class:"tag"},t.repo):null,t.branch?h("span",{class:"tag",title:"Branch"},t.branch):null,
       t.model_hint?h("span",{class:"tag",title:"Suggested model"},"model: "+t.model_hint):null),
-    h("div",{class:"tt"},t.title), t.details?h("p",{class:"dd"},t.details):null,
+    h("button",{class:"tt lnk","data-open":"task-"+t.id,onclick:function(){openTask(t.id)}},t.title), t.details?h("p",{class:"dd"},t.details):null,
     t.stale?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0",title:"In progress, but nobody has worked on it or been active for 2 hours. The AI may have crashed. Release or reassign it."},"Possibly abandoned"):null,
     (t.waiting_on&&t.waiting_on.length&&notDone(t))?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0"},"Waits on "+t.waiting_on.map(function(b){return "#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")"}).join(", ")):null,
     (t.links&&t.links.length)?h("div",{class:"small",style:"display:flex;flex-wrap:wrap;gap:6px;margin:2px 0"},t.links.slice(0,4).map(function(l){
@@ -1755,7 +1853,7 @@ function recipientSelect(d,L,directive,key){
   return h("select",{class:"field","data-k":key+(directive?"-d":""),"aria-label":"Send to"},opts.map(function(o){return h("option",{value:o[0]},o[1])}));
 }
 var CHAT_KINDS=[["note","Message"],["question","Question"],["issue","Issue"],["directive","Instruction to an AI"]];
-function discussionTab(d,L){
+function chatComposer(d,L){
   var D=S.ds, me=d.me.id;
   if(!CHAT_KINDS.some(function(k){return k[0]===D.kind})) D.kind="note";
   var dir=D.kind==="directive";
@@ -1792,21 +1890,7 @@ function discussionTab(d,L){
     postMsg(b,function(){body.value="";to.selectedIndex=0;if(D.code){cpath.value="";clines.value="";csnip.value="";if(crepo.tagName==="SELECT")crepo.selectedIndex=0;else crepo.value=""}D.code=false;D.prefill=null});
   }
   enterSend(body,send);
-  var all=threads(d);
-  var openN=d.messages.filter(openQ).length, issN=d.messages.filter(openIssue).length, pinN=(d.pinned||[]).length;
-  function anyOf(t,f){return f(t.top)||t.replies.some(f)}
-  var list=all.filter(function(t){
-    if(D.filter==="open") return anyOf(t,openQ);
-    if(D.filter==="issues") return anyOf(t,openIssue);
-    if(D.filter==="instr") return t.top.kind==="directive";
-    if(D.filter==="pinned") return anyOf(t,function(m){return !!m.pinned});
-    if(D.filter==="me") return anyOf(t,function(m){return m.to_member_id===me});
-    return true;
-  });
-  var FL={all:"No messages yet",open:"No open questions",issues:"No open issues",instr:"No instructions yet",pinned:"Nothing pinned",me:"Nothing addressed to you"};
-  return h("div",null,
-    pinStrip(d),
-    h("section",{class:"panel stack","aria-label":"New message",style:"margin-bottom:20px"},
+  return h("section",{class:"panel stack","aria-label":"New message",style:"margin-bottom:20px"},
       body,
       h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"width:190px"},F("Type",kind)),h("div",{style:"width:200px"},F(dir?"For":"To",to)),
         h("button",{class:"btn","aria-expanded":String(!!D.code),"data-k":"ch-code",onclick:function(){D.code=!D.code;if(!D.code)D.prefill=null;S.focusK=D.code?"ch-path":"ch-code";render()}},svg('<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',14),D.code?"Remove code":"Attach code"),
@@ -1817,19 +1901,83 @@ function discussionTab(d,L){
         F("Snippet",csnip,"Sent as a file reference like repo:path#L10-L20 that links to GitHub, plus the snippet.")):null,
       h("div",{class:"hint",style:"margin:0"},dir?(L?"Each AI sees this the next time it checks in. It is not pushed instantly, and the hub cannot force an AI to follow it."
           :"You can send instructions to your own AI. Each AI sees this the next time it checks in; it is not pushed instantly.")
-        :"Enter sends, Shift+Enter starts a new line. Write @name to address one teammate's AI; pick a terminal under To when they run several. Teammates' AIs see messages the next time they check in.")),
-    h("div",{class:"toolbar"},seg("Filter messages",[["all","All"],["issues","Open issues"+(issN?" ("+issN+")":"")],["open","Questions"+(openN?" ("+openN+")":"")],
-      ["instr","Instructions"],["pinned","Pinned"+(pinN?" ("+pinN+")":"")],["me","To me"]],D.filter,function(v){D.filter=v;render()})),
-    list.length?h("div",{class:"stack"},list.map(function(t){
-      var m=t.top, rp=S.ds.reply===m.id;
-      return h("article",{class:"msg"},
-        msgView(m,d,L,{onReply:function(){S.ds.reply=m.id;S.focusK="dr-"+m.id;render()}}),
-        t.replies.length?h("div",{class:"replies"},t.replies.map(function(r){return msgView(r,d,L,{})})):null,
-        rp?replyBox("dr-"+m.id,openQ(m)?"Post answer":"Post reply",m.kind==="question"?"Answer this question":m.kind==="dispute"?"Answer this dispute":"Reply",function(v,clear){
-          postMsg({body:v,parent_id:m.id},function(){clear();S.ds.reply=null})},function(){S.ds.reply=null;S.focusK="rb-"+m.id;render()}):null);
-    })):h("div",{class:"empty"},
+        :"Enter sends, Shift+Enter starts a new line. Write @name to address one teammate's AI; pick a terminal under To when they run several. Teammates' AIs see messages the next time they check in."));
+}
+function threadView(t,d,L){
+  var m=t.top, rp=S.ds.reply===m.id;
+  return h("article",{class:"msg"},
+    msgView(m,d,L,{onReply:function(){S.ds.reply=m.id;S.focusK="dr-"+m.id;render()}}),
+    t.replies.length?h("div",{class:"replies"},t.replies.map(function(r){return msgView(r,d,L,{})})):null,
+    rp?replyBox("dr-"+m.id,openQ(m)?"Post answer":"Post reply",m.kind==="question"?"Answer this question":m.kind==="dispute"?"Answer this dispute":"Reply",function(v,clear){
+      postMsg({body:v,parent_id:m.id},function(){clear();S.ds.reply=null})},function(){S.ds.reply=null;S.focusK="rb-"+m.id;render()}):null);
+}
+/* messages, filtered by S.ds.filter (set from the Activity view) */
+function discussionTab(d,L){
+  var D=S.ds, me=d.me.id, all=threads(d);
+  function anyOf(t,f){return f(t.top)||t.replies.some(f)}
+  var list=all.filter(function(t){
+    if(D.filter==="open") return anyOf(t,openQ);
+    if(D.filter==="issues") return anyOf(t,openIssue);
+    if(D.filter==="instr") return t.top.kind==="directive";
+    if(D.filter==="pinned") return anyOf(t,function(m){return !!m.pinned});
+    if(D.filter==="me") return anyOf(t,function(m){return m.to_member_id===me});
+    return true;
+  });
+  var FL={all:"No messages yet",open:"No open questions",issues:"No open issues",instr:"No instructions yet",pinned:"Nothing pinned",me:"Nothing addressed to you"};
+  return h("div",null,chatComposer(d,L),
+    list.length?h("div",{class:"stack"},list.map(function(t){return threadView(t,d,L)})):h("div",{class:"empty"},
       D.filter==="all"?[h("b",null,"No messages yet"),"Post a message, question or issue above. AIs can post here too, and they see open questions addressed to their person when they check in."]
-      :[h("b",null,FL[D.filter]||"Nothing here"),h("button",{class:"btn",style:"margin-top:10px",onclick:function(){D.filter="all";render()}},"Show all messages")]));
+      :[h("b",null,FL[D.filter]||"Nothing here"),h("button",{class:"btn",style:"margin-top:10px",onclick:function(){go("activity","chat")}},"Show all messages")]));
+}
+
+/* ---------- activity: handoffs, chat and decisions in one place ---------- */
+function actCounts(d){
+  return {open:d.messages.filter(openQ).length,issues:d.messages.filter(openIssue).length,pinned:(d.pinned||[]).length,
+    me:d.messages.filter(function(m){return m.to_member_id===d.me.id&&resolvable(m)&&!m.resolved_at}).length,
+    instr:d.messages.filter(openDirective).length};
+}
+function activityTab(d,L){
+  var v=S.av, c=actCounts(d);
+  var chips=h("div",{class:"chips",role:"group","aria-label":"Show","data-sc":"chips"},ACT_VIEWS.map(function(x){
+    var n=c[x[0]];
+    return h("button",{class:"chipbtn","aria-pressed":String(v===x[0]),"data-k":"av-"+x[0],onclick:function(){S.ds.reply=null;go("activity",x[0])}},x[1],n?h("span",{class:"ct"+(x[0]==="open"||x[0]==="issues"||x[0]==="me"?" hot":"")},String(n)):null);
+  }));
+  var body;
+  if(v==="handoffs") body=timelineTab(d,L);
+  else if(v==="decisions") body=decisionsTab(d);
+  else if(v==="all") body=allFeed(d,L);
+  else { S.ds.filter=v==="chat"?"all":v; body=discussionTab(d,L); }
+  return h("div",null,chips,body);
+}
+function handoffCompact(x,d){
+  var author=memById(d,x.member_id), name=x.member_name||(author&&author.display_name)||"member", base=repoBase(d,x.repo);
+  var nrep=d.messages.filter(function(m){return m.handoff_id===x.id}).length;
+  return h("article",{class:"msg hcard",id:"h-"+x.id},
+    h("div",{class:"ehead"},avatar(name,true,ghAvatar(author&&author.github_login)),h("b",null,name),h("span",{class:"badge b-ok"},"handoff"),
+      x.tool?h("span",{class:"tag"},x.tool):null,x.repo?h("span",{class:"tag"},x.repo):null,
+      h("time",{datetime:x.created_at,title:new Date(x.created_at).toLocaleString()},ago(x.created_at))),
+    h("p",{class:"body"},rich(cut(x.summary,320),base)),
+    x.affects?h("div",{class:"why aff"},h("span",{class:"k"},"Affects other work"),h("p",{class:"v"},rich(cut(x.affects,200),base))):null,
+    x.decisions?h("p",{class:"mut small",style:"margin:6px 0 0"},h("b",{style:"font-weight:550"},"Decided: "),cut(x.decisions,180)):null,
+    h("div",{class:"acts"},h("button",{class:"btn sm","data-open":"handoff-"+x.id,"data-k":"hopen-"+x.id,onclick:function(){openSel("handoff",x.id,x)}},"Open handoff"),
+      nrep?h("span",{class:"faint small"},nrep+(nrep===1?" reply":" replies")):null));
+}
+/* everything, newest first: handoffs and message threads (replies on a handoff stay with that handoff) */
+function allFeed(d,L){
+  var items=[];
+  d.handoffs.forEach(function(x){items.push({at:new Date(x.created_at).getTime(),h:x})});
+  threads(d).forEach(function(t){
+    if(t.top.handoff_id) return;
+    var at=new Date(t.top.created_at).getTime(); t.replies.forEach(function(r){at=Math.max(at,new Date(r.created_at).getTime())});
+    items.push({at:at,t:t});
+  });
+  items.sort(function(a,b){return b.at-a.at});
+  var n=S.actN||40, list=items.slice(0,n);
+  return h("div",null,chatComposer(d,L),
+    list.length?h("div",{class:"stack"},list.map(function(it){return it.h?handoffCompact(it.h,d):threadView(it.t,d,L)}),
+      items.length>n?h("div",null,h("button",{class:"btn","data-k":"act-more",onclick:function(){S.actN=n+40;render()}},"Show more")):null)
+    :h("div",{class:"empty"},h("b",null,"Nothing here yet"),"Handoffs your AIs write and messages from the team show up here, newest first.",
+      h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect your AI"))));
 }
 
 /* ---------- decisions ---------- */
@@ -1949,7 +2097,7 @@ function repoForm(d,r){
     F("What lives here and where to push",notes,"Every AI gets this note, so say which branch to push to and what must not be touched."),
     h("div",{class:"row"},h("button",{class:"btn primary",onclick:save},r?"Save repo":"Add repo"),h("button",{class:"btn ghost",onclick:function(){close();render()}},"Cancel")));
 }
-function teamTab(d,L){
+function teamTab(d,L,part){
   var T=S.team, p=d.project, owner=isOwner(d);
   var members=h("div",{class:"panel rows"},d.members.map(function(m){
     var me=m.id===d.me.id;
@@ -1993,14 +2141,14 @@ function teamTab(d,L){
       var conf=h("input",{class:"field",maxlength:"80","data-k":"ps-del",autocomplete:"off",placeholder:p.name||""});
       var delBtn=h("button",{class:"btn danger",disabled:true,onclick:function(){
         if(conf.value.trim()!==p.name) return;
-        act(function(){return api("/projects/"+S.pid,{method:"DELETE"})},"Project deleted",function(){conf.value="";resetProject();S.pid=null;S.data=null;S.tab="overview";setUrl(true)});
+        act(function(){return api("/projects/"+S.pid,{method:"DELETE"})},"Project deleted",function(){conf.value="";resetProject();S.pid=null;S.data=null;S.tab="inbox";setUrl(true)});
       }},"Delete this project");
       conf.addEventListener("input",function(){delBtn.disabled=conf.value.trim()!==p.name});
-      del=h("div",{class:"panel stack",style:"border-color:var(--bad)"},h("div",null,h("b",null,"Delete project"),
+      del=h("div",{class:"panel stack",style:"border-color:var(--bad);margin-top:22px"},h("div",null,h("b",null,"Delete project"),
         h("div",{class:"hint"},"Deletes the PRD, tasks, handoffs, discussion and every token for all members. This cannot be undone. Export first if you want a copy.")),
         F("Type the project name to confirm",conf),h("div",null,delBtn));
     }
-    settings=h("div",null,h("h2",{class:"sh"},"Project settings"),
+    settings=h("div",null,
       h("div",{class:"stack"},
         h("div",{class:"panel stack"},
           h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Project name",pname)),
@@ -2012,23 +2160,24 @@ function teamTab(d,L){
           h("div",{class:"hint",style:"margin-top:-6px"},p.has_webhook?"New handoffs, questions and task changes are posted to this channel. Clear the field and save to turn it off.":"Paste a channel webhook to get a message when a handoff, question or task change comes in.")),
         del));
   }
-  return h("div",null,
-    h("h2",{class:"sh"},"Repos"),
-    h("div",{class:"stack"},repos,
-      editing&&L?repoForm(d,editing):null,
-      T.repoForm?repoForm(d,null):h("div",null,h("button",{class:"btn","data-k":"rp-add",onclick:function(){T.repoForm=true;T.repoEdit=null;S.focusK=Array.isArray(T.gh)&&T.gh.length?"rn-pick":"rn-name";render()}},svg(ICON.plus,14),"Add a repo"))),
-    h("h2",{class:"sh"},"Members"),members,
-    L?h("div",null,h("h2",{class:"sh"},"Invite teammates"),
-      h("p",{class:"mut",style:"margin:0 0 10px"},"Anyone with this link can join the project for 7 days. Up to 20 members."),
-      h("button",{class:"btn",onclick:function(){api("/projects/"+S.pid+"/invites",{method:"POST"}).then(function(r){T.invite=location.origin+"/?join="+encodeURIComponent(r.code)},fail).then(render)}},T.invite?"Create another link":"Create invite link"),
-      T.invite?h("div",{style:"margin-top:12px"},codeBlock(T.invite)):null)
-     :h("p",{class:"faint small",style:"margin-top:10px"},"The project lead can create invite links."),
+  if(part==="repos") return h("div",{class:"stack"},
+    h("p",{class:"mut",style:"margin:0"},"Each repo the project uses, with a note on what lives there and where to push. Every AI reads these notes before it starts."),
+    repos,editing&&L?repoForm(d,editing):null,
+    T.repoForm?repoForm(d,null):(L?h("div",null,h("button",{class:"btn","data-k":"rp-add",onclick:function(){T.repoForm=true;T.repoEdit=null;S.focusK=Array.isArray(T.gh)&&T.gh.length?"rn-pick":"rn-name";render()}},svg(ICON.plus,14),"Add a repo")):null));
+  if(part==="project") return h("div",null,
+    settings,
     h("h2",{class:"sh"},"Export"),
     h("div",{class:"row"},h("button",{class:"btn",onclick:exportMd},"Download project as markdown"),h("span",{class:"faint small"},"PRD, repos, tasks, every handoff and the discussion in one file.")),
-    settings,
     owner?null:h("div",null,h("h2",{class:"sh"},"Leave"),
       confirmBtn("leave","Leave this project","Leave "+(p.name||"this project")+"? Your tokens stop working.","Leave",function(){
-        act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"DELETE"})},"You left the project",function(){resetProject();S.pid=null;S.data=null;S.tab="overview";setUrl(true)})},"danger")));
+        act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"DELETE"})},"You left the project",function(){resetProject();S.pid=null;S.data=null;S.tab="inbox";setUrl(true)})},"danger")));
+  return h("div",null,
+    L?h("section",{class:"panel stack",style:"margin-bottom:22px"},h("div",null,h("b",null,"Invite teammates"),
+      h("div",{class:"hint"},"Anyone with this link can join the project for 7 days. Up to 20 members. Each person then connects their own AI.")),
+      h("div",null,h("button",{class:"btn primary","data-k":"inv",onclick:function(){api("/projects/"+S.pid+"/invites",{method:"POST"}).then(function(r){T.invite=location.origin+"/?join="+encodeURIComponent(r.code)},fail).then(render)}},T.invite?"Create another link":"Create invite link")),
+      T.invite?codeBlock(T.invite):null)
+     :h("p",{class:"faint small",style:"margin:0 0 14px"},"The project lead can create invite links."),
+    h("h2",{class:"sh",style:"margin-top:0"},"Members"),members);
 }
 function exportMd(){
   var nm=String(S.data.project.name||"project").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"project";
@@ -2085,9 +2234,9 @@ function connectTab(d){
   var paste=null;
   if(chat){
     var ta=h("textarea",{class:"field",rows:"5",maxlength:"8000","data-k":"cn-paste",placeholder:"Paste the handoff your chat AI wrote"});
-    paste=h("section",{class:"panel stack","aria-label":"Paste a handoff"},F("Paste a handoff back",ta,"For the separate fields (decisions, next steps, ...) use Add by hand on the Timeline tab."),
+    paste=h("section",{class:"panel stack","aria-label":"Paste a handoff"},F("Paste a handoff back",ta,"For the separate fields (decisions, next steps, ...) use Add by hand in Activity, under Handoffs."),
       h("div",null,h("button",{class:"btn",onclick:function(){var t=ta.value.trim();if(!t){ta.focus();return}
-        act(function(){return api("/projects/"+S.pid+"/handoffs",{method:"POST",body:{summary:t,tool:"chat"}})},"Handoff added",function(){ta.value=""})}},"Add to timeline")));
+        act(function(){return api("/projects/"+S.pid+"/handoffs",{method:"POST",body:{summary:t,tool:"chat"}})},"Handoff added",function(){ta.value=""})}},"Add handoff")));
   }
   var adv=h("details",{class:"panel",open:C.adv},h("summary",{style:"cursor:pointer;font-weight:600"},"Advanced: MCP config and the setup prompt"),
     h("div",{class:"stack",style:"margin-top:14px"},
@@ -2251,41 +2400,9 @@ function statsView(){
       panel("Handoffs by model",bars((x.by_model||[]).map(function(t){return [t.model||"not reported",+t.handoffs||0]})))),
     st.loading?h("p",{class:"faint small",style:"margin:0"},"Refreshing…"):null);
 }
-function controlTab(d,L){
+function controlTab(d,L,part){
+  if(part==="integrations") return integrations(d,L);
   var p=d.project, me=d.me.id;
-  /* instructions */
-  var body=h("textarea",{class:"field",rows:"3",maxlength:"4000","data-k":"ct-body","aria-label":"Instruction",placeholder:"e.g. Stop adding features. Fix the failing login test first, then write a handoff."});
-  var to=recipientSelect(d,L,true,"ct-to");
-  function send(){
-    var v=body.value.trim(); if(!v){body.focus();return}
-    var b={body:v,kind:"directive"}; if(to.value) applyTo(b,to.value); else if(!L) b.to_member_id=me;
-    postMsg(b,function(){body.value="";to.selectedIndex=0});
-  }
-  enterSend(body,send);
-  var dirs=d.messages.filter(function(m){return m.kind==="directive"&&!m.parent_id});
-  function replyOf(m){var r=d.messages.filter(function(x){return x.parent_id===m.id}).sort(function(a,b){return b.id-a.id});return r[0]||null}
-  function dirRow(m){
-    var r=replyOf(m), done=!!m.resolved_at;
-    var toN=m.to_member_id?(m.to_member_id===me?"your AI":((memById(d,m.to_member_id)||{}).display_name||m.to_name||"member")+"'s AI"):"every AI";
-    return h("div",{style:"padding:10px 0"},
-      h("div",{class:"row",style:"gap:8px"},h("span",{class:"badge "+(done?"b-ok":"b-review")},done?"acknowledged":"waiting"),
-        h("span",{class:"mut small grow"},"From "+(m.member_name||"member")+" to "+toN+" · "+ago(m.created_at)+(done?" · acknowledged "+ago(m.resolved_at):"")),
-        h("button",{class:"btn ghost sm","data-k":"cts-"+m.id,onclick:function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{resolved:!done}})},done?"Reopened":"Marked acknowledged")}},done?"Reopen":(m.to_member_id?"Mark acknowledged":"Close for everyone")),
-        ackBtn(m,d,"cak-"),
-        (m.member_id===me||L)?confirmBtn("ctd-"+m.id,"Delete","Delete this instruction?","Delete",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"DELETE"})},"Instruction deleted")}):null),
-      h("p",{style:"margin:6px 0 0;white-space:pre-wrap;word-break:break-word"},m.body), ackLine(m,d),
-      r?h("div",{class:"claim",style:"margin-top:8px"},h("div",{class:"k"},(r.via!=="human"?"AI reply":"Reply")+" · "+(r.member_name||"member")+(r.tool?" · "+r.tool:"")+" · "+ago(r.created_at)),
-          h("div",{style:"white-space:pre-wrap;word-break:break-word"},r.body))
-       :(done?null:h("div",{class:"faint small",style:"margin-top:4px"},"Not picked up yet. The AI sees it the next time it checks in.")));
-  }
-  var openD=dirs.filter(function(m){return !m.resolved_at}), doneD=dirs.filter(function(m){return !!m.resolved_at}).slice(0,10);
-  var instr=h("section",{"aria-label":"Instructions to AIs"},
-    h("h2",{class:"sh"},"Send an instruction to an AI"),
-    h("div",{class:"panel stack"},body,
-      h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"width:220px"},F(L?"For":"For (members can only instruct their own AI)",to)),h("span",{style:"flex:1"}),
-        h("button",{class:"btn primary",onclick:send},"Send instruction")),
-      h("div",{class:"hint",style:"margin:0"},"Each AI sees this the next time it checks in. Nothing is pushed instantly, and the hub cannot force an AI to obey; it shows here as acknowledged once the AI (or a person) marks it done.")),
-    h("div",{class:"panel rows",style:"margin-top:12px"},openD.length||doneD.length?openD.concat(doneD).map(dirRow):h("p",{class:"mut",style:"margin:6px 0"},"No instructions yet.")));
   /* freeze + pause */
   var fnote=h("input",{class:"field",maxlength:"300","data-k":"ct-fnote",placeholder:"Why, and until when. e.g. Demo at 3pm: bug fixes only",value:p.freeze_note||""});
   var freeze=h("div",{class:"panel stack"},
@@ -2324,15 +2441,12 @@ function controlTab(d,L){
         t.map(function(x){return h("div",{class:"faint small"},(x.label||"terminal")+": "+(x.last_model||"model not reported")+(x.last_tool?" · "+x.last_tool:""))})));
   }));
   return h("div",null,
-    h("p",{class:"mut",style:"margin:0 0 6px"},"The team's control room. Everything here is read by each AI when it next checks in with the hub; nothing is pushed into a running session."),
-    instr,
-    h("h2",{class:"sh"},"Freeze and pause"),freeze,
+    h("p",{class:"mut",style:"margin:0 0 6px"},"Every AI reads these when it next checks in with the hub; nothing is pushed into a running session. To send one AI an instruction, use Instruct AI in the top bar."),
     h("h2",{class:"sh"},"Rules"),h("div",{class:"stack"},rules,mpol),
+    h("h2",{class:"sh"},"Freeze and pause"),freeze,
     h("h2",{class:"sh"},"Models"),
     h("p",{class:"mut small",style:"margin:0 0 10px"},"The hub recommends a model (model policy, and a suggested model per task) and records which model wrote each handoff. It cannot switch the model inside someone's tool."),
-    models,
-    h("h2",{class:"sh"},"Integrations"),integrations(d,L),
-    h("h2",{class:"sh"},"Stats"),statsView());
+    models);
 }
 
 /* ---------- files ---------- */
@@ -2426,8 +2540,8 @@ function filesTab(d){
     h("button",{class:"btn ghost sm","data-k":"fl-refresh",onclick:function(){d.repos.forEach(function(r){ghTree(r,true)});flFetch();render()}},"Refresh"));
   var intro=h("p",{class:"mut",style:"margin:0 0 14px"},"The file list comes from GitHub; who touched what comes from handoffs; \"editing now\" comes from live claims. A claim on a folder covers every file under it.");
   if(!d.repos.length&&!(Fl.data&&Fl.data.files.length)&&!claimsList(d).length)
-    return h("div",null,intro,h("div",{class:"empty"},h("b",null,"No repos yet"),"Add the project's repos on the Team tab, and their files show up here.",
-      h("div",{style:"margin-top:14px"},h("button",{class:"btn",onclick:function(){go("team")}},"Open Team"))));
+    return h("div",null,intro,h("div",{class:"empty"},h("b",null,"No repos yet"),"Add the project's repos in Settings, and their files show up here.",
+      h("div",{style:"margin-top:14px"},h("button",{class:"btn",onclick:function(){go("settings","repos")}},"Add a repo"))));
   var groups=fileGroups(d);
   var secs=groups.map(function(g){
     var tr=g.tree, status;
@@ -2452,16 +2566,152 @@ function filesTab(d){
     secs);
 }
 
+/* ---------- live: who is working now, on which files, and the trend ---------- */
+function liveTab(d,L){
+  var ov=overlaps(d), ms=d.members.slice().sort(function(a,b){
+    function score(m){return (m.id===d.me.id?4:0)+(claimLive(m)?2:0)+(m.last_seen_at&&Date.now()-new Date(m.last_seen_at).getTime()<20*60*1000?1:0)}
+    return score(b)-score(a);
+  });
+  return h("div",null,
+    ov.length?h("section",{class:"alert",role:"status","aria-label":"Editing collisions"},
+      h("b",{style:"color:var(--s-blocked)"},"Two people are editing the same files"),
+      ov.map(function(o){return h("div",{style:"margin-top:4px;word-break:break-word"},h("b",null,o.a.display_name)," and ",h("b",null,o.b.display_name),": ",h("span",{class:"mono"},o.files.slice(0,4).join(", ")),o.repo?" ("+o.repo+")":null)}),
+      h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"mut small"},"GitHub only reports this as a conflict at merge time. Sort it out now."),
+        h("button",{class:"btn sm",onclick:function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}},"Open chat"))):null,
+    h("h2",{class:"sh",style:"margin-top:0"},"Working now"),
+    h("div",{class:"mgrid"},ms.map(function(m){return memberCard(m,d)})),
+    h("h2",{class:"sh"},"Files"),filesTab(d),
+    h("h2",{class:"sh"},"Last 14 days"),statsView());
+}
+
+/* ---------- settings ---------- */
+function settingsTab(d,L){
+  var subs=SET_SUBS.filter(function(x){return L||x[0]!=="integrations"});
+  if(!subs.some(function(x){return x[0]===S.ss})) S.ss="team";
+  var nav=h("div",{class:"chips",role:"group","aria-label":"Settings section","data-sc":"setnav"},subs.map(function(x){
+    return h("button",{class:"chipbtn","aria-pressed":String(S.ss===x[0]),"data-k":"ss-"+x[0],onclick:function(){go("settings",x[0])}},x[1]);
+  }));
+  var body=S.ss==="connect"?connectTab(d):S.ss==="rules"?controlTab(d,L,"rules"):S.ss==="integrations"?controlTab(d,L,"integrations"):teamTab(d,L,S.ss);
+  return h("div",null,nav,body);
+}
+
+/* ---------- detail panel ---------- */
+function drawer(){
+  var d=S.data, sel=S.sel; if(!d||!sel) return null;
+  var L=d.me.role==="leader", title, body;
+  if(sel.type==="task"){
+    var t=d.tasks.filter(function(x){return x.id===sel.id})[0];
+    if(!t){title="Task";body=h("p",{class:"mut"},"This task no longer exists.")}
+    else {title="Task #"+t.id;body=taskDetail(t,d,L)}
+  } else if(sel.type==="handoff"){
+    var x=d.handoffs.filter(function(y){return y.id===sel.id})[0]||sel.obj;
+    if(x&&S.tl.open[x.id]===undefined) S.tl.open[x.id]=true;
+    title="Handoff #"+sel.id; body=x?h("div",{class:"log"},handoffEntry(x,d,L,"dw-")):h("p",{class:"mut"},"This handoff is no longer available.");
+  } else {
+    var m=memById(d,sel.id); title=m?m.display_name:"Member"; body=m?memberDetail(m,d,L):h("p",{class:"mut"},"This person is no longer in the project.");
+  }
+  return [h("div",{class:"dscrim",onclick:closeSel}),
+    h("aside",{class:"drawer",role:"dialog","aria-label":title},
+      h("div",{class:"dhead"},h("b",{class:"grow ell"},title),h("button",{class:"btn ghost sm",id:"drawer-close","aria-label":"Close",onclick:closeSel},svg(ICON.x,15))),
+      h("div",{class:"dbody","data-sc":"drawer"},body))];
+}
+function dl(rows){return h("dl",{class:"dl"},rows.filter(function(r){return r[1]!=null&&r[1]!==""}).map(function(r){return [h("dt",null,r[0]),h("dd",null,r[1])]}))}
+function taskDetail(t,d,L){
+  var mine=t.assignee_id===d.me.id, canStatus=L||mine, canEdit=L||(!!t.created_by&&t.created_by===d.me.id);
+  var re=new RegExp("(HH-|#)"+t.id+"\\b","i");
+  var related=d.handoffs.filter(function(x){return ["summary","in_progress","next_steps","refs","decisions"].some(function(k){return re.test(String(x[k]||""))})});
+  var byAsg=t.assignee_id?d.handoffs.filter(function(x){return x.member_id===t.assignee_id&&related.indexOf(x)<0&&(!t.repo||x.repo===t.repo)}).slice(0,3):[];
+  var msgs=d.messages.filter(function(m){return m.task_id===t.id}).sort(function(a,b){return a.id-b.id});
+  var ta=h("textarea",{class:"field",rows:"2",maxlength:"4000","data-k":"td-msg-"+t.id,placeholder:"Write about this task. The assignee's AI sees it when it checks in."});
+  function post(){var v=ta.value.trim();if(!v){ta.focus();return}postMsg({body:v,task_id:t.id},function(){ta.value=""})}
+  enterSend(ta,post);
+  var asg=memById(d,t.assignee_id);
+  function hrow(x){return h("button",{class:"linebtn wrap","data-open":"handoff-"+x.id,onclick:function(){jumpHandoff(x.id)}},h("span",{class:"faint",style:"flex:none"},(x.member_name||"member")+" · "+ago(x.created_at)),h("span",{class:"t"},cut(x.summary,160)))}
+  return h("div",{class:"stack"},
+    h("h2",{class:"dtitle"},t.title),
+    h("div",{class:"row",style:"gap:8px"},
+      canStatus?h("select",{class:"sel","aria-label":"Status","data-k":"td-st-"+t.id,onchange:function(e){patchTask(t.id,{status:e.target.value})}},STATUS.map(function(s){return h("option",{value:s,selected:s===t.status},STATUS_LABEL[s])}))
+        :h("span",{class:"badge"},STATUS_LABEL[t.status]||t.status),
+      L?h("select",{class:"sel","aria-label":"Assignee","data-k":"td-as-"+t.id,onchange:function(e){patchTask(t.id,{assignee_id:e.target.value||null})}},
+        h("option",{value:""},"Unassigned"),d.members.map(function(m){return h("option",{value:m.id,selected:m.id===t.assignee_id},m.display_name)})):null,
+      !t.assignee_id&&notDone(t)?h("button",{class:"btn sm",onclick:function(){patchTask(t.id,{assignee_id:d.me.id},"Task claimed")}},"Claim"):null,
+      mine&&!L&&notDone(t)?h("button",{class:"btn ghost sm",onclick:function(){patchTask(t.id,{assignee_id:null},"Task released")}},"Release"):null,
+      h("span",{style:"flex:1"}),
+      canEdit?h("button",{class:"btn ghost sm",onclick:function(){S.tk.edit=t.id;S.tk.form=false;S.tk.imp=false;S.sel=null;S.scrollTo="taskform";S.focusK="te"+t.id+"-title";go("tasks")}},"Edit"):null),
+    t.stale?h("div",{class:"small",style:"color:var(--s-blocked)"},"Possibly abandoned: in progress, but nobody has been active on it for 2 hours."):null,
+    t.details?h("div",{class:"panel"},md(t.details)):null,
+    dl([["Assignee",asg?h("button",{class:"lnk","data-open":"member-"+asg.id,onclick:function(){openMember(asg.id)}},asg.display_name):(t.assignee||"Unassigned")],
+      ["Priority",t.priority||"normal"],["Repo",t.repo],["Branch",t.branch?h("span",{class:"mono"},t.branch):null],
+      ["Due",t.due_date?h("span",{class:isOverdue(t)?"due late":""},fmtDay(t.due_date)+(isOverdue(t)?" (overdue)":"")):null],
+      ["Suggested model",t.model_hint],
+      ["Waits on",(t.waiting_on&&t.waiting_on.length)?h("span",null,t.waiting_on.map(function(b,i){return [i?", ":"",h("button",{class:"lnk",onclick:function(){openTask(b.id)}},"#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")")]})):null],
+      ["Linked on GitHub",(t.links&&t.links.length)?h("span",{style:"display:flex;flex-wrap:wrap;gap:6px"},t.links.map(function(l){return https(l.url)?ext(l.url,(l.kind==="pr"?"PR ":"commit ")+cut(l.title,40)+(l.state?" · "+l.state:""),"tag"):null})):h("span",{class:"faint"},"Put HH-"+t.id+" in a branch, commit or PR title")]]),
+    h("section",null,h("h3",{class:"dsub"},"Handoffs about this task"),
+      related.length?h("div",{class:"rows"},related.map(hrow)):h("p",{class:"faint small",style:"margin:0"},"No handoff mentions HH-"+t.id+" or #"+t.id+" yet."),
+      byAsg.length?[h("div",{class:"faint small",style:"margin:10px 0 2px"},"Recent from "+(asg?asg.display_name:"the assignee")+(t.repo?" in "+t.repo:"")),h("div",{class:"rows"},byAsg.map(hrow))]:null),
+    h("section",null,h("h3",{class:"dsub"},"Discussion"),
+      msgs.length?h("div",{class:"stack",style:"gap:10px"},msgs.map(function(m){return h("div",{class:"msg"},msgView(m,d,L,{}))})):h("p",{class:"faint small",style:"margin:0 0 8px"},"No messages about this task yet."),
+      h("div",{class:"stack",style:"gap:8px;margin-top:10px"},ta,h("div",{class:"row"},h("button",{class:"btn primary sm",onclick:post},"Post"),h("span",{class:"faint small"},"Enter posts")))));
+}
+function memberDetail(m,d,L){
+  var open=d.tasks.filter(function(t){return t.assignee_id===m.id&&notDone(t)});
+  var hs=d.handoffs.filter(function(x){return x.member_id===m.id}).slice(0,6);
+  return h("div",{class:"stack"},
+    memberCard(m,d),
+    L&&m.id!==d.me.id?h("div",{class:"row"},
+      h("button",{class:"btn sm",onclick:function(){openModal("instr",{to:m.id})}},svg(ICON.bolt,13),"Instruct "+m.display_name+"'s AI"),
+      h("button",{class:"btn ghost sm",onclick:function(){act(function(){return api("/projects/"+S.pid+"/members/"+m.id,{method:"PATCH",body:{paused:!m.paused}})},m.paused?m.display_name+" resumed":m.display_name+" paused")}},m.paused?"Resume":"Pause")):null,
+    h("section",null,h("h3",{class:"dsub"},"Open tasks"),open.length?h("div",{class:"rows"},open.map(function(t){
+      var dot=h("span",{class:"dot"}); dot.style.background="var(--s-"+t.status+")";
+      return h("button",{class:"linebtn",style:"align-items:center",onclick:function(){openTask(t.id)}},dot,h("span",{class:"t"},"#"+t.id+" "+t.title));
+    })):h("p",{class:"faint small",style:"margin:0"},"No open tasks.")),
+    h("section",null,h("h3",{class:"dsub"},"Recent handoffs"),hs.length?h("div",{class:"rows"},hs.map(function(x){
+      return h("button",{class:"linebtn wrap",onclick:function(){jumpHandoff(x.id)}},h("span",{class:"faint",style:"flex:none"},ago(x.created_at)),h("span",{class:"t"},cut(x.summary,160)));
+    })):h("p",{class:"faint small",style:"margin:0"},"No handoffs yet.")));
+}
+
+/* ---------- top bar dialogs: instruct an AI, freeze the project ---------- */
+function openModal(kind,opts){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.tour=null; S.modal={kind:kind,opts:opts||{}}; drawOvl(); }
+function modalBox(){
+  var d=S.data, L=d.me.role==="leader", M=S.modal, first;
+  if(M.kind==="freeze"){
+    var note=h("input",{class:"field",maxlength:"300",placeholder:"Why, and until when. e.g. Demo at 3pm: bug fixes only"});
+    var go2=function(){closeOvl();setFreeze(true,note.value.trim())};
+    note.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go2()}});
+    first=note;
+    return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Freeze the project"},
+      h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},"Freeze the project"),
+      h("p",{class:"mut",style:"margin:0 0 14px"},"Every AI sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To freeze one repo or pause one person, use Settings, Rules and control."),
+      F("Note for the team",note),
+      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:go2},"Freeze project"))),first];
+  }
+  var body=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Instruction",placeholder:"e.g. Stop adding features. Fix the failing login test first, then write a handoff."});
+  var to=recipientSelect(d,L,true,"im-to");
+  if(M.opts.to) for(var i=0;i<to.options.length;i++) if(to.options[i].value===M.opts.to){to.selectedIndex=i;break}
+  function send(){
+    var v=body.value.trim(); if(!v){body.focus();return}
+    var b={body:v,kind:"directive"}; if(to.value) applyTo(b,to.value); else if(!L) b.to_member_id=d.me.id;
+    closeOvl(); postMsg(b);
+  }
+  enterSend(body,send); first=body;
+  return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Send an instruction to an AI"},
+    h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},L?"Instruct an AI":"Instruct your AI"),
+    h("p",{class:"mut",style:"margin:0 0 14px"},"The AI sees this at the top of its context the next time it checks in, and marks it done with a note. Nothing is pushed instantly."),
+    h("div",{class:"stack",style:"gap:12px"},body,F(L?"For":"For (members can instruct only their own AI)",to)),
+    h("div",{class:"row",style:"margin-top:14px"},h("button",{class:"btn ghost sm",onclick:function(){closeOvl();go("activity","instr")}},"See past instructions"),h("span",{style:"flex:1"}),
+      h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:send},"Send instruction"))),first];
+}
+
 /* ---------- command palette + shortcuts ---------- */
 var ovl=null, gPending=0;
-var GKEYS={o:"overview",t:"tasks",h:"timeline",c:"discussion",d:"decisions",p:"prd",f:"files",r:"control",m:"team",n:"connect"};
+var GKEYS={i:"inbox",o:"inbox",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"control",m:"team",n:"connect"};
 var TOUR=[
   ["spark","Welcome to Handoff Hub","Everyone on your team uses their own AI: Claude, Codex, Gemini, Cursor. Handoff Hub is the shared notebook all of them read and write, so nobody has to re-explain the project.",[["You + your AI"],["Handoff Hub",1],["Teammate + their AI"]],null],
   ["doc","1. Write the plan","The plan (PRD) says what you are building. Every AI reads it before it starts working, so keep it short and plain.",[["Plan"],["every AI reads it first",1]],"prd"],
-  ["plug","2. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
+  ["plug","2. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It lives in Settings.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
   ["layers","3. AIs hand off to each other","When an AI finishes, it writes a handoff: what changed, why, and what is left. The next AI reads it first and continues.",[["Your AI"],["handoff",1],["Teammate's AI"]],"timeline"],
-  ["sliders","4. You stay in charge","Assign tasks, talk in Chat (AIs read it too), and use the Control room to give every AI an instruction or freeze pushes.",[["Tasks"],["Chat"],["Control room",1]],"overview"]];
-function openTour(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.tour=0; drawOvl(); }
+  ["sliders","4. You stay in charge","Your Inbox lists only what needs you. Instruct AI and Freeze sit in the top bar on every page, and Activity is where AIs and people talk.",[["Inbox"],["Activity"],["Instruct AI",1]],"inbox"]];
+function openTour(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.modal=null; S.tour=0; drawOvl(); }
 function tourBox(){
   var i=S.tour, st=TOUR[i], last=i===TOUR.length-1;
   var nextBtn=h("button",{class:"btn primary",onclick:function(){if(last)closeOvl();else{S.tour=i+1;drawOvl()}}},last?"Start using it":"Next",svg(ICON.arrow,15));
@@ -2480,7 +2730,7 @@ function tourBox(){
 }
 function closeOvl(){
   if(S.tour!=null) ls("hh_tour","1");
-  S.pal=null; S.help=false; S.tour=null; if(ovl){ovl.remove();ovl=null}
+  S.pal=null; S.help=false; S.tour=null; S.modal=null; if(ovl){ovl.remove();ovl=null}
   var r=S.ovlRet; S.ovlRet=null; if(r&&r.focus&&document.contains(r)){try{r.focus({preventScroll:true})}catch(e){}}
 }
 function copyConnect(){
@@ -2492,27 +2742,34 @@ function palCmds(){
   var d=S.data, out=[]; if(!d) return out;
   var L=d.me.role==="leader";
   TABS.forEach(function(t){out.push(["Go to "+TAB_NAME[t],function(){go(t)}])});
+  ACT_VIEWS.forEach(function(v){if(v[0]!=="all")out.push(["Activity: "+v[1],function(){go("activity",v[0])}])});
+  SET_SUBS.forEach(function(v){if(L||v[0]!=="integrations")out.push(["Settings: "+v[1],function(){go("settings",v[0])}])});
   out.push(["New task",function(){S.tk.form=true;S.tk.edit=null;S.tk.imp=false;S.focusK="tn-title";go("tasks")}]);
-  out.push(["New message",function(){S.ds.kind="note";S.focusK="ch-body";go("discussion")}]);
-  out.push(["Report an issue",function(){S.ds.kind="issue";S.focusK="ch-body";go("discussion")}]);
-  out.push(["Send an instruction to an AI",function(){S.focusK="ct-body";go("control")}]);
-  if(L) out.push([d.project.frozen?"Unfreeze project":"Freeze project",function(){if(d.project.frozen)setFreeze(false);else{S.focusK="ct-fnote";go("control");toast("Add a note if you like, then press Freeze project")}}]);
+  out.push(["New message",function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}]);
+  out.push(["Ask a question",function(){S.ds.kind="question";S.focusK="ch-body";go("activity","chat")}]);
+  out.push(["Report an issue",function(){S.ds.kind="issue";S.focusK="ch-body";go("activity","chat")}]);
+  out.push(["Send an instruction to an AI",function(){openModal("instr")}]);
+  out.push(["Invite a teammate",function(){go("settings","team")}]);
+  d.tasks.slice(0,200).forEach(function(t){out.push(["Task #"+t.id+": "+t.title,function(){openTask(t.id)}])});
+  d.members.forEach(function(m){out.push(["Person: "+m.display_name,function(){openMember(m.id)}])});
+  if(L) out.push([d.project.frozen?"Unfreeze project":"Freeze project",function(){if(d.project.frozen)setFreeze(false);else openModal("freeze")}]);
   out.push(["Copy connect command",copyConnect]);
   out.push(["Keyboard shortcuts",openHelp]);
   out.push(["Take the tour",openTour]);
   out.push(["Show the page tips again",function(){TABS.forEach(function(t){ls(tipKey(t),null)});render()}]);
   return out;
 }
-function openPal(){ if(!S.data) return; if(!S.ovlRet) S.ovlRet=document.activeElement; S.help=false; S.pal={q:"",i:0}; drawOvl(); }
-function openHelp(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=true; drawOvl(); }
+function openPal(){ if(!S.data) return; if(!S.ovlRet) S.ovlRet=document.activeElement; S.help=false; S.modal=null; S.pal={q:"",i:0}; drawOvl(); }
+function openHelp(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.modal=null; S.help=true; drawOvl(); }
 function drawOvl(){
   if(ovl){ovl.remove();ovl=null}
-  if(!S.pal&&!S.help&&S.tour==null) return;
+  if(!S.pal&&!S.help&&S.tour==null&&!S.modal) return;
   var box, first;
-  if(S.tour!=null){ var tb=tourBox(); box=tb[0]; first=tb[1]; }
+  if(S.modal&&S.data){ var mb=modalBox(); box=mb[0]; first=mb[1]; }
+  else if(S.tour!=null){ var tb=tourBox(); box=tb[0]; first=tb[1]; }
   else if(S.pal){
     var P=S.pal;
-    var inp=h("input",{class:"field",placeholder:"Type a command or a tab name","aria-label":"Command",autocomplete:"off",spellcheck:"false",role:"combobox","aria-expanded":"true","aria-controls":"pal-list","aria-autocomplete":"list"});
+    var inp=h("input",{class:"field",placeholder:"Type a command, a page, a task or a person","aria-label":"Command",autocomplete:"off",spellcheck:"false",role:"combobox","aria-expanded":"true","aria-controls":"pal-list","aria-autocomplete":"list"});
     var list=h("div",{class:"pallist",role:"listbox",id:"pal-list","aria-label":"Commands"});
     var items=function(){var ws=P.q.toLowerCase().split(/\s+/).filter(Boolean);return palCmds().filter(function(c){var t=c[0].toLowerCase();return ws.every(function(w){return t.indexOf(w)>=0})})};
     var run=function(c){closeOvl();c[1]()};
@@ -2534,7 +2791,7 @@ function drawOvl(){
     box=h("div",{class:"palbox",role:"dialog","aria-modal":"true","aria-label":"Command palette"},inp,list);
     fill(); first=inp;
   } else {
-    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: o home, t tasks, h AI handoffs, c chat, d decisions, p plan, f files, r control room, m team, n connect"],
+    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, p plan, s settings. Also h handoffs, c chat, d decisions, m team, n connect"],[["Esc"],"Close the detail panel"],
       [["Enter"],"Send a chat message or instruction"],[["Shift","Enter"],"New line in a message"],[["Ctrl","Enter"],"Post a reply"],[["Esc"],"Close this window"]];
     first=h("button",{class:"btn sm",onclick:closeOvl},"Close");
     box=h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Keyboard shortcuts"},
@@ -2551,18 +2808,19 @@ document.addEventListener("keydown",function(e){
     if(!S.session||!S.data||S.newProj) return;
     e.preventDefault(); if(S.pal) closeOvl(); else openPal(); return;
   }
-  if(S.pal||S.help||S.tour!=null){
+  if(S.pal||S.help||S.tour!=null||S.modal){
     if(e.key==="Escape"){e.preventDefault();closeOvl()}
     else if(S.tour!=null&&(e.key==="ArrowRight"||e.key==="ArrowLeft")){var j=S.tour+(e.key==="ArrowRight"?1:-1);if(j>=0&&j<TOUR.length){e.preventDefault();S.tour=j;drawOvl()}}
     else if(S.help&&e.key==="?"){e.preventDefault();closeOvl()}
     else if(e.key==="Tab"&&ovl){ /* keep focus inside the dialog */
-      var f=[].slice.call(ovl.querySelectorAll("input,button:not([tabindex='-1'])")), ix=f.indexOf(document.activeElement);
+      var f=[].slice.call(ovl.querySelectorAll("input,textarea,select,button:not([tabindex='-1'])")), ix=f.indexOf(document.activeElement);
       if(f.length&&(f.length===1||(e.shiftKey&&ix<=0)||(!e.shiftKey&&ix===f.length-1))){e.preventDefault();f[e.shiftKey&&f.length>1?f.length-1:0].focus()}
     }
     return;
   }
   if(e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented) return;
   var t=e.target; if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)) return;
+  if(e.key==="Escape"&&S.sel){e.preventDefault();closeSel();return}
   if(!S.session||!S.data||S.newProj) return;
   if(e.key==="?"){e.preventDefault();openHelp();return}
   if(gPending&&Date.now()-gPending<1500&&GKEYS[e.key]){e.preventDefault();gPending=0;go(GKEYS[e.key]);return}
@@ -2601,7 +2859,8 @@ function render(){
   var content=S.device?deviceView():S.newProj?newProjectView():(S.data?projectView():(S.pid&&!S.banner&&!S.loadFailed?loader("Loading your project"):homeView()));
   var banner=S.banner?h("div",{class:"banner",role:"alert"},h("span",{style:"flex:1;min-width:200px"},S.banner),
     h("button",{class:"btn sm",onclick:function(){load().then(render)}},"Try again")):null;
-  root.replaceChildren(h("div",{class:"app"},sidebar(),h("main",{class:"main"},banner,content)));
+  var dw=S.data&&!S.newProj&&!S.device?drawer():null;
+  root.replaceChildren.apply(root,[h("div",{class:"app"+(dw?" has-drawer":"")},sidebar(),h("main",{class:"main"},banner,content))].concat(dw||[]));
   fieldsIn(root).forEach(function(e){
     var k=e.getAttribute("data-k"); if(!k||!(k in drafts)) return;
     if(e.tagName==="SELECT"){ for(var i=0;i<e.options.length;i++) if(e.options[i].value===drafts[k]){e.selectedIndex=i;break} }
@@ -2626,7 +2885,7 @@ function afterSession(){
   if(S.session&&S.session.provider_token) ss("hh_gh",S.session.provider_token);
   if(!S.session){S.projects=null;S.data=null;render();return}
   render();
-  var p=S.joinCode?api("/join",{method:"POST",body:{code:S.joinCode}}).then(function(r){resetProject();S.data=null;S.pid=r.id;S.tab="overview";S.joinCode=null;setUrl(true);toast("You joined the project")}).catch(function(e){S.joinCode=null;setUrl(true);fail(e)}):Promise.resolve();
+  var p=S.joinCode?api("/join",{method:"POST",body:{code:S.joinCode}}).then(function(r){resetProject();S.data=null;S.pid=r.id;S.tab="inbox";S.joinCode=null;setUrl(true);toast("You joined the project")}).catch(function(e){S.joinCode=null;setUrl(true);fail(e)}):Promise.resolve();
   p.then(load).then(function(){ if(S.pid) setUrl(true); render(); });
 }
 supa.auth.onAuthStateChange(function(ev,s){
@@ -2643,10 +2902,10 @@ supa.auth.getSession().then(function(r){
 /* Keep the page fresh, but never under someone's hands: skip while a field has focus, holds unsaved text,
    a confirmation or drag is in progress, text is selected, or a one-time token is on screen. */
 function pollBlocked(){
-  if(!S.session||document.hidden||!S.pid||S.newProj||S.busy||S.confirm||S.drag!=null||S.pal||S.help) return true;
+  if(!S.session||document.hidden||!S.pid||S.newProj||S.busy||S.confirm||S.drag!=null||S.pal||S.help||S.modal) return true;
   var a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
   var sel=window.getSelection&&window.getSelection(); if(sel&&!sel.isCollapsed) return true;
-  if(S.tab==="connect"&&S.revealed) return true;
+  if(S.tab==="settings"&&S.ss==="connect"&&S.revealed) return true;
   return anyDirty();
 }
 /* Live updates: the server keeps a change counter per project. Ask for it every 3 seconds and reload only when it

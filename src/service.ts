@@ -1502,7 +1502,7 @@ export async function githubHook(key: unknown, event: string, p: any, raw = "", 
   if (proj.github_hook_secret) {
     const want = "sha256=" + createHmac("sha256", proj.github_hook_secret).update(raw).digest("hex");
     const got = String(signature ?? "");
-    if (got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) throw new HubError(401, "bad or missing signature: set the webhook Secret in GitHub to the one shown in the Control tab");
+    if (got.length !== want.length || !timingSafeEqual(Buffer.from(got), Buffer.from(want))) throw new HubError(401, "bad or missing signature: set the webhook Secret in GitHub to the one shown in Settings, Integrations");
   }
   const pid = proj.id;
   const idsIn = (...texts: unknown[]) => [...new Set(texts.flatMap((t) => [...str(t).matchAll(/\bHH-(\d{1,9})\b/gi)].map((x) => Number(x[1]))))].slice(0, 10);

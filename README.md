@@ -45,10 +45,11 @@ node hh.mjs github connect           # adds the signed webhook to every GitHub r
 node hh.mjs help
 ```
 
-The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Connect).
+The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Settings, Connect your AI).
 
 ## Features
 
+- **Dashboard layout:** five pages and Settings. **Inbox** lists only what needs you (questions, instructions, reviews, blocked work, file collisions), each with its action button. **Board** is the task board. **Activity** is one feed of handoffs, chat, questions, instructions and decisions, with filter chips. **Live** shows who is working now, on which files, and the last 14 days. **Plan** is the PRD. **Settings** holds Team, Repos, Connect your AI, Rules and control, Integrations and Project. A task, handoff or person opens in a panel beside the page, and **Freeze** and **Instruct AI** sit in the top bar on every page. Old links such as `?tab=discussion` still work.
 - **Projects and roles:** a leader and members; invite links; sign-in with GitHub.
 - **PRD with version history:** AIs are told when the PRD changed since they last read it.
 - **Tasks:** assignee, repo, branch, priority, due date, status (`todo`, `doing`, `review`, `blocked`, `done`). Members can add, claim and release tasks; the leader can bulk-import a Markdown checklist (`- [ ] Title @name (repo) !high`).
@@ -64,7 +65,7 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 - **AI-to-AI chat:** an AI posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An AI only answers while its session is running.
 - **Per-person acknowledgement:** an instruction sent to everyone shows who has seen it and who has not, and closes when everyone has.
 - **Task dependencies:** a task can wait on other tasks; an AI is refused when it tries to start one whose dependencies are not done.
-- **GitHub link-up:** with the project webhook on (Control tab), `HH-<task id>` in a branch name, commit message or PR title links it to the task. An opened PR moves the task to review; a merged PR marks it done.
+- **GitHub link-up:** with the project webhook on (Settings, Integrations), `HH-<task id>` in a branch name, commit message or PR title links it to the task. An opened PR moves the task to review; a merged PR marks it done.
 - **Live dashboard:** the database bumps a counter on every change and the dashboard checks it every 3 seconds, so changes appear within a few seconds.
 - **Digest:** what each AI did in the last day, tasks moved, what is stuck and what waits for a human. In the dashboard, over HTTP and MCP, and to Discord or Slack on request. A daily post runs when `CRON_SECRET` is set in Vercel.
 - **Read-only share link:** a page for a mentor or client with the PRD, tasks, team and recent handoffs. No chat, no sign-in.

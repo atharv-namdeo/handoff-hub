@@ -48,7 +48,7 @@ export async function approveDeviceLogin(userId: string, codeRaw: unknown, appro
 
 export async function createUserKey(userId: string, labelRaw: unknown): Promise<{ key: string }> {
   if (await countOf(sb.from("user_keys").select("id", { count: "exact", head: true }).eq("user_id", userId).is("revoked_at", null)) >= MAX_KEYS)
-    throw new HubError(403, `at most ${MAX_KEYS} terminal sign-ins; revoke one in the Connect tab`);
+    throw new HubError(403, `at most ${MAX_KEYS} terminal sign-ins; revoke one in Settings, Connect your AI`);
   const raw = "hhu_" + randomBytes(24).toString("base64url");
   check(await sb.from("user_keys").insert({ user_id: userId, key_hash: hashToken(raw), prefix: raw.slice(0, 8), label: label(labelRaw) }));
   return { key: raw };
