@@ -5,7 +5,7 @@ export const dashboardHtml = String.raw`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Handoff Hub</title>
 <meta name="description" content="A shared log of what each team member's AI did and why, served to the next AI over MCP.">
 <meta name="theme-color" content="#0a0a0b">
@@ -137,7 +137,8 @@ h2.sh:first-child{margin-top:0}
 /* v0.3 additions */
 .small{font-size:12.5px}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sr{position:absolute;left:0;top:0;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.navlink,.cnt,.chipbtn{position:relative}
 .hint{font-size:12.5px;color:var(--faint);margin-top:4px}
 .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .btn.sm{height:26px;padding:0 8px;font-size:12.5px;border-radius:5px}
@@ -622,6 +623,74 @@ button.lnk{border:0;background:none;padding:0;font:inherit;cursor:pointer;text-d
   .inbox .irow>.btn{margin-left:auto}
 }
 @media (prefers-reduced-motion:reduce){.drawer{animation:none}}
+/* ================= v0.8.1 phones: bottom tab bar, bigger touch targets, full-screen panel ================= */
+.tabbar{display:none}
+.land{overflow-x:clip}
+@media (max-width:820px){
+  html{-webkit-text-size-adjust:100%}
+  body{overflow-x:hidden}
+  .main{padding:16px 16px calc(96px + env(safe-area-inset-bottom))}
+  /* header: brand, account and project switcher only; pages move to the tab bar */
+  .side{margin:8px 8px 0;padding:8px 10px 10px;gap:6px}
+  .app.in-proj .snav{display:none}
+  .brand{padding:4px 4px}
+  .tabbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:35;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,12,14,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line)}
+  .tbtn{display:flex;flex-direction:column;align-items:center;gap:3px;min-height:50px;padding:4px 0;border:0;background:none;color:var(--faint);font:inherit;font-size:10.5px;cursor:pointer;min-width:0;-webkit-tap-highlight-color:transparent}
+  .tbtn[aria-current=true]{color:var(--fg)}
+  .tbi{position:relative;display:grid;place-items:center;width:44px;height:28px;border-radius:99px;transition:background .15s}
+  .tbtn[aria-current=true] .tbi{background:rgba(255,255,255,.08)}
+  .tbadge{position:absolute;top:-3px;right:4px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--s-review);color:#1a1208;font:600 10px var(--mono);display:grid;place-items:center}
+  .tbl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* top bar: one row that scrolls sideways if it must */
+  .topbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 16px;padding:2px 16px}
+  .topbar::-webkit-scrollbar{display:none}
+  .topbar .crumbs{display:none}
+  .topbar>span[style]{display:none}
+  .topbar .btn,.topbar .pill{flex:none}
+  /* touch targets and no zoom-on-focus on iPhone */
+  .btn{min-height:40px}
+  .btn.sm,.chipbtn,.pill{min-height:36px}
+  .btn.ghost.sm{padding:0 10px}
+  .field,select.field,textarea.field,.sel,input,select,textarea{font-size:16px}
+  .field{height:44px}
+  .sel{min-height:36px}
+  .acts{gap:4px;flex-wrap:wrap}
+  .linebtn.wrap{padding:10px 4px}
+  /* page heads */
+  .phead{gap:12px;margin-bottom:18px}
+  .phead h1{font-size:22px}
+  .phead p{font-size:13px}
+  .hero2{padding:2px 0 18px;gap:14px;flex-direction:column;align-items:stretch}
+  .hero2>.row{flex:none!important}
+  .hero2 .btn.lg{width:100%;justify-content:center}
+  .hero2 h1{font-size:30px}
+  .tip{padding:12px 14px;margin-bottom:16px}
+  .sh{margin-top:26px}
+  .mgrid{grid-template-columns:1fr}
+  .panel{padding:16px}
+  .panel.rows{padding:4px 14px}
+  .msg{padding:14px}
+  /* board: one column per screen, swipe between them */
+  .board{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:84%;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 8px;scroll-padding:0 16px;gap:12px}
+  .board>.col{scroll-snap-align:start}
+  /* detail panel and dialogs: full screen */
+  .dscrim{display:none}
+  .drawer{inset:0;top:0;left:0;right:0;bottom:0;width:auto;max-height:none;border-radius:0;border:0;z-index:50;padding-bottom:env(safe-area-inset-bottom);animation:sheetup .22s cubic-bezier(.2,.7,.2,1)}
+  .dhead{padding:12px 12px 10px 18px;padding-top:calc(12px + env(safe-area-inset-top))}
+  .dbody{padding:16px 18px 28px}
+  .ovl{padding:max(16px,env(safe-area-inset-top)) 10px 10px;align-items:flex-start}
+  .palbox{max-height:calc(100vh - 32px);overflow-y:auto}
+  .helpbox{padding:18px}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .inbox .irow{padding:6px 0}
+  .tile{min-height:0}
+  /* landing: stack the headline and the example card */
+  .land .hero{grid-template-columns:minmax(0,1fr);gap:40px;padding:40px 0 36px}
+  .land .hero h1{font-size:40px}
+  .land .sample{margin-right:12px;isolation:isolate}
+}
+@keyframes sheetup{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
 </style>
 </head>
 <body>
@@ -1171,6 +1240,17 @@ function topbar(d,L){
       :(L?h("button",{class:"btn ghost sm","data-k":"tb-freeze",title:"Stop every AI from pushing",onclick:function(){openModal("freeze")}},"Freeze"):null),
     h("button",{class:"btn sm","data-k":"tb-instr",title:L?"Send an instruction to one AI or to every AI":"Send an instruction to your own AI",onclick:function(){openModal("instr")}},svg(ICON.bolt,13),L?"Instruct AI":"Instruct my AI"),
     h("button",{class:"btn ghost sm",title:"Search and run any action (Ctrl+K)","aria-label":"Search and run any action",onclick:openPal},svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',14),h("kbd",{class:"hide-sm"},"Ctrl K")));
+}
+/* phones: the pages as a bottom tab bar, in thumb reach (hidden on wider screens) */
+var TAB_SHORT={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",settings:"Settings"};
+function tabbar(d){
+  var c=navCounts(d);
+  return h("nav",{class:"tabbar","aria-label":"Pages"},TABS.map(function(t){
+    var n=c[t], show=n&&n[0]&&n[0]!=="0"&&n[1];
+    return h("button",{class:"tbtn","aria-current":String(S.tab===t),"data-k":"tb-"+t,onclick:function(){S.sel=null;go(t)}},
+      h("span",{class:"tbi","aria-hidden":"true"},svg(ICON[TAB_ICON[t]],20),show?h("span",{class:"tbadge"},String(n[0])):null),
+      h("span",{class:"tbl"},TAB_SHORT[t]),show?h("span",{class:"sr"}," "+n[0]+" "+n[2]):null);
+  }));
 }
 function actLabel(v){for(var i=0;i<ACT_VIEWS.length;i++)if(ACT_VIEWS[i][0]===v)return ACT_VIEWS[i][1];return v}
 function subLabel(v){for(var i=0;i<SET_SUBS.length;i++)if(SET_SUBS[i][0]===v)return SET_SUBS[i][1];return v}
@@ -1821,7 +1901,7 @@ function tasksTab(d,L){
       h("span",{style:"flex:1"}),
       h("button",{class:"btn","aria-pressed":String(S.tk.mine),"data-k":"tk-mine",onclick:function(){S.tk.mine=!S.tk.mine;render()}},"Mine")),
     S.tk.form?taskForm(d,L,null):null, editing?taskForm(d,L,editing):null, S.tk.imp&&L?importForm():null,
-    d.tasks.length?[board,h("p",{class:"hint"},"Drag a card to another column to change its status, or use the status menu on the card.")]
+    d.tasks.length?[board,h("p",{class:"hint"},"Drag a card to another column to change its status, or use the status menu on the card. On a phone, swipe sideways to see every column.")]
       :(formOpen?null:h("div",{class:"empty"},h("b",null,"No tasks yet"),L?"Add the first task, or import a checklist you already have. An AI picks up the tasks assigned to its person.":"Add a task for yourself, or wait for the lead to assign one.")),
     d.tasks.length&&S.tk.mine&&!tasks.length?h("p",{class:"mut"},"No tasks are assigned to you. Claim an unassigned one, or turn off the Mine filter."):null);
 }
@@ -2859,8 +2939,8 @@ function render(){
   var content=S.device?deviceView():S.newProj?newProjectView():(S.data?projectView():(S.pid&&!S.banner&&!S.loadFailed?loader("Loading your project"):homeView()));
   var banner=S.banner?h("div",{class:"banner",role:"alert"},h("span",{style:"flex:1;min-width:200px"},S.banner),
     h("button",{class:"btn sm",onclick:function(){load().then(render)}},"Try again")):null;
-  var dw=S.data&&!S.newProj&&!S.device?drawer():null;
-  root.replaceChildren.apply(root,[h("div",{class:"app"+(dw?" has-drawer":"")},sidebar(),h("main",{class:"main"},banner,content))].concat(dw||[]));
+  var inProj=!!(S.data&&!S.newProj&&!S.device), dw=inProj?drawer():null;
+  root.replaceChildren.apply(root,[h("div",{class:"app"+(dw?" has-drawer":"")+(inProj?" in-proj":"")},sidebar(),h("main",{class:"main"},banner,content))].concat(dw||[],inProj?[tabbar(S.data)]:[]));
   fieldsIn(root).forEach(function(e){
     var k=e.getAttribute("data-k"); if(!k||!(k in drafts)) return;
     if(e.tagName==="SELECT"){ for(var i=0;i<e.options.length;i++) if(e.options[i].value===drafts[k]){e.selectedIndex=i;break} }
