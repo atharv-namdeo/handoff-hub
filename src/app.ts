@@ -13,6 +13,7 @@ import {
 import { shareHtml, quickstartHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
 import { cliSource } from "./cli.js";
+import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc } from "./setup.js";
 import { installSh, installPs1 } from "./install.js";
@@ -40,9 +41,10 @@ const tokenOf = (c: Context) => c.req.query("token") ?? bearer(c);
 const USER_TTL_MS = 60_000;
 type AuthUser = NonNullable<Awaited<ReturnType<typeof sb.auth.getUser>>["data"]["user"]>;
 const userCache = new Map<string, { user: AuthUser; at: number }>();
-async function userOf(c: Context) {
-  const jwt = bearer(c);
-  if (!jwt) return null;
+// The caller's credential: an Authorization header (CLI personal key, or a script), else the browser's sign-in cookie.
+const credOf = (c: Context) => bearer(c) ?? cookieToken(c);
+async function userFor(jwt: string | undefined) {
+  if (!jwt || jwt.length > 8192) return null;
   const key = hashToken(jwt), hit = userCache.get(key), now = Date.now();
   if (jwt.startsWith("hhu_")) return userByKey(jwt); // personal keys are not cached, so a revoke works at once
   if (hit && now - hit.at < USER_TTL_MS) return hit.user;
@@ -54,6 +56,46 @@ async function userOf(c: Context) {
   userCache.set(key, { user: data.user, at: now });
   return data.user;
 }
+const userOf = (c: Context) => userFor(credOf(c));
+
+// ---- Browser sign-in (httpOnly cookies; see session.ts) ----
+const NO_STORE = { "cache-control": "no-store" };
+const csrfOk = (c: Context) => c.req.header(CSRF_HEADER) === "1";
+// After GitHub sign-in the page hands its Supabase session over once; from then on only the cookies hold it.
+app.post("/auth/session", async (c) => {
+  if (!csrfOk(c)) return c.json({ error: "missing " + CSRF_HEADER + " header" }, 403);
+  if (limited("as:" + (c.req.header("x-forwarded-for") ?? "anon"), 20)) return c.json({ error: "rate limited" }, 429);
+  const b = await c.req.json().catch(() => ({})) as Record<string, unknown>;
+  const at = typeof b.access_token === "string" ? b.access_token : "", rt = typeof b.refresh_token === "string" ? b.refresh_token : "";
+  if (!at && !rt) return c.json({ error: "access_token or refresh_token required" }, 400);
+  let user = at && !at.startsWith("hhu_") ? await userFor(at) : null;
+  if (user) setSession(c, { access_token: at, refresh_token: rt || undefined, expires_in: Number(b.expires_in) || undefined });
+  else { // an expired token (for example one saved in the browser before cookies): try the refresh token
+    const s = await refreshWith(rt);
+    user = s ? await userFor(s.access_token) : null;
+    if (!s || !user) { clearSession(c); return c.json({ error: "sign-in expired" }, 401, NO_STORE); }
+    setSession(c, s);
+  }
+  return c.json({ user: publicUser(user) }, 200, NO_STORE);
+});
+// Who is signed in. Renews the access cookie from the refresh cookie when it has run out.
+app.get("/auth/me", async (c) => {
+  let user = await userFor(cookieToken(c));
+  if (!user) {
+    const s = await refreshWith(cookieRefresh(c) ?? "");
+    user = s ? await userFor(s.access_token) : null;
+    if (!s || !user) { clearSession(c); return c.json({ error: "signed out" }, 401, NO_STORE); }
+    setSession(c, s);
+  }
+  return c.json({ user: publicUser(user) }, 200, NO_STORE);
+});
+app.post("/auth/logout", async (c) => {
+  if (!csrfOk(c)) return c.json({ error: "missing " + CSRF_HEADER + " header" }, 403);
+  const at = cookieToken(c);
+  if (at) { userCache.delete(hashToken(at)); await revoke(at); }
+  clearSession(c);
+  return c.json({ ok: true }, 200, NO_STORE);
+});
 
 // Public config for the browser. The anon key is public by design; RLS blocks it from every table.
 app.get("/config.js", (c) =>
@@ -261,6 +303,9 @@ app.get("/t/:token/decisions", async (c) => {
 
 // ---- Dashboard API (Supabase JWT) ----
 app.use("/api/*", async (c, next) => {
+  // Cookie-signed changes need the x-hh header, so another site cannot make them on someone's behalf.
+  if (!bearer(c) && cookieToken(c) && c.req.method !== "GET" && c.req.method !== "HEAD" && !csrfOk(c))
+    return c.json({ error: "missing " + CSRF_HEADER + " header" }, 403);
   const user = await userOf(c);
   if (!user) return c.json({ error: "unauthorized" }, 401);
   if (limited("u:" + user.id, 300)) return c.json({ error: "rate limited" }, 429);

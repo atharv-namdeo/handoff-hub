@@ -933,7 +933,9 @@ function repoBase(d,name){
 }
 
 /* ---------- state + api ---------- */
-var supa=window.supabase.createClient(CFG.url,CFG.anon);
+/* Supabase only runs the GitHub sign-in redirect here. The session it returns is handed to the server once
+   (POST /auth/session), which keeps it in httpOnly cookies; nothing about it is saved in this browser's storage. */
+var supa=window.supabase.createClient(CFG.url,CFG.anon,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:true,flowType:"implicit"}});
 var qs=new URLSearchParams(location.search);
 /* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
 var TABS=["inbox","tasks","activity","live","overview","prd","team","repos","connect","rules","project","settings"];
@@ -991,7 +993,7 @@ function noteInbox(){
   }
   S.nb={pid:S.pid,n:n};
 }
-function signOut(){ss("hh_gh",null);supa.auth.signOut()}
+function signOut(){ss("hh_gh",null);fetch("/auth/logout",{method:"POST",headers:{"x-hh":"1"}}).catch(function(){}).then(function(){S.session=null;afterSession()})}
 var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:"inbox",av:"all",ss:"you",
   newProj:false,data:null,tokens:null,revealed:null,joinCode:qs.get("join"),device:qs.get("device"),ukeys:null,busy:false,banner:null,confirm:null,focusK:null,scrollTo:null,drag:null,
   cn:{tool:ls("hh_tool")||"claude-code",os:/^win|windows/i.test((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||"")?"win":"unix",adv:false}};
@@ -1021,10 +1023,23 @@ function resetProject(){
 }
 resetProject();
 
-function api(path,opts){
+/* Sign-in is a cookie the page cannot read. When the server says the short-lived access cookie has run out,
+   renew it once from the refresh cookie (/auth/me) and retry; if that fails too, show the sign-in page. */
+var renewing=null;
+function whoami(){return fetch("/auth/me",{headers:{"x-hh":"1"}}).then(function(r){return r.ok?r.json().then(function(j){return j&&j.user||null}):null}).catch(function(){return null})}
+function renew(){
+  if(!renewing) renewing=whoami().then(function(u){renewing=null; if(u&&S.session) S.session.user=u; return !!u});
+  return renewing;
+}
+function api(path,opts,again){
   opts=opts||{};
-  return fetch("/api"+path,{method:opts.method||"GET",headers:{"content-type":"application/json",authorization:"Bearer "+S.session.access_token},body:opts.body!==undefined?JSON.stringify(opts.body):undefined})
-   .then(function(r){return r.text().then(function(t){
+  return fetch("/api"+path,{method:opts.method||"GET",headers:{"content-type":"application/json","x-hh":"1"},credentials:"same-origin",body:opts.body!==undefined?JSON.stringify(opts.body):undefined})
+   .then(function(r){
+     if(r.status===401&&!again&&S.session) return renew().then(function(ok){
+       if(ok) return api(path,opts,true);
+       S.session=null; afterSession(); var e=new Error("Your sign-in ran out. Sign in again."); e.status=401; e.shown=true; throw e;
+     });
+     return r.text().then(function(t){
      var d={}; try{d=JSON.parse(t)}catch(e){}
      if(!r.ok){
        var err=new Error((d&&d.error)||("Request failed ("+r.status+")")); err.status=r.status;
@@ -3103,7 +3118,7 @@ function setSecurity(d){
       h("div",{style:"margin-top:10px"},h("button",{class:"btn sm",onclick:function(){go("connect")}},svg(ICON.plus,13),"Connect an AI"))),
     h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"This browser"),
       h("div",{class:"panel rows"},
-        prow("Signed in with GitHub",(um.user_name?"@"+um.user_name+". ":"")+"Access to private repos, if you allowed it, is kept in this browser tab only and is dropped when you sign out.",h("button",{class:"btn sm",onclick:signOut},"Sign out")))));
+        prow("Signed in with GitHub",(um.user_name?"@"+um.user_name+". ":"")+"Your sign-in is kept in a secure cookie that scripts on the page cannot read, and lasts up to 30 days. Access to private repos, if you allowed it, is kept in this browser tab only. Signing out ends both.",h("button",{class:"btn sm",onclick:signOut},"Sign out")))));
 }
 function setHelp(d){
   return h("div",{class:"stack"},
@@ -3406,21 +3421,29 @@ function render(){
 }
 
 function afterSession(){
-  if(S.session&&S.session.provider_token) ss("hh_gh",S.session.provider_token);
-  if(!S.session){S.projects=null;S.data=null;render();return}
+  if(!S.session){S.projects=null;S.data=null;S.nb=null;document.title="Handoff Hub";render();return}
   render();
   var p=S.joinCode?api("/join",{method:"POST",body:{code:S.joinCode}}).then(function(r){resetProject();S.data=null;S.pid=r.id;S.tab="inbox";S.joinCode=null;setUrl(true);toast("You joined the project")}).catch(function(e){S.joinCode=null;setUrl(true);fail(e)}):Promise.resolve();
   p.then(load).then(function(){ if(S.pid) setUrl(true); render(); });
 }
-supa.auth.onAuthStateChange(function(ev,s){
-  var was=S.session&&S.session.user&&S.session.user.id; S.session=s;
-  if(s&&s.provider_token) ss("hh_gh",s.provider_token);
-  if((s&&s.user&&s.user.id)!==was) afterSession();
-});
-supa.auth.getSession().then(function(r){
-  var was=S.session&&S.session.user&&S.session.user.id, s=r.data.session;
-  if(s&&was&&s.user&&s.user.id===was){S.session=s;return}
-  S.session=s; afterSession();
+/* Before v0.11 the Supabase session sat in localStorage. Take it out once and let the server turn it into cookies. */
+function legacySession(){
+  var out=null;
+  try{ for(var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i);
+    if(k&&/^sb-.+-auth-token$/.test(k)){ var v=null; try{v=JSON.parse(localStorage.getItem(k))}catch(e){} localStorage.removeItem(k); v=v&&(v.currentSession||v); if(v&&(v.access_token||v.refresh_token)) out=out||v; } } }catch(e){}
+  return out;
+}
+/* Hand a Supabase session (fresh from the GitHub redirect, or the old saved one) to the server, which sets the cookies. */
+function handover(s){
+  if(s.provider_token) ss("hh_gh",s.provider_token);
+  return fetch("/auth/session",{method:"POST",headers:{"content-type":"application/json","x-hh":"1"},body:JSON.stringify({access_token:s.access_token||"",refresh_token:s.refresh_token||"",expires_in:s.expires_in||0})})
+    .then(function(r){return r.ok?r.json().then(function(j){return j&&j.user||null}):null}).catch(function(){return null});
+}
+supa.auth.getSession().then(function(r){return r&&r.data&&r.data.session},function(){return null}).then(function(s){
+  s=s||legacySession();
+  return (s?handover(s):Promise.resolve(null)).then(function(u){return u||whoami()});
+}).then(function(u){
+  S.session=u?{user:u}:null; afterSession();
 });
 
 /* Keep the page fresh, but never under someone's hands: skip while a field has focus, holds unsaved text,

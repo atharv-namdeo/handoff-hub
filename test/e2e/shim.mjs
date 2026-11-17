@@ -130,6 +130,13 @@ http.createServer(async (req, res) => {
       const r = (await db.query("insert into auth.users(name, email) values($1, $2) on conflict (name) do update set email = excluded.email returning id", [m[1], m[1] + "@dev.local"])).rows[0];
       return send(200, { id: r.id, aud: "authenticated", role: "authenticated", email: m[1] + "@dev.local", app_metadata: { provider: "github" }, user_metadata: { user_name: m[1], name: m[1], full_name: m[1] } });
     }
+    // Refresh tokens look like "rt-<name>" and trade for the access token "dev-<name>".
+    if (u.pathname === "/auth/v1/token" && u.searchParams.get("grant_type") === "refresh_token") {
+      const m = String((raw ? JSON.parse(raw) : {}).refresh_token || "").match(/^rt-([a-z0-9]{1,20})$/);
+      if (!m) return send(400, { error: "invalid_grant", error_description: "Invalid Refresh Token" });
+      return send(200, { access_token: "dev-" + m[1], refresh_token: "rt-" + m[1], expires_in: 3600, token_type: "bearer", user: { id: "x" } });
+    }
+    if (u.pathname === "/auth/v1/logout") return send(204, null);
     const adm = u.pathname.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]{36})$/);
     if (adm) {
       const r = (await db.query("select id, name, email from auth.users where id = $1", [adm[1]])).rows[0];

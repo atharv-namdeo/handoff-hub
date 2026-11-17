@@ -131,4 +131,6 @@ Claude Code by hand: `claude mcp add --transport http handoff https://YOUR-HUB/m
 
 ### Dashboard API
 
-Everything the dashboard does goes through `/api/*` with a Supabase session JWT: projects, PRD and its versions, tasks and task import, handoffs, decisions, messages, repos, members, invites, tokens, webhook, project controls, stats, and `GET /api/projects/:id/export.md`. See `src/app.ts`.
+Browser sign-in uses httpOnly cookies. After the GitHub redirect the page hands its Supabase session to `POST /auth/session` once. The server then keeps the access token in `hh_at` (Path=/) and the refresh token in `hh_rt` (Path=/auth, 30 days), both httpOnly, Secure and SameSite=Lax. `GET /auth/me` renews the session and `POST /auth/logout` revokes it. Every cookie-signed request that changes something must send the header `x-hh: 1`. The CLI and scripts keep using `Authorization: Bearer <jwt or hhu_ key>`, which needs no such header.
+
+Everything the dashboard does goes through `/api/*` with the session cookie, or a Supabase JWT or personal key as a Bearer token: projects, PRD and its versions, tasks and task import, handoffs, decisions, messages, repos, members, invites, tokens, webhook, project controls, stats, and `GET /api/projects/:id/export.md`. See `src/app.ts`.
