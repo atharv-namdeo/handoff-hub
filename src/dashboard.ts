@@ -691,6 +691,46 @@ button.lnk{border:0;background:none;padding:0;font:inherit;cursor:pointer;text-d
   .land .sample{margin-right:12px;isolation:isolate}
 }
 @keyframes sheetup{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+
+/* ================= v0.9: every project page in the menu; Settings is for personal options ================= */
+.prow{display:flex;gap:16px;align-items:center;padding:13px 0;min-width:0}
+.prow b{font-weight:550}
+.prow .hint{margin-top:2px}
+.prow>.btn,.prow>.sel,.prow>.sw,.prow>.badge{flex:none}
+.sw{width:42px;height:24px;border-radius:99px;border:1px solid var(--line2);background:var(--sunk);position:relative;cursor:pointer;padding:0;box-shadow:inset 0 1px 2px rgba(0,0,0,.5);transition:background .18s,border-color .18s}
+.sw i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--mut);transition:transform .18s,background .18s}
+.sw[aria-checked=true]{background:var(--ink);border-color:transparent;box-shadow:none}
+.sw[aria-checked=true] i{transform:translateX(18px);background:var(--inkfg)}
+.sstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.sstat{display:flex;flex-direction:column;gap:4px;text-align:left;padding:14px 16px;border-radius:var(--r);border:1px solid var(--line);background:rgba(255,255,255,.025);cursor:pointer;color:var(--fg);transition:border-color .18s,transform .18s}
+.sstat:hover{border-color:var(--line2);transform:translateY(-2px)}
+.sstat b{font-size:28px;font-weight:400;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+.moresheet{position:absolute;left:8px;right:8px;bottom:calc(100% + 8px);display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:10px;border-radius:20px;border:1px solid var(--line2);background:#161619;box-shadow:var(--sh-3);animation:rise .2s both}
+.moresheet .sitem{width:100%;min-height:44px}
+html.p-compact body{font-size:13px;line-height:1.5}
+html.p-compact .main{padding-top:24px}
+html.p-compact .panel{padding:14px 16px}
+html.p-compact .panel.rows{padding:4px 16px}
+html.p-compact .mcard,html.p-compact .msg{padding:12px 13px}
+html.p-compact .task{padding:9px 10px}
+html.p-compact .phead{margin-bottom:16px}
+html.p-compact .prow{padding:9px 0}
+html.p-compact .navlink{padding:5px 10px}
+html.p-compact h2.sh{margin-top:24px}
+html.p-big body{font-size:15.5px}
+html.p-big .small,html.p-big .hint,html.p-big .lbl{font-size:13.5px}
+html.p-big .navlink,html.p-big .btn{font-size:14.5px}
+html.p-big .btn.sm,html.p-big .sel,html.p-big .chipbtn{font-size:13.5px}
+html.p-big .field{font-size:15.5px}
+html.p-big .mono,html.p-big .code pre{font-size:13px}
+html.p-big .tag,html.p-big .chip{font-size:12px}
+html.p-calm *,html.p-calm *:before,html.p-calm *:after{animation:none!important;transition:none!important}
+@media (max-width:820px){
+  .tabbar{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .sstats{grid-template-columns:1fr}
+  .prow{flex-wrap:wrap;gap:8px 16px}
+  .prow>.grow{flex:1 1 200px}
+}
 </style>
 </head>
 <body>
@@ -747,6 +787,10 @@ var ICON={
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   bolt:'<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
   alert:'<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.01"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'
 };
 function logo(){ return svg('<path d="M4 8h12M12 4l4 4-4 4"/><path d="M20 16H8M12 12l-4 4 4 4"/>',20); }
@@ -860,19 +904,23 @@ function repoBase(d,name){
 var supa=window.supabase.createClient(CFG.url,CFG.anon);
 var qs=new URLSearchParams(location.search);
 /* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
-var TABS=["inbox","tasks","activity","live","prd","settings"];
-var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",settings:"Settings"};
+var TABS=["inbox","tasks","activity","live","prd","team","repos","connect","rules","project","settings"];
+var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",team:"Team",repos:"Repos",connect:"Connect AI",rules:"AI rules",project:"Project",settings:"Settings"};
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
 var NAV=[[null,[["inbox","home","What needs you, and what changed"]]],
   ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
-  ["Project",[["prd","doc","What you are building"],["settings","sliders","Team, repos, AI connections and rules"]]]];
+  ["Project",[["prd","doc","What you are building"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
+    ["connect","plug","One command per AI tool"],["rules","shield","What every AI must follow, freeze and pause"],["project","box","Name, team channel, export and delete"]]],
+  ["You",[["settings","gear","Your preferences, notifications and security"]]]];
 var TAB_ICON={}, TAB_DESC={}; NAV.forEach(function(g){g[1].forEach(function(t){TAB_ICON[t[0]]=t[1];TAB_DESC[t[0]]=t[2]})});
 /* Activity views and Settings sections */
 var ACT_VIEWS=[["all","Everything"],["handoffs","Handoffs"],["chat","Messages"],["open","Questions"],["issues","Issues"],["instr","Instructions"],["decisions","Decisions"],["pinned","Pinned"],["me","To me"]];
-var SET_SUBS=[["team","Team"],["repos","Repos"],["connect","Connect your AI"],["rules","Rules and control"],["integrations","Integrations"],["project","Project"]];
+var SET_SUBS=[["you","You"],["prefs","Preferences"],["notify","Notifications"],["security","Security"],["integrations","Integrations"],["help","Help"]];
+/* these used to be Settings sections; they are pages of their own now */
+var MOVED={team:1,repos:1,connect:1,rules:1,project:1};
 /* old tab name -> [new tab, activity view or settings section] */
 var LEGACY={overview:["inbox"],home:["inbox"],timeline:["activity","handoffs"],discussion:["activity","chat"],chat:["activity","chat"],decisions:["activity","decisions"],
-  files:["live"],control:["settings","rules"],team:["settings","team"],connect:["settings","connect"],repos:["settings","repos"],board:["tasks"],plan:["prd"]};
+  files:["live"],control:["rules"],board:["tasks"],plan:["prd"]};
 /* First-visit tips: what this page is for, in three short lines. Dismissed per page (remembered in this browser). */
 var TIPS={
   inbox:["This page lists only what needs you: questions, instructions, reviews, blocked work and file collisions.","Act on a row right here, or open it to see the whole story.","Below it, see what changed across the team since you last looked."],
@@ -880,24 +928,50 @@ var TIPS={
   activity:["One feed for everything: handoffs AIs wrote, chat, questions, instructions and decisions.","Use the chips to narrow it down. Write @name to address one person's AI.","Click a handoff to open it beside the feed."],
   live:["Who is working right now, with which AI, on which files.","Two people on the same file shows up as a collision before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
   prd:["The plan, or PRD, is the first thing every AI reads.","Write what you are building and what done looks like, in plain words.","Every save keeps a version, so you can always go back."],
-  settings:["Invite teammates, add repos and connect each AI here.","Rules and control: team rules, model policy, and pausing a person or a repo.","Freeze and Instruct AI are also in the top bar on every page."]};
+  team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own AI under Connect AI."],
+  repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every AI reads it before it starts."],
+  connect:["Pick your AI tool, create a link, and run the one command it shows in your repo.","That is the whole setup; your AI then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
+  rules:["Team rules and the model policy are read by every AI when it checks in.","Freeze the project or one repo to stop AIs from pushing, for example before a demo.","Pause one person's AI without touching the others."],
+  project:["Rename the project and connect a Discord or Slack channel.","Download everything as one markdown file.","Deleting a project cannot be undone."],
+  settings:["Everything here is about you: your name, how the app looks and behaves, notifications and sign-ins.","Preferences are saved in this browser only.","Team, repos, AI connections and rules are their own pages in the menu."]};
 function validTab(t){if(LEGACY[t])t=LEGACY[t][0];return TABS.indexOf(t)>=0?t:"inbox"}
 var STATUS=["todo","doing","review","blocked","done"];
 var STATUS_LABEL={todo:"To do",doing:"In progress",review:"In review",blocked:"Blocked",done:"Done"};
 var PRIORITY=["low","normal","high","urgent"];
 var PAGE=50;
 var TOOLS=[["claude-code","Claude Code"],["codex","Codex CLI"],["gemini-cli","Gemini CLI"],["antigravity","Antigravity"],["cursor","Cursor"],["copilot","VS Code Copilot"],["chat","ChatGPT / Claude.ai / Gemini (web)"]];
-var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:"inbox",av:"all",ss:"team",
+/* Personal preferences, kept in this browser. */
+var PREF_DEF={start:"inbox",compact:false,big:false,calm:false,send:"enter",live:true,title:true,notify:false};
+var P=(function(){var o={};try{o=JSON.parse(ls("hh_prefs")||"{}")||{}}catch(e){o={}}for(var k in PREF_DEF)if(typeof o[k]!==typeof PREF_DEF[k])o[k]=PREF_DEF[k];return o})();
+function applyPrefs(){var c=document.documentElement.classList;c.toggle("p-compact",P.compact);c.toggle("p-big",P.big);c.toggle("p-calm",P.calm);if(S&&S.data)noteInbox()}
+function setPref(k,v){P[k]=v;ls("hh_prefs",JSON.stringify(P));applyPrefs();render()}
+function startTab(){return P.start==="last"?(ls("hh_tab")||"inbox"):P.start}
+function bgOK(){return P.notify&&!!window.Notification&&Notification.permission==="granted"}
+/* the count of things that need you: in the tab title, and as a notification when it grows while the tab is in the background */
+function noteInbox(){
+  var d=S.data; if(!d){document.title="Handoff Hub";return}
+  var n=myItems(d).length, prev=S.nb;
+  document.title=(P.title&&n?"("+n+") ":"")+"Handoff Hub";
+  if(prev&&prev.pid===S.pid&&n>prev.n&&document.hidden&&bgOK()){
+    try{var nt=new Notification("Handoff Hub: "+(d.project.name||"project"),{body:(n-prev.n===1?"1 new item needs you":(n-prev.n)+" new items need you")+" ("+n+" in your inbox)",tag:"hh-"+S.pid});
+      nt.onclick=function(){window.focus();nt.close()}}catch(e){}
+  }
+  S.nb={pid:S.pid,n:n};
+}
+function signOut(){ss("hh_gh",null);supa.auth.signOut()}
+var S={session:null,projects:null,pid:qs.get("p")||ls("hh_pid"),tab:"inbox",av:"all",ss:"you",
   newProj:false,data:null,tokens:null,revealed:null,joinCode:qs.get("join"),device:qs.get("device"),ukeys:null,busy:false,banner:null,confirm:null,focusK:null,scrollTo:null,drag:null,
   cn:{tool:ls("hh_tool")||"claude-code",os:/^win|windows/i.test((navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||navigator.userAgent||"")?"win":"unix",adv:false}};
 /* page, activity view and settings section from a tab name (old names included) plus the optional v= parameter */
 function setTab(t,v){
+  if(t==="settings"&&v&&MOVED[v]){t=v;v=null}
   var lg=LEGACY[t]; S.tab=validTab(t);
   if(lg&&lg[1]) v=v||lg[1];
   if(S.tab==="activity"&&v&&ACT_VIEWS.some(function(x){return x[0]===v})) S.av=v;
   if(S.tab==="settings"&&v&&SET_SUBS.some(function(x){return x[0]===v})) S.ss=v;
 }
-setTab(qs.get("tab")||(qs.get("p")?"inbox":ls("hh_tab"))||"inbox",qs.get("v"));
+setTab(qs.get("tab")||startTab(),qs.get("v"));
+applyPrefs();
 function resetProject(){
   S.revealed=null; S.confirm=null; S.sel=null; S.modal=null;
   S.ov={allEv:false,claim:false};
@@ -940,13 +1014,13 @@ function setUrl(replace){
 }
 function route(pid,tab){
   if(pid!==S.pid){resetProject();S.data=null;S.loadFailed=false}
-  S.pid=pid; setTab(tab||"inbox"); S.newProj=false; S.confirm=null;
+  S.pid=pid; setTab(tab||startTab()); S.newProj=false; S.confirm=null;
   setUrl(); render(); load().then(render);
 }
-/* go("activity","handoffs"), go("settings","repos"); old names such as go("timeline") still work */
+/* go("activity","handoffs"), go("settings","prefs"); old names such as go("timeline") still work */
 function go(tab,v){
   if(tab==="discussion"&&!v) v=S.ds.filter==="all"?"chat":S.ds.filter;
-  setTab(tab,v); S.confirm=null; S.pm=false; setUrl();
+  setTab(tab,v); S.confirm=null; S.pm=false; S.more=false; setUrl();
   if(S.tab==="activity"&&S.av==="decisions"&&S.data){S.dc.err=null;dcFetch()}
   if(S.tab==="live"&&S.data){S.st.err=null;stFetch();S.fl.err=null;flFetch()}
   ensure(); render(); window.scrollTo(0,0); }
@@ -966,7 +1040,7 @@ function load(){
     var pid=S.pid;
     return Promise.all([api("/projects/"+pid),api("/projects/"+pid+"/tokens").catch(function(){return null})]).then(function(r){
       if(S.pid!==pid) return;
-      S.data=norm(r[0]); S.tokens=r[1]||S.tokens||[]; S.loadFailed=false; ensure();
+      S.data=norm(r[0]); S.tokens=r[1]||S.tokens||[]; S.loadFailed=false; noteInbox(); ensure();
     });
   }).catch(function(e){
     if(S.projects===null) S.projects=[];
@@ -991,14 +1065,14 @@ function ensure(){
       .then(function(){S.prd.loading=false;render()});
   }
   if(S.tab==="activity"&&S.av==="decisions"&&S.dc.items===null&&!S.dc.loading&&!S.dc.err) dcFetch();
-  if(S.tab==="settings"&&S.ss==="repos"&&S.team.gh===null&&ghToken()){
+  if(S.tab==="repos"&&S.team.gh===null&&ghToken()){
     S.team.gh="loading";
     fetch("https://api.github.com/user/repos?sort=pushed&per_page=30",{headers:{authorization:"Bearer "+ghToken(),accept:"application/vnd.github+json"}})
       .then(function(r){if(r.status===401)ss("hh_gh",null);if(!r.ok)throw new Error("github");return r.json()})
       .then(function(list){S.team.gh=Array.isArray(list)?list:[]},function(){S.team.gh=[]}).then(render);
   }
   if(S.tab==="live"&&!S.st.data&&!S.st.loading&&!S.st.err) stFetch();
-  if(S.tab==="settings"&&S.ss==="connect"&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
+  if((S.tab==="connect"||(S.tab==="settings"&&S.ss==="security"))&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
   if(S.tab==="live"){
     if(!S.fl.data&&!S.fl.loading&&!S.fl.err) flFetch();
     S.data.repos.forEach(function(r){ghTree(r)});
@@ -1086,7 +1160,9 @@ function openQ(m){return (m.kind==="question"||m.kind==="dispute")&&!m.resolved_
 function openIssue(m){return m.kind==="issue"&&!m.resolved_at}
 function openDirective(m){return m.kind==="directive"&&!m.parent_id&&!m.resolved_at}
 function resolvable(m){return m.kind==="question"||m.kind==="dispute"||m.kind==="issue"||m.kind==="directive"}
-function enterSend(ta,fn){ta.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();fn()}})}
+function enterSend(ta,fn){ta.addEventListener("keydown",function(e){
+  if(e.key!=="Enter"||e.isComposing||e.shiftKey||e.altKey) return; var mod=e.ctrlKey||e.metaKey;
+  if(P.send==="enter"?!mod:mod){e.preventDefault();fn()}})}
 function repoObj(d,name){
   if(!name) return null; var n=String(name).toLowerCase().replace(/\.git$/,"");
   for(var i=0;i<d.repos.length;i++){var r=d.repos[i],u=cleanRepoUrl(r.url).toLowerCase();
@@ -1148,13 +1224,13 @@ function deviceView(){
     h("div",{class:"mono",style:"font-size:22px;letter-spacing:2px;margin:6px 0 14px"},code),
     h("div",{class:"row"},h("button",{class:"btn primary","data-k":"dv-ok",onclick:function(){answer(true)}},"Approve"),
       h("button",{class:"btn ghost","data-k":"dv-no",onclick:function(){answer(false)}},"Deny")),
-    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Settings, Connect your AI, under Terminal sign-ins."));
+    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Connect AI (or Settings, Security), under Terminal sign-ins."));
 }
 
 function sidebar(){
   var u=S.session.user||{}, um=u.user_metadata||{}, name=um.user_name||um.name||u.email||"you";
   var items=(S.projects||[]).map(function(p){
-    return h("button",{class:"navlink","aria-current":String(p.id===S.pid&&!S.newProj),onclick:function(){S.pm=false;route(p.id,p.id===S.pid?S.tab:"inbox")}},h("span",{class:"n"},p.name),p.role==="leader"?h("span",{class:"tag"},"lead"):null);
+    return h("button",{class:"navlink","aria-current":String(p.id===S.pid&&!S.newProj),onclick:function(){S.pm=false;route(p.id,p.id===S.pid?S.tab:startTab())}},h("span",{class:"n"},p.name),p.role==="leader"?h("span",{class:"tag"},"lead"):null);
   });
   var inProj=!!(S.data&&!S.newProj&&!S.device), cur=inProj?S.data.project:null;
   var projBlock=inProj?[
@@ -1174,7 +1250,7 @@ function sidebar(){
     inProj?h("button",{class:"tourbtn",onclick:openTour},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,15)),
       h("span",null,h("b",null,"New here?"),h("span",{class:"faint small",style:"display:block"},"Take the 1-minute tour"))):null,
     h("div",{class:"me"},avatar(name,true,https(um.avatar_url)),h("span",{class:"nm"},name),
-      h("button",{class:"btn ghost",title:"Sign out","aria-label":"Sign out",style:"padding:0 8px",onclick:function(){ss("hh_gh",null);supa.auth.signOut()}},svg(ICON.logout,15))));
+      h("button",{class:"btn ghost",title:"Sign out","aria-label":"Sign out",style:"padding:0 8px",onclick:signOut},svg(ICON.logout,15))));
 }
 
 function newProjectView(){
@@ -1209,7 +1285,9 @@ function homeView(){
 function projectView(){
   var d=S.data, L=d.me.role==="leader", p=d.project;
   var meM=memById(d,d.me.id)||{};
-  var body=({inbox:inboxTab,tasks:tasksTab,activity:activityTab,live:liveTab,prd:prdTab,settings:settingsTab})[S.tab]||inboxTab;
+  var body=({inbox:inboxTab,tasks:tasksTab,activity:activityTab,live:liveTab,prd:prdTab,settings:settingsTab,connect:connectTab,
+    team:function(d,L){return teamTab(d,L,"team")},repos:function(d,L){return teamTab(d,L,"repos")},project:function(d,L){return teamTab(d,L,"project")},
+    rules:function(d,L){return controlTab(d,L,"rules")}})[S.tab]||inboxTab;
   var frozenRepos=d.repos.filter(function(r){return r.frozen}).map(function(r){return r.name});
   var view=S.pid+":"+S.tab+":"+(S.tab==="activity"?S.av:S.tab==="settings"?S.ss:""), fresh=S.lastView!==view; S.lastView=view; S.fresh=fresh;
   if(!S.tourAuto&&ls("hh_tour")!=="1"){S.tourAuto=true;setTimeout(function(){if(!S.pal&&!S.help&&!S.modal&&S.data)openTour()},500)}
@@ -1242,15 +1320,21 @@ function topbar(d,L){
     h("button",{class:"btn ghost sm",title:"Search and run any action (Ctrl+K)","aria-label":"Search and run any action",onclick:openPal},svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',14),h("kbd",{class:"hide-sm"},"Ctrl K")));
 }
 /* phones: the pages as a bottom tab bar, in thumb reach (hidden on wider screens) */
-var TAB_SHORT={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",settings:"Settings"};
+var TAB_MAIN=["inbox","tasks","activity","live"];
 function tabbar(d){
-  var c=navCounts(d);
-  return h("nav",{class:"tabbar","aria-label":"Pages"},TABS.map(function(t){
+  var c=navCounts(d), rest=TABS.filter(function(t){return TAB_MAIN.indexOf(t)<0});
+  return h("nav",{class:"tabbar","aria-label":"Pages"},TAB_MAIN.map(function(t){
     var n=c[t], show=n&&n[0]&&n[0]!=="0"&&n[1];
     return h("button",{class:"tbtn","aria-current":String(S.tab===t),"data-k":"tb-"+t,onclick:function(){S.sel=null;go(t)}},
       h("span",{class:"tbi","aria-hidden":"true"},svg(ICON[TAB_ICON[t]],20),show?h("span",{class:"tbadge"},String(n[0])):null),
-      h("span",{class:"tbl"},TAB_SHORT[t]),show?h("span",{class:"sr"}," "+n[0]+" "+n[2]):null);
-  }));
+      h("span",{class:"tbl"},TAB_NAME[t]),show?h("span",{class:"sr"}," "+n[0]+" "+n[2]):null);
+  }),
+  h("button",{class:"tbtn","aria-current":String(rest.indexOf(S.tab)>=0),"aria-expanded":String(!!S.more),"data-k":"tb-more",onclick:function(){S.more=!S.more;S.focusK="tb-more";render()}},
+    h("span",{class:"tbi","aria-hidden":"true"},svg(ICON.more,20)),h("span",{class:"tbl"},rest.indexOf(S.tab)>=0?TAB_NAME[S.tab]:"More")),
+  S.more?h("div",{class:"moresheet"},rest.map(function(t){
+    return h("button",{class:"navlink sitem","aria-current":String(S.tab===t),onclick:function(){S.sel=null;go(t)}},
+      h("span",{class:"sico","aria-hidden":"true"},svg(ICON[TAB_ICON[t]],16)),h("span",{class:"n"},TAB_NAME[t]));
+  })):null);
 }
 function actLabel(v){for(var i=0;i<ACT_VIEWS.length;i++)if(ACT_VIEWS[i][0]===v)return ACT_VIEWS[i][1];return v}
 function subLabel(v){for(var i=0;i<SET_SUBS.length;i++)if(SET_SUBS[i][0]===v)return SET_SUBS[i][1];return v}
@@ -1286,7 +1370,7 @@ function setupItems(d,L){
   var items=[
     [!!(d.project.prd&&String(d.project.prd).trim()),L?"Write the PRD":"The lead writes the PRD","What you are building. Every AI reads it before it starts.","prd"],
     [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push.","repos"],
-    [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links in Settings.","team"],
+    [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links on the Team page.","team"],
     [connected,"Connect your AI","One command, run once in your repo.","connect"],
     [d.handoffs.length>0,"First handoff","Your AI writes it by itself at the end of a session.","timeline"]];
   return items;
@@ -2269,6 +2353,24 @@ function exportMd(){
 }
 
 /* ---------- connect ---------- */
+function ukeysList(){
+  return Array.isArray(S.ukeys)&&S.ukeys.length?h("div",{class:"panel rows"},S.ukeys.map(function(k){
+        return h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},k.prefix+"…"),
+          h("span",{class:"grow"},k.label,h("span",{class:"faint small",style:"display:block"},"signed in "+ago(k.created_at)+" · "+(k.last_used_at?"last used "+ago(k.last_used_at):"never used"))),
+          confirmBtn("uk-"+k.id,"Revoke","Revoke? That terminal is signed out.","Revoke",function(){act(function(){return api("/keys/"+k.id,{method:"DELETE"})},"Terminal signed out",function(){S.ukeys=null})}));
+      })):h("p",{class:"faint small",style:"margin:0"},Array.isArray(S.ukeys)?"No terminal is signed in as you.":"Loading your terminal sign-ins…");
+}
+function tokensList(empty){
+  var n=(S.tokens||[]).length;
+  return n?h("div",{class:"panel rows"},S.tokens.map(function(t){
+        var gone=t.expires_at&&new Date(t.expires_at).getTime()<=Date.now();
+        return h("div",null,h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},t.prefix+"…"),
+          h("span",{class:"grow"},t.label||"default",gone?h("span",{class:"badge b-blocked",style:"margin-left:6px"},"expired"):null,
+            h("span",{class:"faint small",style:"display:block"},"created "+ago(t.created_at)+" · "+(t.last_used_at?"last used "+ago(t.last_used_at):"never used")+(t.expires_at&&!gone?" · expires "+fmtDay(t.expires_at):""))),
+          auditBtn(t.id),
+          confirmBtn("tok-"+t.id,"Revoke","Revoke? The tool using it stops working.","Revoke",function(){act(function(){return api("/projects/"+S.pid+"/tokens/"+t.id,{method:"DELETE"})},"Token revoked")})),auditList(t.id));
+      })):h("p",{class:"mut",style:"margin:0"},empty||"No tokens yet. Pick your tool above and connect it.");
+}
 function toolLabel(id){for(var i=0;i<TOOLS.length;i++)if(TOOLS[i][0]===id)return TOOLS[i][1];return id}
 function connectTab(d){
   var C=S.cn, r=S.revealed, origin=location.origin, tok=r?r.token:"<your-token>", chat=C.tool==="chat";
@@ -2340,20 +2442,9 @@ function connectTab(d){
       h("p",{class:"mut",style:"margin:0 0 8px"},"Everything on this dashboard also works from a terminal, for you as a person (an AI uses its own link above). Sign in once; the command shows a code you approve here."),
       codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
       h("p",{class:"faint small",style:"margin:6px 0 10px"},"Then: node hh.mjs projects, use <id>, status, task add, instruct, freeze, digest, github connect. node hh.mjs help lists everything."),
-      Array.isArray(S.ukeys)&&S.ukeys.length?h("div",{class:"panel rows"},S.ukeys.map(function(k){
-        return h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},k.prefix+"…"),
-          h("span",{class:"grow"},k.label,h("span",{class:"faint small",style:"display:block"},"signed in "+ago(k.created_at)+" · "+(k.last_used_at?"last used "+ago(k.last_used_at):"never used"))),
-          confirmBtn("uk-"+k.id,"Revoke","Revoke? That terminal is signed out.","Revoke",function(){act(function(){return api("/keys/"+k.id,{method:"DELETE"})},"Terminal signed out",function(){S.ukeys=null})}));
-      })):h("p",{class:"faint small",style:"margin:0"},Array.isArray(S.ukeys)?"No terminal is signed in as you.":"Loading your terminal sign-ins…")),
+      ukeysList()),
     h("section",{"aria-label":"Your tokens"},h("h2",{class:"sh",style:"margin-top:0"},"Your tokens"),
-      n?h("div",{class:"panel rows"},S.tokens.map(function(t){
-        var gone=t.expires_at&&new Date(t.expires_at).getTime()<=Date.now();
-        return h("div",null,h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},t.prefix+"…"),
-          h("span",{class:"grow"},t.label||"default",gone?h("span",{class:"badge b-blocked",style:"margin-left:6px"},"expired"):null,
-            h("span",{class:"faint small",style:"display:block"},"created "+ago(t.created_at)+" · "+(t.last_used_at?"last used "+ago(t.last_used_at):"never used")+(t.expires_at&&!gone?" · expires "+fmtDay(t.expires_at):""))),
-          auditBtn(t.id),
-          confirmBtn("tok-"+t.id,"Revoke","Revoke? The tool using it stops working.","Revoke",function(){act(function(){return api("/projects/"+S.pid+"/tokens/"+t.id,{method:"DELETE"})},"Token revoked")})),auditList(t.id));
-      })):h("p",{class:"mut",style:"margin:0"},"No tokens yet. Pick your tool above and connect it.")),
+      tokensList()),
     adv);
 }
 
@@ -2620,8 +2711,8 @@ function filesTab(d){
     h("button",{class:"btn ghost sm","data-k":"fl-refresh",onclick:function(){d.repos.forEach(function(r){ghTree(r,true)});flFetch();render()}},"Refresh"));
   var intro=h("p",{class:"mut",style:"margin:0 0 14px"},"The file list comes from GitHub; who touched what comes from handoffs; \"editing now\" comes from live claims. A claim on a folder covers every file under it.");
   if(!d.repos.length&&!(Fl.data&&Fl.data.files.length)&&!claimsList(d).length)
-    return h("div",null,intro,h("div",{class:"empty"},h("b",null,"No repos yet"),"Add the project's repos in Settings, and their files show up here.",
-      h("div",{style:"margin-top:14px"},h("button",{class:"btn",onclick:function(){go("settings","repos")}},"Add a repo"))));
+    return h("div",null,intro,h("div",{class:"empty"},h("b",null,"No repos yet"),"Add the project's repos on the Repos page, and their files show up here.",
+      h("div",{style:"margin-top:14px"},h("button",{class:"btn",onclick:function(){go("repos")}},"Add a repo"))));
   var groups=fileGroups(d);
   var secs=groups.map(function(g){
     var tr=g.tree, status;
@@ -2667,12 +2758,103 @@ function liveTab(d,L){
 /* ---------- settings ---------- */
 function settingsTab(d,L){
   var subs=SET_SUBS.filter(function(x){return L||x[0]!=="integrations"});
-  if(!subs.some(function(x){return x[0]===S.ss})) S.ss="team";
+  if(!subs.some(function(x){return x[0]===S.ss})) S.ss="you";
   var nav=h("div",{class:"chips",role:"group","aria-label":"Settings section","data-sc":"setnav"},subs.map(function(x){
     return h("button",{class:"chipbtn","aria-pressed":String(S.ss===x[0]),"data-k":"ss-"+x[0],onclick:function(){go("settings",x[0])}},x[1]);
   }));
-  var body=S.ss==="connect"?connectTab(d):S.ss==="rules"?controlTab(d,L,"rules"):S.ss==="integrations"?controlTab(d,L,"integrations"):teamTab(d,L,S.ss);
+  var body=S.ss==="prefs"?setPrefs():S.ss==="notify"?setNotify(d,L):S.ss==="security"?setSecurity(d):S.ss==="integrations"?controlTab(d,L,"integrations"):S.ss==="help"?setHelp(d):setYou(d,L);
   return h("div",null,nav,body);
+}
+function prow(label,hint,ctl){return h("div",{class:"prow"},h("div",{class:"grow",style:"min-width:0"},h("b",null,label),hint?h("div",{class:"hint"},hint):null),ctl)}
+function sw(key,label,hint,on,fn){
+  return prow(label,hint,h("button",{class:"sw",role:"switch","aria-checked":String(!!on),"aria-label":label,"data-k":"sw-"+key,onclick:function(){S.focusK="sw-"+key;fn(!on)}},h("i")));
+}
+function pick(key,label,hint,opts,cur,fn){
+  return prow(label,hint,h("select",{class:"sel","aria-label":label,"data-k":"pf-"+key,onchange:function(e){fn(e.target.value)}},opts.map(function(o){return h("option",{value:o[0],selected:o[0]===cur},o[1])})));
+}
+function setYou(d,L){
+  var u=S.session.user||{}, um=u.user_metadata||{}, me=memById(d,d.me.id)||d.me;
+  var inp=h("input",{class:"field",maxlength:"60","data-k":"st-name",value:me.display_name||""});
+  function save(){var v=inp.value.trim();if(!v){inp.focus();return}
+    act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"PATCH",body:{display_name:v}})},"Name changed",function(){inp.value=inp.defaultValue})}
+  inp.addEventListener("keydown",function(e){if(e.key==="Enter")save()});
+  var mine=d.tasks.filter(function(t){return t.assignee_id===d.me.id&&notDone(t)}).length, links=(S.tokens||[]).length, need=myItems(d).length;
+  function stat(n,label,fn){return h("button",{class:"sstat",onclick:fn},h("b",null,String(n)),h("span",{class:"mut small"},label))}
+  return h("div",{class:"stack"},
+    h("section",{class:"panel"},h("div",{class:"row",style:"gap:14px"},avatar(um.user_name||um.name||"you",false,https(um.avatar_url)),
+      h("div",{class:"grow",style:"min-width:0"},h("b",{class:"ell",style:"display:block"},um.name||um.user_name||u.email||"You"),
+        h("div",{class:"faint small ell"},[um.user_name?"@"+um.user_name:null,u.email].filter(Boolean).join(" · ")||"Signed in with GitHub")),
+      h("span",{class:"tag"},L?"lead":"member"),
+      h("button",{class:"btn",onclick:signOut},svg(ICON.logout,14),"Sign out"))),
+    h("section",{class:"panel stack"},
+      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Your name in this project",inp)),h("button",{class:"btn",onclick:save},"Save")),
+      h("div",{class:"hint",style:"margin-top:-6px"},"Teammates and their AIs see this name on your tasks, handoffs and messages.")),
+    h("section",{class:"panel"},h("b",null,"You in "+(d.project.name||"this project")),
+      h("div",{class:"sstats"},stat(need,need===1?"item needs you":"items need you",function(){go("inbox")}),
+        stat(mine,mine===1?"open task":"open tasks",function(){S.tk.mine=true;go("tasks")}),
+        stat(links,links===1?"AI link":"AI links",function(){go("connect")}))));
+}
+function setPrefs(){
+  return h("div",{class:"stack"},
+    h("p",{class:"mut",style:"margin:0"},"These apply to you, in this browser only. Nothing here changes what your teammates see."),
+    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Layout"),
+    h("section",{class:"panel rows"},
+      pick("start","Start page","The page a project opens on.",[["inbox","Inbox"],["tasks","Board"],["activity","Activity"],["last","Where I left off"]],P.start,function(v){setPref("start",v)}),
+      sw("compact","Compact layout","Tighter spacing, to fit more on the screen.",P.compact,function(v){setPref("compact",v)}),
+      sw("big","Larger text","Bigger type across the app.",P.big,function(v){setPref("big",v)}),
+      sw("calm","Reduce motion","Turn off animations and transitions.",P.calm,function(v){setPref("calm",v)})),
+    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Behaviour"),
+    h("section",{class:"panel rows"},
+      pick("send","Send a message with","Shift + Enter always starts a new line.",[["enter","Enter"],["mod","Ctrl + Enter"]],P.send,function(v){setPref("send",v)}),
+      sw("live","Live updates","Refresh the page by itself when a teammate or an AI changes something.",P.live,function(v){setPref("live",v)}),
+      prow("Refresh now","Load the newest state of this project.",h("button",{class:"btn sm",onclick:function(){load().then(function(){render();toast("Up to date")})}},"Refresh")),
+      prow("Reset preferences","Put everything on this page back to the defaults.",h("button",{class:"btn sm",onclick:function(){ls("hh_prefs",null);for(var k in PREF_DEF)P[k]=PREF_DEF[k];applyPrefs();render();toast("Preferences reset")}},"Reset"))));
+}
+function setNotify(d,L){
+  var sup=!!window.Notification, perm=sup?Notification.permission:"unsupported", on=P.notify&&perm==="granted", p=d.project;
+  function turn(v){
+    if(!v){setPref("notify",false);return}
+    if(!sup){toast("This browser does not support notifications.",true);return}
+    if(perm==="denied"){toast("Notifications are blocked for this site. Allow them in the browser's site settings, then try again.",true);return}
+    Promise.resolve(perm==="granted"?"granted":Notification.requestPermission()).then(function(r){
+      if(r==="granted"){setPref("notify",true);toast("Notifications on")}else{toast("Notifications were not allowed.",true);render()}});
+  }
+  function test(){try{new Notification("Handoff Hub",{body:"This is what a notification looks like.",tag:"hh-test"})}catch(e){toast("Could not show a notification.",true)}}
+  return h("div",{class:"stack"},
+    h("h2",{class:"sh",style:"margin:0 0 -4px"},"For you, in this browser"),
+    h("section",{class:"panel rows"},
+      sw("title","Count in the tab title","Show how many items need you, like (3) Handoff Hub.",P.title,function(v){setPref("title",v)}),
+      sw("notify","Browser notifications",!sup?"Not supported in this browser.":perm==="denied"?"Blocked for this site in your browser settings.":"Get a notification when something new needs you while this tab is in the background. The tab has to stay open.",on,turn),
+      on?prow("Test","Check that notifications reach you.",h("button",{class:"btn sm",onclick:test},"Send a test")):null),
+    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"For the whole team"),
+    h("section",{class:"panel rows"},
+      prow("Discord or Slack channel",p.has_webhook?"On. New handoffs, questions and task changes are posted to your channel.":"Off. Post new handoffs, questions and task changes to a team channel.",
+        L?h("button",{class:"btn sm",onclick:function(){S.focusK="ps-hook";go("project")}},p.has_webhook?"Change":"Set up"):h("span",{class:"badge "+(p.has_webhook?"b-ok":"b-mut")},p.has_webhook?"on":"off")),
+      L?prow("Daily digest","A summary of the last day, to read or to send to the channel.",h("button",{class:"btn sm",onclick:function(){go("settings","integrations")}},"Open")):null));
+}
+function setSecurity(d){
+  var u=S.session.user||{}, um=u.user_metadata||{};
+  return h("div",{class:"stack",style:"gap:24px"},
+    h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"Terminal sign-ins"),
+      h("p",{class:"mut",style:"margin:0 0 10px"},"Terminals signed in as you with node hh.mjs login. Each can do what you can do, in every project you are in."),
+      ukeysList()),
+    h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"AI links in this project"),
+      h("p",{class:"mut",style:"margin:0 0 10px"},"Each link lets one AI tool read and write this project as you. Revoke one and only that tool stops working."),
+      tokensList("No AI links yet."),
+      h("div",{style:"margin-top:10px"},h("button",{class:"btn sm",onclick:function(){go("connect")}},svg(ICON.plus,13),"Connect an AI"))),
+    h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"This browser"),
+      h("div",{class:"panel rows"},
+        prow("Signed in with GitHub",(um.user_name?"@"+um.user_name+". ":"")+"Access to private repos, if you allowed it, is kept in this browser tab only and is dropped when you sign out.",h("button",{class:"btn sm",onclick:signOut},"Sign out")))));
+}
+function setHelp(d){
+  return h("div",{class:"stack"},
+    h("section",{class:"panel rows"},
+      prow("Take the tour","Five short steps on how Handoff Hub works.",h("button",{class:"btn sm",onclick:openTour},"Start")),
+      prow("Page tips","Show the How this works card on every page again.",h("button",{class:"btn sm",onclick:function(){TABS.forEach(function(t){ls(tipKey(t),null)});render();toast("Tips are back on every page")}},"Show again")),
+      prow("Keyboard shortcuts","Press ? on any page, or Ctrl K to search every action.",h("button",{class:"btn sm",onclick:openHelp},"Show")),
+      prow("Quickstart guide","The two-minute setup, on one page.",h("a",{class:"btn sm",href:"/quickstart",target:"_blank",rel:"noopener"},"Open")),
+      prow("Download this project","The plan, repos, tasks, every handoff and the chat in one markdown file.",h("button",{class:"btn sm",onclick:exportMd},"Download"))),
+    h("p",{class:"faint small",style:"margin:0"},"Handoff Hub. Preferences on this device are stored in this browser only."));
 }
 
 /* ---------- detail panel ---------- */
@@ -2761,7 +2943,7 @@ function modalBox(){
     first=note;
     return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Freeze the project"},
       h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},"Freeze the project"),
-      h("p",{class:"mut",style:"margin:0 0 14px"},"Every AI sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To freeze one repo or pause one person, use Settings, Rules and control."),
+      h("p",{class:"mut",style:"margin:0 0 14px"},"Every AI sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To freeze one repo or pause one person, use the AI rules page."),
       F("Note for the team",note),
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:go2},"Freeze project"))),first];
   }
@@ -2784,11 +2966,11 @@ function modalBox(){
 
 /* ---------- command palette + shortcuts ---------- */
 var ovl=null, gPending=0;
-var GKEYS={i:"inbox",o:"inbox",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"control",m:"team",n:"connect"};
+var GKEYS={i:"inbox",o:"inbox",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
 var TOUR=[
   ["spark","Welcome to Handoff Hub","Everyone on your team uses their own AI: Claude, Codex, Gemini, Cursor. Handoff Hub is the shared notebook all of them read and write, so nobody has to re-explain the project.",[["You + your AI"],["Handoff Hub",1],["Teammate + their AI"]],null],
   ["doc","1. Write the plan","The plan (PRD) says what you are building. Every AI reads it before it starts working, so keep it short and plain.",[["Plan"],["every AI reads it first",1]],"prd"],
-  ["plug","2. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It lives in Settings.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
+  ["plug","2. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Connect AI, in the menu.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
   ["layers","3. AIs hand off to each other","When an AI finishes, it writes a handoff: what changed, why, and what is left. The next AI reads it first and continues.",[["Your AI"],["handoff",1],["Teammate's AI"]],"timeline"],
   ["sliders","4. You stay in charge","Your Inbox lists only what needs you. Instruct AI and Freeze sit in the top bar on every page, and Activity is where AIs and people talk.",[["Inbox"],["Activity"],["Instruct AI",1]],"inbox"]];
 function openTour(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.modal=null; S.tour=0; drawOvl(); }
@@ -2829,7 +3011,8 @@ function palCmds(){
   out.push(["Ask a question",function(){S.ds.kind="question";S.focusK="ch-body";go("activity","chat")}]);
   out.push(["Report an issue",function(){S.ds.kind="issue";S.focusK="ch-body";go("activity","chat")}]);
   out.push(["Send an instruction to an AI",function(){openModal("instr")}]);
-  out.push(["Invite a teammate",function(){go("settings","team")}]);
+  out.push(["Invite a teammate",function(){go("team")}]);
+  out.push(["Refresh now",function(){load().then(function(){render();toast("Up to date")})}]);
   d.tasks.slice(0,200).forEach(function(t){out.push(["Task #"+t.id+": "+t.title,function(){openTask(t.id)}])});
   d.members.forEach(function(m){out.push(["Person: "+m.display_name,function(){openMember(m.id)}])});
   if(L) out.push([d.project.frozen?"Unfreeze project":"Freeze project",function(){if(d.project.frozen)setFreeze(false);else openModal("freeze")}]);
@@ -2871,7 +3054,7 @@ function drawOvl(){
     box=h("div",{class:"palbox",role:"dialog","aria-modal":"true","aria-label":"Command palette"},inp,list);
     fill(); first=inp;
   } else {
-    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, p plan, s settings. Also h handoffs, c chat, d decisions, m team, n connect"],[["Esc"],"Close the detail panel"],
+    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, p plan, m team, e repos, n connect AI, r AI rules, j project, s settings. Also h handoffs, c chat, d decisions"],[["Esc"],"Close the detail panel"],
       [["Enter"],"Send a chat message or instruction"],[["Shift","Enter"],"New line in a message"],[["Ctrl","Enter"],"Post a reply"],[["Esc"],"Close this window"]];
     first=h("button",{class:"btn sm",onclick:closeOvl},"Close");
     box=h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Keyboard shortcuts"},
@@ -2982,17 +3165,19 @@ supa.auth.getSession().then(function(r){
 /* Keep the page fresh, but never under someone's hands: skip while a field has focus, holds unsaved text,
    a confirmation or drag is in progress, text is selected, or a one-time token is on screen. */
 function pollBlocked(){
-  if(!S.session||document.hidden||!S.pid||S.newProj||S.busy||S.confirm||S.drag!=null||S.pal||S.help||S.modal) return true;
+  if(!S.session||(document.hidden&&!bgOK())||!S.pid||S.newProj||S.busy||S.confirm||S.drag!=null||S.pal||S.help||S.modal) return true;
   var a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
   var sel=window.getSelection&&window.getSelection(); if(sel&&!sel.isCollapsed) return true;
-  if(S.tab==="settings"&&S.ss==="connect"&&S.revealed) return true;
+  if(S.tab==="connect"&&S.revealed) return true;
   return anyDirty();
 }
 /* Live updates: the server keeps a change counter per project. Ask for it every 3 seconds and reload only when it
    moved (or once a minute, for "last seen" times). A reload waits while you are typing or have a menu open. */
-var lastFull=Date.now(), revBusy=false;
+var lastFull=Date.now(), revBusy=false, tick=0;
 setInterval(function(){
-  if(!S.session||document.hidden||!S.pid||S.newProj||!S.data||S.busy||revBusy) return;
+  tick++;
+  if(!S.session||!S.pid||S.newProj||!S.data||S.busy||revBusy) return;
+  if(document.hidden){ if(!bgOK()||tick%5) return; } else if(!P.live) return;
   var pid=S.pid; revBusy=true;
   api("/projects/"+pid+"/rev").then(function(r){
     if(S.pid!==pid||!S.data) return;

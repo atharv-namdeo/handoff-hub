@@ -107,11 +107,11 @@ async function main() {
         await sleep(s.j.interval * 1000);
         const r = await http("POST", origin() + "/cli/login/poll", { device_code: s.j.device_code });
         if (!r.ok) die((r.j && r.j.error) || ("HTTP " + r.status));
-        if (r.j.status === "ok") { cfg.key = r.j.key; save(); return out("Signed in. The key is saved in " + CFG + " (readable only by you). Revoke it any time in the dashboard, under Settings, Connect your AI."); }
+        if (r.j.status === "ok") { cfg.key = r.j.key; save(); return out("Signed in. The key is saved in " + CFG + " (readable only by you). Revoke it any time in the dashboard, on the Connect AI page."); }
       }
       return die("the code expired; run login again");
     }
-    case "logout": delete cfg.key; save(); return out("Signed out on this machine. Revoke the key in the dashboard (Settings, Connect your AI) if it may have leaked.");
+    case "logout": delete cfg.key; save(); return out("Signed out on this machine. Revoke the key in the dashboard (Connect AI page) if it may have leaked.");
     case "projects": {
       const ps = await api("GET", "/projects");
       if (!ps.length) return out("No projects yet. Create one: node hh.mjs create \"My project\"");

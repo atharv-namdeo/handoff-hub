@@ -45,11 +45,11 @@ node hh.mjs github connect           # adds the signed webhook to every GitHub r
 node hh.mjs help
 ```
 
-The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Settings, Connect your AI).
+The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Connect AI page).
 
 ## Features
 
-- **Dashboard layout:** five pages and Settings. **Inbox** lists only what needs you (questions, instructions, reviews, blocked work, file collisions), each with its action button. **Board** is the task board. **Activity** is one feed of handoffs, chat, questions, instructions and decisions, with filter chips. **Live** shows who is working now, on which files, and the last 14 days. **Plan** is the PRD. **Settings** holds Team, Repos, Connect your AI, Rules and control, Integrations and Project. A task, handoff or person opens in a panel beside the page, and **Freeze** and **Instruct AI** sit in the top bar on every page. Old links such as `?tab=discussion` still work.
+- **Dashboard layout:** every page sits in the left menu (a More sheet on phones). **Inbox** lists only what needs you (questions, instructions, reviews, blocked work, file collisions), each with its action button. **Board** is the task board. **Activity** is one feed of handoffs, chat, questions, instructions and decisions, with filter chips. **Live** shows who is working now, on which files, and the last 14 days. **Plan** is the PRD. **Team**, **Repos**, **Connect AI**, **AI rules** and **Project** are their own pages. **Settings** is personal: your profile, preferences (start page, compact, larger text, reduce motion, send key, live updates), notifications (tab-title count, browser notifications), security (terminal sign-ins, AI links), Integrations (lead only) and help. A task, handoff or person opens in a panel beside the page, and **Freeze** and **Instruct AI** sit in the top bar on every page. Old links such as `?tab=discussion` still work.
 - **Projects and roles:** a leader and members; invite links; sign-in with GitHub.
 - **PRD with version history:** AIs are told when the PRD changed since they last read it.
 - **Tasks:** assignee, repo, branch, priority, due date, status (`todo`, `doing`, `review`, `blocked`, `done`). Members can add, claim and release tasks; the leader can bulk-import a Markdown checklist (`- [ ] Title @name (repo) !high`).
