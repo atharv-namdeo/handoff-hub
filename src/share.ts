@@ -15,7 +15,8 @@ code{font:12.5px var(--mono);background:rgba(255,255,255,.06);padding:1px 6px;bo
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:10px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:500}.tw{overflow-x:auto}
 .tag{display:inline-block;font:11px var(--mono);padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap;background:rgba(255,255,255,.03)}
-.tag.done{color:var(--acc);border-color:rgba(185,211,200,.35)}.tag.blocked{color:var(--warn);border-color:rgba(227,160,122,.35)}
+.tag.done,.tag.on_track{color:var(--acc);border-color:rgba(185,211,200,.35)}.tag.blocked,.tag.off_track{color:var(--warn);border-color:rgba(227,160,122,.35)}.tag.at_risk{color:#e6cf8a;border-color:rgba(230,207,138,.35)}
+.stack{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 a{color:var(--ink);text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}ol{padding-left:20px}li{margin:8px 0}
 .cmd{display:block;padding:14px 16px;overflow-x:auto;white-space:pre;background:#0c0c0e;border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.55)}
 `;
@@ -24,6 +25,8 @@ const page = (title: string, body: string) =>
 
 type Share = {
   name: string; prd: string; prd_version: number; frozen: boolean;
+  overview: { summary: string; stack: { name: string; kind: string; note: string }[]; architecture: string; setup: string };
+  updates: { status: string; title: string; body: string; member_name: string; created_at: string }[];
   members: { name: string; role: string; working_on: string | null; last_seen_at: string | null }[];
   repos: { name: string; url: string }[];
   tasks: { id: number; title: string; status: string; priority: string; assignee: string | null; repo: string | null; waiting_on: number[]; links: { url: string; title: string; state: string | null }[] }[];
@@ -39,6 +42,8 @@ export function shareHtml(d: Share): string {
   const hand = d.handoffs.length ? d.handoffs.map((h) => `<div class="card"><div class="sub">#${h.id} · ${esc(h.member_name)}${h.tool ? " · " + esc(h.tool) : ""}${h.model ? " · " + esc(h.model) : ""}${h.repo ? " · " + esc(h.repo) : ""} · ${esc(when(h.created_at))}</div><pre>${esc(h.summary)}</pre>${h.decisions ? `<div class="sub" style="margin-top:8px">Decisions and why</div><pre>${esc(h.decisions)}</pre>` : ""}${h.next_steps ? `<div class="sub" style="margin-top:8px">Next steps</div><pre>${esc(h.next_steps)}</pre>` : ""}</div>`).join("") : `<div class="card sub">No handoffs yet.</div>`;
   return page(d.name + " · Handoff Hub", [
     `<h1>${esc(d.name)}</h1><div class="sub">Read-only view from Handoff Hub · PRD v${d.prd_version} · ${done} of ${d.tasks.length} tasks done${d.frozen ? " · project frozen" : ""}</div>`,
+    d.overview.summary || d.overview.stack.length ? `<h2>Overview</h2><div class="card">${d.overview.summary ? `<pre style="font-family:var(--sans);font-size:14.5px">${esc(d.overview.summary)}</pre>` : ""}${d.overview.stack.length ? `<div class="stack">${d.overview.stack.map((x) => `<span class="tag" title="${esc(x.note)}">${esc(x.name)}</span>`).join("")}</div>` : ""}</div>${d.overview.architecture ? `<div class="card"><div class="sub">How it fits together</div><pre>${esc(d.overview.architecture)}</pre></div>` : ""}` : "",
+    d.updates.length ? `<h2>Status updates</h2>${d.updates.map((u) => `<div class="card"><div class="sub"><span class="tag ${esc(u.status)}">${esc(u.status.replace("_", " "))}</span> ${esc(u.member_name)} · ${esc(when(u.created_at))}</div><div style="margin-top:6px"><b>${esc(u.title)}</b></div>${u.body ? `<pre style="margin-top:6px">${esc(u.body)}</pre>` : ""}</div>`).join("")}` : "",
     `<h2>Team</h2><div class="card tw"><table><tr><th>Name</th><th>Role</th><th>Working on</th><th>Last seen</th></tr>${d.members.map((m) => `<tr><td>${esc(m.name)}</td><td>${esc(m.role)}</td><td>${esc(m.working_on ?? "")}</td><td class="sub">${esc(when(m.last_seen_at))}</td></tr>`).join("")}</table></div>`,
     d.repos.length ? `<h2>Repos</h2><div class="card">${d.repos.map((r) => { const u = safeUrl(r.url); return `<div>${esc(r.name)}${u ? `: <a href="${esc(u)}" rel="noopener noreferrer">${esc(u)}</a>` : ""}</div>`; }).join("")}</div>` : "",
     `<h2>Tasks</h2>${tasks}`,

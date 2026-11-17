@@ -1,5 +1,5 @@
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
-import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, reqCtx, type Member, type Handoff, type Task, type Project } from "./db.js";
+import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, reqCtx, isMissingMigration, type Member, type Handoff, type Task, type Project } from "./db.js";
 import { scrub } from "./scrub.js";
 import { sendWebhook, validWebhookUrl } from "./notify.js";
 
@@ -13,6 +13,7 @@ export const LIMITS = {
   workingFiles: 1000, workingPaths: 40, handoffFiles: 4000, handoffAffects: 2000, claimHours: 12, decisions: 200,
   rules: 4000, modelPolicy: 500, freezeNote: 300, model: 60,
   codeRef: 400, codeSnippet: 3000, pinsPerProject: 20, fileRows: 3000,
+  stackItems: 40, stackName: 40, stackNote: 120, updateTitle: 160, updateBody: 6000,
 };
 
 // Thrown by service functions; app.onError turns it into {error} with this status, MCP into an error result.
@@ -28,7 +29,8 @@ export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export const KINDS = ["note", "question", "answer", "dispute", "verify", "directive", "issue"] as const;
 export type Via = "ai" | "human";
 export type EventType = "handoff" | "message" | "task_created" | "task_status" | "task_assigned" | "prd_updated" | "member_joined" | "member_left" | "repo_added"
-  | "project_frozen" | "project_unfrozen" | "rules_updated" | "member_paused" | "member_resumed" | "repo_frozen" | "repo_unfrozen";
+  | "project_frozen" | "project_unfrozen" | "rules_updated" | "member_paused" | "member_resumed" | "repo_frozen" | "repo_unfrozen"
+  | "overview_updated" | "update_posted";
 
 // ---- small pure helpers ----
 const str = (v: unknown): string => typeof v === "string" ? v : v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
@@ -1171,6 +1173,122 @@ export async function prdVersion(projectId: string, version: unknown): Promise<{
   return row;
 }
 
+// ---- project overview (what it is, tech stack, architecture, setup, conventions, glossary) and status updates ----
+export const OV_TEXT = ["summary", "architecture", "setup", "conventions", "glossary"] as const;
+export const STACK_KINDS = ["language", "frontend", "backend", "database", "infra", "ai", "testing", "tooling", "other"] as const;
+export const UPDATE_STATUS = ["on_track", "at_risk", "off_track", "done"] as const;
+const OV_MAX: Record<(typeof OV_TEXT)[number], number> = { summary: 1500, architecture: 6000, setup: 4000, conventions: 4000, glossary: 4000 };
+const OV_LABEL: Record<(typeof OV_TEXT)[number], string> = { summary: "what it is", architecture: "architecture", setup: "setup", conventions: "conventions", glossary: "glossary" };
+export type StackItem = { name: string; kind: string; note: string };
+export type Overview = { summary: string; architecture: string; setup: string; conventions: string; glossary: string; stack: StackItem[];
+  updated_at: string | null; updated_by: string | null };
+
+/** Pure. Whatever is stored (or nothing, before migration 0006) as a well-formed overview. */
+export function normOverview(raw: unknown): Overview {
+  const o = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const out = { stack: [] as StackItem[], updated_at: typeof o.updated_at === "string" ? o.updated_at : null, updated_by: typeof o.updated_by === "string" ? o.updated_by : null } as Overview;
+  for (const k of OV_TEXT) out[k] = typeof o[k] === "string" ? (o[k] as string) : "";
+  if (Array.isArray(o.stack)) out.stack = o.stack.filter((s) => s && typeof s === "object" && typeof (s as any).name === "string")
+    .map((s: any) => ({ name: s.name, kind: (STACK_KINDS as readonly string[]).includes(s.kind) ? s.kind : "other", note: typeof s.note === "string" ? s.note : "" }));
+  return out;
+}
+
+/** Pure. Accepts a list of {name, kind?, note?} or of plain names, or a comma/newline separated string. Dedupes by name. */
+export function parseStack(v: unknown): StackItem[] {
+  const list: unknown[] = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[\n,]+/) : [];
+  const seen = new Set<string>(), out: StackItem[] = [];
+  for (const x of list) {
+    const o = (typeof x === "string" ? { name: x } : x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const name = oneLine(o.name, LIMITS.stackName);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    const kind = typeof o.kind === "string" && (STACK_KINDS as readonly string[]).includes(o.kind.toLowerCase()) ? o.kind.toLowerCase() : "other";
+    out.push({ name, kind, note: oneLine(o.note, LIMITS.stackNote) });
+    if (out.length >= LIMITS.stackItems) break;
+  }
+  return out;
+}
+
+/** Any member (and their AI) may edit the overview: it should be kept current by whoever learns something.
+ *  Only the fields given change; stack, when given, replaces the whole list. */
+export async function updateOverview(m: Member, b: Record<string, unknown>, via: "human" | "ai" = "human") {
+  const p = await getProject(m.project_id);
+  const cur = normOverview((p as any).overview), c = cleaner(), changed: string[] = [];
+  const next: Overview = { ...cur };
+  for (const k of OV_TEXT) if (b[k] !== undefined) {
+    if (typeof b[k] !== "string") throw bad(`${k} must be text`);
+    if ((b[k] as string).length > OV_MAX[k]) throw bad(`${k} is too long (limit ${OV_MAX[k]} characters)`);
+    const v = via === "ai" ? c.text(b[k], OV_MAX[k]) : (b[k] as string).trim();
+    if (v !== cur[k]) { next[k] = v; changed.push(OV_LABEL[k]); }
+  }
+  if (b.stack !== undefined) {
+    const list = parseStack(b.stack).map((s) => via === "ai" ? { ...s, note: c.line(s.note, LIMITS.stackNote) } : s);
+    if (JSON.stringify(list) !== JSON.stringify(cur.stack)) { next.stack = list; changed.push("tech stack"); }
+  }
+  if (!changed.length) return { ok: true, changed: [] as string[], redactions: c.count };
+  next.updated_at = new Date().toISOString(); next.updated_by = m.display_name;
+  check(await sb.from("projects").update({ overview: next }).eq("id", p.id));
+  await logEvent(p.id, m.id, "overview_updated", null, `updated the project overview: ${changed.join(", ")}`);
+  return { ok: true, changed, redactions: c.count };
+}
+
+const U_COLS = "id, member_id, status, title, body, created_at";
+/** Newest first. Empty (not an error) before migration 0006 has run, so the rest of the dashboard keeps working. */
+export async function listUpdates(projectId: string, nm?: Map<string, string>, limit = 30) {
+  const r = await sb.from("project_updates").select(U_COLS).eq("project_id", projectId).order("id", { ascending: false }).limit(limit);
+  if (r.error && isMissingMigration(r.error)) return [];
+  const rows = check(r) as any[];
+  const names_ = nm ?? names(await listMembers(projectId));
+  return rows.map((x) => ({ ...x, member_name: x.member_id ? names_.get(x.member_id) ?? FORMER : FORMER }));
+}
+
+export async function postUpdate(m: Member, b: { status?: unknown; title?: unknown; body?: unknown }, via: "human" | "ai" = "human") {
+  const c = cleaner();
+  const status = typeof b.status === "string" && (UPDATE_STATUS as readonly string[]).includes(b.status) ? b.status : b.status === undefined ? "on_track" : null;
+  if (!status) throw bad(`status must be one of ${UPDATE_STATUS.join(", ")}`);
+  const title = via === "ai" ? c.line(b.title, LIMITS.updateTitle) : oneLine(b.title, LIMITS.updateTitle);
+  if (!title) throw bad("title required: one line on where the project stands");
+  if (typeof b.body === "string" && b.body.length > LIMITS.updateBody) throw bad(`body is too long (limit ${LIMITS.updateBody} characters)`);
+  const body = via === "ai" ? c.text(b.body, LIMITS.updateBody) : str(b.body).slice(0, LIMITS.updateBody).trim();
+  const row = check(await sb.from("project_updates").insert({ project_id: m.project_id, member_id: m.id, status, title, body }).select("id").single()) as any;
+  const word = { on_track: "on track", at_risk: "at risk", off_track: "off track", done: "done" }[status as (typeof UPDATE_STATUS)[number]];
+  await logEvent(m.project_id, m.id, "update_posted", `update:${row.id}`, `posted a status update (${word}): ${clip(title, 180)}`, { notify: true, actor: m.display_name });
+  return { ok: true, id: row.id as number, redactions: c.count };
+}
+
+export async function deleteUpdate(m: Member, idRaw: unknown) {
+  const id = toId(idRaw);
+  const row = id && check(await sb.from("project_updates").select("id, member_id").eq("project_id", m.project_id).eq("id", id).maybeSingle()) as any;
+  if (!row) throw gone("update");
+  if (row.member_id !== m.id && m.role !== "leader") throw deny("only its author or a leader can delete an update");
+  check(await sb.from("project_updates").delete().eq("id", id).eq("project_id", m.project_id));
+  return { ok: true };
+}
+
+/** Markdown for AIs: the overview, and the latest status update. */
+export function overviewText(ov: Overview, latest?: { status: string; title: string; body: string; member_name: string; created_at: string } | null, opts: { full?: boolean } = {}) {
+  const empty = !OV_TEXT.some((k) => ov[k].trim()) && !ov.stack.length;
+  const out: string[] = [];
+  if (empty) out.push("(empty: nobody has described the project yet. If you understand the codebase, fill it in with update_overview: summary, stack, architecture, setup, conventions.)");
+  else {
+    if (ov.summary) out.push(ov.summary);
+    if (ov.stack.length) out.push("", "**Tech stack:** " + ov.stack.map((s) => `${s.name}${s.kind !== "other" ? ` (${s.kind})` : ""}${s.note ? `: ${s.note}` : ""}`).join("; "));
+    const cap = (s: string) => opts.full ? s : (s.length > 2500 ? s.slice(0, 2499) + "… (cut; read it all with get_overview)" : s);
+    if (ov.architecture) out.push("", "**How it fits together:**", cap(ov.architecture));
+    if (ov.setup) out.push("", "**How to run it:**", cap(ov.setup));
+    if (ov.conventions) out.push("", "**Conventions:**", cap(ov.conventions));
+    if (ov.glossary) out.push("", "**Glossary:**", cap(ov.glossary));
+    if (ov.updated_at) out.push("", `(last edited by ${ov.updated_by ?? "someone"}, ${ago(ov.updated_at)}. If you find it wrong or out of date, fix it with update_overview.)`);
+  }
+  if (latest) out.push("", `**Latest status update** (${latest.status.replace("_", " ")}, by ${latest.member_name}, ${ago(latest.created_at)}): ${latest.title}${latest.body ? `\n${clip(latest.body, 1200)}` : ""}`);
+  return out.join("\n");
+}
+
+export async function overviewForAi(m: Member) {
+  const [p, ups] = await Promise.all([getProject(m.project_id), listUpdates(m.project_id, undefined, 1)]);
+  return `# Project overview: ${p.name}\n\n` + overviewText(normOverview((p as any).overview), ups[0] ?? null, { full: true });
+}
+
 const E_COLS = "id, type, ref, text, member_id, token_id, created_at";
 
 /** Everything GET /api/projects/:id returns. */
@@ -1178,11 +1296,12 @@ export async function projectSnapshot(m: Member) {
   const pid = m.project_id;
   const [p, members] = await Promise.all([getProject(pid), listMembers(pid)]);
   const nm = names(members);
-  const [tasks, handoffs, repos, messages, pinnedRows, tokenRows, events] = await Promise.all([
+  const [tasks, handoffs, repos, messages, pinnedRows, tokenRows, events, updates] = await Promise.all([
     listTasks(pid, nm), listHandoffs(pid, { limit: 50 }, nm), listRepos(pid), listMessages(pid, { limit: 100 }, nm),
     sb.from("messages").select(M_COLS).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => check(r) as any[]),
     sb.from("api_tokens").select("id, member_id, label, last_used_at, last_tool, last_model, working_on, working_files, working_repo, working_since, expires_at").in("member_id", members.map((x) => x.id)).is("revoked_at", null).order("created_at").then((r) => check(r) as any[]),
     sb.from("events").select(E_COLS).eq("project_id", pid).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
+    listUpdates(pid, nm),
   ]);
   const { webhook_url, ...rest } = p;
   const everyone = messages.filter((x) => x.kind === "directive" && !x.to_member_id).map((x) => x.id);
@@ -1199,7 +1318,7 @@ export async function projectSnapshot(m: Member) {
     me: m, rev: Number(rest.rev ?? 0),
     project: { id: rest.id, name: rest.name, prd: rest.prd, prd_version: rest.prd_version, owner_id: rest.owner_id,
       rules: rest.rules ?? "", model_policy: rest.model_policy ?? "", frozen: !!rest.frozen, freeze_note: rest.freeze_note ?? null,
-      has_webhook: !!webhook_url, shared: !!rest.share_key, github_linked: !!rest.github_hook_key,
+      has_webhook: !!webhook_url, shared: !!rest.share_key, github_linked: !!rest.github_hook_key, overview: normOverview((rest as any).overview),
       ...(m.role === "leader" ? { webhook_url: webhook_url ?? "", share_key: rest.share_key ?? null, github_hook_key: rest.github_hook_key ?? null, github_hook_secret: (rest as any).github_hook_secret ?? null } : {}) },
     members: members.map((x) => ({ id: x.id, display_name: x.display_name, role: x.role, github_login: x.github_login ?? null,
       last_seen_at: x.last_seen_at ?? null, last_tool: x.last_tool ?? null, working_on: x.working_on ?? null,
@@ -1208,7 +1327,7 @@ export async function projectSnapshot(m: Member) {
       // One entry per connected terminal (API token). Never includes the token itself.
       terminals: tokenRows.filter((t) => t.member_id === x.id).map(({ member_id: _m, ...t }) => t) })),
     tasks: tasks.map(({ project_id: _p, ...t }) => ({ ...t, stale: !!abandonedNote(t, members) })),
-    handoffs, repos, messages, pinned: pinnedRows.map((r) => withNames(r, nm)),
+    handoffs, repos, messages, pinned: pinnedRows.map((r) => withNames(r, nm)), updates,
     events: events.map((e) => ({ ...e, member_name: e.member_id ? nm.get(e.member_id) ?? null : null, terminal: e.token_id ? labels.get(e.token_id) ?? null : null })),
   };
 }
@@ -1313,6 +1432,7 @@ export async function exportMarkdown(m: Member): Promise<{ name: string; markdow
     `# ${p.name}`, `Exported ${new Date().toISOString()} from Handoff Hub. PRD v${p.prd_version}.`,
     "", "## Team", ...members.map((x) => `- ${x.display_name} (${x.role})${x.github_login ? ` @${x.github_login}` : ""}`),
     ...(p.rules ? ["", "## Team rules", p.rules] : []), ...(p.model_policy ? ["", "## Model policy", p.model_policy] : []),
+    "", "## Project overview", overviewText(normOverview((p as any).overview), null, { full: true }),
     "", "## PRD", p.prd || "(none)",
     "", "## Repos", ...(repos.length ? repos.map((r) => `- **${r.name}**: ${r.url} (branch ${r.default_branch})${r.notes ? `\n  ${r.notes}` : ""}`) : ["(none)"]),
     "", "## Tasks", ...(tasks.length ? tasks.map((t) => taskFull(t) + `\n  assignee: ${t.assignee ?? "unassigned"}`) : ["(none)"]),
@@ -1339,7 +1459,7 @@ export function mentions(hay: unknown, needle: unknown): boolean {
  *  `markRead` advances the handoff, message and PRD read markers. */
 export async function buildContext(m: Member, opts: { markRead?: boolean; origin?: string; brief?: boolean } = {}) {
   const pid = m.project_id;
-  const [p, reads, members, repos] = await Promise.all([getProject(pid), getReads(m.id), listMembers(pid), listRepos(pid)]);
+  const [p, reads, members, repos, ups] = await Promise.all([getProject(pid), getReads(m.id), listMembers(pid), listRepos(pid), listUpdates(pid, undefined, 1)]);
   const nm = names(members);
   const [tasks, hs, recent, openRows, pinnedRows] = await Promise.all([
     listTasks(pid, nm), listHandoffs(pid, { limit: 12 }, nm), listMessages(pid, { limit: 40 }, nm),
@@ -1399,6 +1519,7 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     `- When you finish: POST ${t}/handoff with JSON {summary, decisions, rejected, in_progress, next_steps, gotchas, refs, files, affects, repo, tool}. Say what you did and WHY; affects = what it forces in other repos or on other people.`,
     `- Before editing: POST ${t}/status with JSON {working_on, files: ["path", ...], repo}; the reply warns you if a teammate is already in those files.`,
     `- Before re-deciding something or retrying an approach: GET ${t}/decisions?q=words (what was decided or rejected, and why).`,
+    `- Project overview: GET ${t}/overview for all of it. When you learn something it gets wrong or leaves out (stack, architecture, how to run it, conventions), POST ${t}/overview with JSON {summary?, stack?: [{name, kind, note}], architecture?, setup?, conventions?, glossary?}; only the fields you send change. A lead or teammate may ask for a status update: POST ${t}/update with JSON {status: on_track|at_risk|off_track|done, title, body}.`,
     `- Ask, answer or disagree: POST ${t}/message with JSON {body, kind: note|question|answer|dispute|verify|issue, to?: "name", reply_to?: id, task_id?, handoff_id?, code_ref?: "repo:path#L10-L20", code_snippet?}. Use kind issue for a bug or problem the team must not lose; point at the code with code_ref.`,
     `- Task status: POST ${t}/task with JSON {id, status: todo|doing|review|blocked}.`,
     `- Done with an instruction or a question addressed to you: POST ${t}/resolve with JSON {id, note}.`,
@@ -1409,6 +1530,7 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     `- When you finish: write_handoff. Say what you did and WHY, what you rejected, what is unfinished, the files you touched, and in affects what it forces in other repos or on other people.`,
     `- Before editing: set_status with what you are on and the files you will touch; it warns you if a teammate is already in them.`,
     `- Before re-deciding something or retrying an approach: get_decisions (what was decided or rejected, and why).`,
+    `- get_overview for the full project overview. When you learn something it gets wrong or leaves out (stack, architecture, how to run it, conventions), fix it with update_overview; only the fields you send change. post_update writes a status update when asked for one.`,
     `- post_message to ask (kind question), answer (reply_to the question id), dispute a handoff, or raise an issue (kind issue); set code_ref ("repo:path#L10-L20") when it is about specific code. read_messages for the whole discussion.`,
     `- update_task_status, claim_task and create_task for tasks; search_history for older handoffs.`,
     `- resolve_message with the id (and a short note) when you have done an instruction or settled a question addressed to you.`,
@@ -1431,6 +1553,7 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
       ...hinted.map((t) => `- task #${t.id} ${clip(t.title, 80)}: recommended model ${t.model_hint}`),
       "If you are not the recommended model for a task, say so to your user before starting it."] : []),
     ...(prdChanged ? [``, `**PRD changed since you last read it** (you saw v${reads.last_prd_version}, it is now v${p.prd_version}). Re-read it before continuing; earlier plans may be stale.`] : []),
+    "", "## Project overview (what it is, tech stack, how it fits together, how to run it)", overviewText(normOverview((p as any).overview), ups[0] ?? null),
     "", "## PRD", opts.brief && reads.last_prd_version >= p.prd_version ? `(v${p.prd_version}, unchanged since you last read it; left out in brief mode)` : (p.prd || "(none yet)"),
     "", "## Repos (where to push)",
     repos.length ? repos.map((r) => `- ${r.name}${r.frozen ? " [FROZEN: do not commit or push here]" : ""}: ${r.url} (branch ${r.default_branch})${r.notes ? ` - ${clip(r.notes, 400)}` : ""}`).join("\n") : "(none listed; ask your human where to push)",
@@ -1482,9 +1605,12 @@ export async function shareData(key: unknown) {
   const p = check(await sb.from("projects").select("*").eq("share_key", key).maybeSingle()) as Project | null;
   if (!p) return null;
   const members = await listMembers(p.id), nm = names(members);
-  const [tasks, repos, handoffs] = await Promise.all([listTasks(p.id, nm), listRepos(p.id), listHandoffs(p.id, { limit: 20 }, nm)]);
+  const [tasks, repos, handoffs, ups] = await Promise.all([listTasks(p.id, nm), listRepos(p.id), listHandoffs(p.id, { limit: 20 }, nm), listUpdates(p.id, nm, 5)]);
+  const ov = normOverview((p as any).overview);
   return {
     name: p.name, prd: p.prd, prd_version: p.prd_version, frozen: !!p.frozen,
+    overview: { summary: ov.summary, stack: ov.stack, architecture: ov.architecture, setup: ov.setup },
+    updates: ups.map((u: any) => ({ status: u.status as string, title: u.title as string, body: u.body as string, member_name: u.member_name as string, created_at: u.created_at as string })),
     members: members.map((x) => ({ name: x.display_name, role: x.role, working_on: x.working_on ?? null, last_seen_at: x.last_seen_at ?? null })),
     repos: repos.map((r: any) => ({ name: r.name, url: r.url })),
     tasks: tasks.map((t) => ({ id: t.id, title: t.title, status: t.status, priority: t.priority, assignee: t.assignee ?? null, repo: t.repo, waiting_on: (t.waiting_on ?? []).map((b) => b.id), links: (t.links ?? []).filter((l) => l.kind === "pr") })),

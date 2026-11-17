@@ -731,6 +731,37 @@ html.p-calm *,html.p-calm *:before,html.p-calm *:after{animation:none!important;
   .prow{flex-wrap:wrap;gap:8px 16px}
   .prow>.grow{flex:1 1 200px}
 }
+/* v0.10 overview */
+.ovhero{display:flex;gap:28px;align-items:flex-start;padding:26px 28px}
+.ovname{font-size:clamp(24px,3.2vw,34px);font-weight:400;letter-spacing:-.035em;margin:2px 0 10px;line-height:1.1}
+.ovsum{font-size:15.5px;line-height:1.6;margin:0;max-width:68ch;white-space:pre-wrap}
+.ovside{display:flex;flex-direction:column;gap:8px;flex:none;width:250px}
+.ovstat{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.02);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s}
+.ovstat:hover{background:rgba(255,255,255,.05)}.ovstat.static{cursor:default}.ovstat.static:hover{background:rgba(255,255,255,.02)}
+.ovstat b{display:block;font-weight:500}.ovstat .badge{display:inline-block;margin-bottom:2px}.ovstat .faint{display:block}
+.ovstat .ringwrap svg{width:44px;height:44px}
+.ovhelp .code pre{white-space:pre-wrap}
+.schips{display:flex;flex-wrap:wrap;gap:6px}
+.schip{--h:0;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border-radius:99px;font-size:12.5px;border:1px solid hsl(var(--h) 30% 60% / .28);background:hsl(var(--h) 30% 55% / .09);color:var(--fg);white-space:nowrap}
+.schip i{width:7px;height:7px;border-radius:50%;background:hsl(var(--h) 45% 62%)}
+.schip.plain{border-color:var(--line2);background:rgba(127,127,127,.06)}.schip.plain i{background:var(--mut)}
+.schip.sugg{cursor:pointer;border-style:dashed}.schip.sugg:hover,.schip.sugg:focus-visible{background:hsl(var(--h) 30% 55% / .18);outline:none}
+.schx{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:-5px;border:0;border-radius:50%;background:transparent;color:var(--mut);cursor:pointer}
+.sgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px 22px}
+.sgroup .lbl{margin-bottom:8px}
+.detbox{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;border:1px dashed var(--line2);background:var(--accsoft)}
+.skrow{display:grid;grid-template-columns:1fr 150px 2fr auto;gap:8px;align-items:center}
+.ovgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ovsec.empty-sec{border-style:dashed;background:transparent;box-shadow:none}
+.ovsec .md>:first-child{margin-top:0}
+.utl{list-style:none;margin:0;padding:0 0 0 18px;border-left:1px solid var(--line2);display:flex;flex-direction:column;gap:14px}
+.uitem{position:relative}
+.udot{position:absolute;left:-24.5px;top:16px;width:11px;height:11px;border-radius:50%;border:2px solid var(--bg);background:var(--s-done)}
+.s-at_risk .udot{background:var(--s-review)}.s-off_track .udot{background:var(--s-blocked)}.s-done .udot{background:var(--s-doing)}
+.ubody{padding:14px 16px;border-radius:18px;border:1px solid var(--line);background:linear-gradient(180deg,var(--panel2),var(--panel))}
+@media (max-width:860px){.ovhero{flex-direction:column;padding:20px}.ovside{width:100%;display:grid;grid-template-columns:1fr 1fr}.ovgrid{grid-template-columns:1fr}.skrow{grid-template-columns:1fr 1fr}.skrow>input:nth-child(3){grid-column:1/-1}}
+@media (max-width:520px){.ovside{grid-template-columns:1fr}}
+html.p-calm .ovhero.enter{animation:none}
 </style>
 </head>
 <body>
@@ -790,6 +821,7 @@ var ICON={
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   shield:'<path d="M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   box:'<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  compass:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
   more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
   cpu:'<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'
 };
@@ -904,12 +936,12 @@ function repoBase(d,name){
 var supa=window.supabase.createClient(CFG.url,CFG.anon);
 var qs=new URLSearchParams(location.search);
 /* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
-var TABS=["inbox","tasks","activity","live","prd","team","repos","connect","rules","project","settings"];
-var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",prd:"Plan",team:"Team",repos:"Repos",connect:"Connect AI",rules:"AI rules",project:"Project",settings:"Settings"};
+var TABS=["inbox","tasks","activity","live","overview","prd","team","repos","connect","rules","project","settings"];
+var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",overview:"Overview",prd:"Plan",team:"Team",repos:"Repos",connect:"Connect AI",rules:"AI rules",project:"Project",settings:"Settings"};
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
 var NAV=[[null,[["inbox","home","What needs you, and what changed"]]],
   ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
-  ["Project",[["prd","doc","What you are building"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
+  ["Project",[["overview","compass","What it is, the tech stack, and how it is going"],["prd","doc","What you are building"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
     ["connect","plug","One command per AI tool"],["rules","shield","What every AI must follow, freeze and pause"],["project","box","Name, team channel, export and delete"]]],
   ["You",[["settings","gear","Your preferences, notifications and security"]]]];
 var TAB_ICON={}, TAB_DESC={}; NAV.forEach(function(g){g[1].forEach(function(t){TAB_ICON[t[0]]=t[1];TAB_DESC[t[0]]=t[2]})});
@@ -919,7 +951,7 @@ var SET_SUBS=[["you","You"],["prefs","Preferences"],["notify","Notifications"],[
 /* these used to be Settings sections; they are pages of their own now */
 var MOVED={team:1,repos:1,connect:1,rules:1,project:1};
 /* old tab name -> [new tab, activity view or settings section] */
-var LEGACY={overview:["inbox"],home:["inbox"],timeline:["activity","handoffs"],discussion:["activity","chat"],chat:["activity","chat"],decisions:["activity","decisions"],
+var LEGACY={home:["inbox"],about:["overview"],stack:["overview"],updates:["overview"],timeline:["activity","handoffs"],discussion:["activity","chat"],chat:["activity","chat"],decisions:["activity","decisions"],
   files:["live"],control:["rules"],board:["tasks"],plan:["prd"]};
 /* First-visit tips: what this page is for, in three short lines. Dismissed per page (remembered in this browser). */
 var TIPS={
@@ -927,6 +959,7 @@ var TIPS={
   tasks:["Drag a card between columns to change its status. Click a card to open its details.","Assign tasks to people; their AI sees its own tasks when it checks in.","A task can wait on another one; AIs are told not to start it until then."],
   activity:["One feed for everything: handoffs AIs wrote, chat, questions, instructions and decisions.","Use the chips to narrow it down. Write @name to address one person's AI.","Click a handoff to open it beside the feed."],
   live:["Who is working right now, with which AI, on which files.","Two people on the same file shows up as a collision before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
+  overview:["A one-page picture of the project: what it is, the tech stack, how it fits together and how to run it.","Paste the prompt on this page to your AI and it fills everything in from the code. Every AI reads this page when it starts.","Post a status update now and then; draft one from the team's activity in one click."],
   prd:["The plan, or PRD, is the first thing every AI reads.","Write what you are building and what done looks like, in plain words.","Every save keeps a version, so you can always go back."],
   team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own AI under Connect AI."],
   repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every AI reads it before it starts."],
@@ -984,6 +1017,7 @@ function resetProject(){
   S.fl={data:null,loading:false,err:null,seq:0,q:"",touched:false,open:{},sel:null};
   S.prd={versions:null,loading:false,err:null,view:null};
   S.team={repoForm:false,repoEdit:null,rename:null,gh:null,invite:null};
+  S.ab={edit:null,stackEdit:false,rows:null,det:null,detFail:null,upForm:false,upDraft:null};
 }
 resetProject();
 
@@ -1285,7 +1319,7 @@ function homeView(){
 function projectView(){
   var d=S.data, L=d.me.role==="leader", p=d.project;
   var meM=memById(d,d.me.id)||{};
-  var body=({inbox:inboxTab,tasks:tasksTab,activity:activityTab,live:liveTab,prd:prdTab,settings:settingsTab,connect:connectTab,
+  var body=({inbox:inboxTab,tasks:tasksTab,activity:activityTab,live:liveTab,overview:overviewTab,prd:prdTab,settings:settingsTab,connect:connectTab,
     team:function(d,L){return teamTab(d,L,"team")},repos:function(d,L){return teamTab(d,L,"repos")},project:function(d,L){return teamTab(d,L,"project")},
     rules:function(d,L){return controlTab(d,L,"rules")}})[S.tab]||inboxTab;
   var frozenRepos=d.repos.filter(function(r){return r.frozen}).map(function(r){return r.name});
@@ -1561,7 +1595,7 @@ function attentionRows(d){
   rows.sort(function(a,b){return a.rank-b.rank});
   return rows;
 }
-var EV_TAB={handoff:"timeline",message:"activity",task_created:"tasks",task_status:"tasks",task_assigned:"tasks",prd_updated:"prd",member_joined:"team",member_left:"team",repo_added:"repos"};
+var EV_TAB={handoff:"timeline",message:"activity",task_created:"tasks",task_status:"tasks",task_assigned:"tasks",prd_updated:"prd",overview_updated:"overview",update_posted:"overview",member_joined:"team",member_left:"team",repo_added:"repos"};
 function activity(d){
   if(!d.events.length) return h("p",{class:"mut",style:"margin:0"},"Nothing has happened yet. Activity from every teammate and AI shows up here.");
   var list=S.ov.allEv?d.events:d.events.slice(0,12);
@@ -2216,6 +2250,231 @@ function prdTab(d,L){
     }},"Save PRD"),state,h("span",{class:"faint mono"},"# headings, - lists, **bold**")),
     h("div",null,h("h2",{class:"sh"},"Preview"),preview),
     prdVersions(d,L,function(v){ta.value=v.prd;ta.dispatchEvent(new Event("input"));ta.scrollIntoView({block:"center"});toast("Version "+v.version+" is in the editor. Save to make it current.")}));
+}
+
+/* ---------- project overview: what it is, tech stack, how it fits together, status updates ---------- */
+var OV_SECS=[["architecture","How it fits together","The parts of the system and how they talk: services, folders, data flow, where things live.","e.g.\n- web/: Next.js app, talks to the API over REST\n- api/: Hono server on Vercel, Postgres through Supabase\n- Auth: GitHub sign-in through Supabase"],
+  ["setup","How to run it","Install, environment variables (names only, never values), commands, tests.","e.g.\n1. npm install\n2. Copy .env.example to .env.local and fill in SUPABASE_URL\n3. npm run dev, then open localhost:3000\n4. npm test before every PR"],
+  ["conventions","Conventions","Code style, branches and commits, patterns to follow or avoid.","e.g.\n- One feature branch per task, named HH-12-short-name\n- No new dependencies without asking in chat\n- Server code never trusts the client"],
+  ["glossary","Glossary","Project words and what they mean, one per line.","e.g.\n- **Handoff**: the note an AI writes at the end of a session\n- **Lead**: a project leader"]];
+var STACK_KINDS=[["language","Languages"],["frontend","Frontend"],["backend","Backend"],["database","Data"],["infra","Hosting and infra"],["ai","AI"],["testing","Testing"],["tooling","Tooling"],["other","Other"]];
+var KIND_HUE={language:210,frontend:265,backend:160,database:28,infra:190,ai:340,testing:95,tooling:12,other:0};
+var UP_STATUS=[["on_track","On track","b-ok"],["at_risk","At risk","b-review"],["off_track","Off track","b-blocked"],["done","Done","b-q"]];
+function upMeta(s){for(var i=0;i<UP_STATUS.length;i++)if(UP_STATUS[i][0]===s)return UP_STATUS[i];return UP_STATUS[0]}
+function ovOf(d){var o=d.project.overview||{};return {summary:o.summary||"",architecture:o.architecture||"",setup:o.setup||"",conventions:o.conventions||"",glossary:o.glossary||"",stack:Array.isArray(o.stack)?o.stack:[],updated_at:o.updated_at||null,updated_by:o.updated_by||null}}
+function ovSave(patch,msg,after){act(function(){return api("/projects/"+S.pid+"/overview",{method:"PATCH",body:patch})},msg||"Overview saved",after)}
+
+/* Tech stack detection from the repos' file trees (already used by Live) and their package.json / requirements.txt. */
+var DET_FILES=[[/(^|\/)package\.json$/,"Node.js","tooling"],[/(^|\/)tsconfig[\w.-]*\.json$|\.tsx?$/,"TypeScript","language"],[/\.jsx?$|\.mjs$/,"JavaScript","language"],
+  [/(^|\/)next\.config\.\w+$/,"Next.js","frontend"],[/(^|\/)vite\.config\.\w+$/,"Vite","tooling"],[/(^|\/)nuxt\.config\.\w+$/,"Nuxt","frontend"],[/(^|\/)svelte\.config\.\w+$|\.svelte$/,"Svelte","frontend"],
+  [/\.vue$/,"Vue","frontend"],[/(^|\/)angular\.json$/,"Angular","frontend"],[/(^|\/)astro\.config\.\w+$/,"Astro","frontend"],[/(^|\/)tailwind\.config\.\w+$/,"Tailwind CSS","frontend"],
+  [/(^|\/)(requirements[\w-]*\.txt|pyproject\.toml|setup\.py|Pipfile)$|\.py$/,"Python","language"],[/(^|\/)manage\.py$/,"Django","backend"],[/\.ipynb$/,"Jupyter","tooling"],
+  [/(^|\/)go\.mod$/,"Go","language"],[/(^|\/)Cargo\.toml$/,"Rust","language"],[/(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,"Java / JVM","language"],[/\.kt$/,"Kotlin","language"],
+  [/(^|\/)Gemfile$/,"Ruby","language"],[/(^|\/)composer\.json$/,"PHP","language"],[/\.cs$|\.csproj$/,"C#","language"],[/\.swift$|(^|\/)Package\.swift$/,"Swift","language"],
+  [/(^|\/)pubspec\.yaml$/,"Flutter","frontend"],[/\.(cpp|cc|hpp)$/,"C++","language"],[/(^|\/)CMakeLists\.txt$/,"CMake","tooling"],
+  [/(^|\/)Dockerfile$/,"Docker","infra"],[/(^|\/)(docker-)?compose\.ya?ml$/,"Docker Compose","infra"],[/^\.github\/workflows\//,"GitHub Actions","infra"],
+  [/(^|\/)vercel\.json$/,"Vercel","infra"],[/(^|\/)netlify\.toml$/,"Netlify","infra"],[/(^|\/)firebase\.json$/,"Firebase","infra"],[/(^|\/)wrangler\.toml$/,"Cloudflare Workers","infra"],[/(^|\/)fly\.toml$/,"Fly.io","infra"],
+  [/\.tf$/,"Terraform","infra"],[/^supabase\//,"Supabase","database"],[/(^|\/)schema\.prisma$/,"Prisma","database"],[/\.sql$/,"SQL","database"],
+  [/(^|\/)playwright\.config\.\w+$/,"Playwright","testing"],[/(^|\/)jest\.config\.\w+$/,"Jest","testing"],[/(^|\/)vitest\.config\.\w+$/,"Vitest","testing"],[/(^|\/)(pytest\.ini|conftest\.py)$/,"pytest","testing"],
+  [/(^|\/)\.eslintrc|(^|\/)eslint\.config\.\w+$/,"ESLint","tooling"],[/(^|\/)biome\.json$/,"Biome","tooling"]];
+var DET_NPM={react:["React","frontend"],"react-native":["React Native","frontend"],expo:["Expo","frontend"],next:["Next.js","frontend"],vue:["Vue","frontend"],svelte:["Svelte","frontend"],
+  "@angular/core":["Angular","frontend"],"solid-js":["Solid","frontend"],tailwindcss:["Tailwind CSS","frontend"],three:["Three.js","frontend"],electron:["Electron","frontend"],
+  express:["Express","backend"],hono:["Hono","backend"],fastify:["Fastify","backend"],koa:["Koa","backend"],"@nestjs/core":["NestJS","backend"],"socket.io":["Socket.IO","backend"],
+  "@trpc/server":["tRPC","backend"],graphql:["GraphQL","backend"],zod:["Zod","tooling"],"@supabase/supabase-js":["Supabase","database"],"@prisma/client":["Prisma","database"],prisma:["Prisma","database"],
+  "drizzle-orm":["Drizzle","database"],mongoose:["MongoDB","database"],mongodb:["MongoDB","database"],pg:["PostgreSQL","database"],redis:["Redis","database"],ioredis:["Redis","database"],
+  firebase:["Firebase","infra"],stripe:["Stripe","backend"],openai:["OpenAI API","ai"],"@anthropic-ai/sdk":["Claude API","ai"],langchain:["LangChain","ai"],"@modelcontextprotocol/sdk":["MCP","ai"],
+  ai:["Vercel AI SDK","ai"],jest:["Jest","testing"],vitest:["Vitest","testing"],"@playwright/test":["Playwright","testing"],cypress:["Cypress","testing"],typescript:["TypeScript","language"],vite:["Vite","tooling"]};
+var DET_PY={django:["Django","backend"],flask:["Flask","backend"],fastapi:["FastAPI","backend"],streamlit:["Streamlit","frontend"],torch:["PyTorch","ai"],tensorflow:["TensorFlow","ai"],
+  numpy:["NumPy","tooling"],pandas:["pandas","tooling"],"scikit-learn":["scikit-learn","ai"],openai:["OpenAI API","ai"],anthropic:["Claude API","ai"],langchain:["LangChain","ai"],
+  sqlalchemy:["SQLAlchemy","database"],psycopg2:["PostgreSQL","database"],"psycopg2-binary":["PostgreSQL","database"],pytest:["pytest","testing"],opencv:["OpenCV","ai"],"opencv-python":["OpenCV","ai"]};
+function ghRaw(r,path){
+  var g=ghRepoPath(r); if(!g) return Promise.resolve(null);
+  var tok=ghToken(), hd={accept:"application/vnd.github.raw+json"}; if(tok) hd.authorization="Bearer "+tok;
+  return fetch("https://api.github.com/repos/"+encodeURIComponent(g[0])+"/"+encodeURIComponent(g[1])+"/contents/"+path.split("/").map(encodeURIComponent).join("/")+"?ref="+encodeURIComponent((r&&r.default_branch)||"main"),{headers:hd})
+    .then(function(res){return res.ok?res.text():null},function(){return null});
+}
+function detectStack(d){
+  var A=S.ab, gh=d.repos.filter(function(r){return ghRepoPath(r)});
+  if(!gh.length){toast("Add a GitHub repo on the Repos page first; the stack is read from its files.",true);return}
+  A.det="loading"; render();
+  gh.forEach(function(r){ghTree(r)});
+  var tries=0;
+  (function wait(){
+    var sts=gh.map(function(r){return TREES[treeKey(r)]||{status:"loading"}});
+    if(sts.some(function(s){return s.status==="loading"})&&tries++<40){setTimeout(wait,300);return}
+    var found={}, order=[], jobs=[];
+    function add(name,kind,why){var k=name.toLowerCase();if(!found[k]){found[k]={name:name,kind:kind,note:""};order.push(k)}if(why&&found[k].why==null)found[k].why=why}
+    gh.forEach(function(r,i){
+      var st=sts[i]; if(st.status!=="ok") return;
+      var paths=st.paths||[];
+      DET_FILES.forEach(function(rule){for(var j=0;j<paths.length;j++){if(rule[0].test(paths[j])){add(rule[1],rule[2],r.name);break}}});
+      var pkgs=paths.filter(function(p){return /(^|\/)package\.json$/.test(p)&&p.indexOf("node_modules/")<0}).slice(0,4);
+      var reqs=paths.filter(function(p){return /(^|\/)(requirements[\w-]*\.txt|pyproject\.toml)$/.test(p)}).slice(0,3);
+      pkgs.forEach(function(p){jobs.push(ghRaw(r,p).then(function(t){
+        try{var j=JSON.parse(t||"{}"),deps=Object.assign({},j.dependencies||{},j.devDependencies||{});Object.keys(deps).forEach(function(n){var hit=DET_NPM[n];if(hit)add(hit[0],hit[1],r.name)})}catch(e){}
+      }))});
+      reqs.forEach(function(p){jobs.push(ghRaw(r,p).then(function(t){
+        String(t||"").toLowerCase().split(/[\n"',\[\]]+/).forEach(function(line){var n=line.trim().split(/[<>=~!; \[]/)[0];var hit=DET_PY[n];if(hit)add(hit[0],hit[1],r.name)});
+      }))});
+    });
+    Promise.all(jobs).then(function(){
+      if(found.typescript) delete found.javascript;
+      var have={}; ovOf(S.data||d).stack.forEach(function(s){have[String(s.name).toLowerCase()]=1});
+      A.det=order.filter(function(k){return found[k]&&!have[k]}).map(function(k){return found[k]});
+      A.detFail=sts.filter(function(s){return s.status==="fail"}).map(function(s){return s.err}).filter(Boolean)[0]||null;
+      render();
+    });
+  })();
+}
+
+function aiPrompt(d){
+  return "Read this codebase and fill in the Handoff Hub project overview for "+(d.project.name||"this project")+". Use the update_overview tool (or POST to /t/<your-token>/overview as JSON if you have no MCP). Fill: summary (2-4 sentences: what it is, who it is for, what state it is in), stack (every language, framework, database, hosting and AI service, each with kind and a one-line note on what it is used for), architecture (how the parts fit together, with folder names), setup (how to run it locally: commands and env var NAMES only, never values), conventions (branches, commits, code style you can see), and glossary (project words). Write for a new teammate. Be accurate: only what the code shows.";
+}
+function ovMeter(ov){
+  var parts=[["summary",!!ov.summary.trim()],["stack",ov.stack.length>0]].concat(OV_SECS.map(function(s){return [s[0],!!ov[s[0]].trim()]}));
+  return [parts.filter(function(p){return p[1]}).length,parts.length];
+}
+function stackChip(s,onx){
+  var c=h("span",{class:"schip",title:s.note||""},h("i",{"aria-hidden":"true"}),h("span",null,s.name),onx?h("button",{class:"schx","aria-label":"Remove "+s.name,onclick:onx},svg(ICON.x,11)):null);
+  c.style.setProperty("--h",String(KIND_HUE[s.kind]==null?0:KIND_HUE[s.kind])); if(s.kind==="other") c.classList.add("plain");
+  return c;
+}
+function stackView(d,ov){
+  var A=S.ab;
+  if(A.stackEdit) return stackEditor(d,ov);
+  var groups=STACK_KINDS.map(function(k){return [k,ov.stack.filter(function(s){return s.kind===k[0]})]}).filter(function(g){return g[1].length});
+  var det=A.det;
+  return h("section",{class:"panel stack",id:"ov-stack","aria-label":"Tech stack"},
+    h("div",{class:"row"},h("b",{class:"grow",style:"font-size:15px"},"Tech stack"),
+      h("button",{class:"btn sm","data-k":"ov-detect",disabled:det==="loading",onclick:function(){detectStack(d)}},svg(ICON.spark,13),det==="loading"?"Reading repos…":"Detect from repos"),
+      h("button",{class:"btn sm","data-k":"ov-stack-edit",onclick:function(){A.stackEdit=true;A.rows=ov.stack.map(function(s){return {name:s.name,kind:s.kind,note:s.note||""}});render()}},ov.stack.length?"Edit":"Add by hand")),
+    groups.length?h("div",{class:"sgroups"},groups.map(function(g){
+      return h("div",{class:"sgroup"},h("div",{class:"lbl"},g[0][1]),h("div",{class:"schips"},g[1].map(function(s){return stackChip(s)})));
+    })):h("p",{class:"mut",style:"margin:0"},"No stack listed yet. Detect it from your GitHub repos, add it by hand, or ask your AI to fill it in."),
+    Array.isArray(det)?h("div",{class:"detbox"},
+      det.length?[h("div",{class:"row"},h("span",{class:"grow small"},h("b",null,"Found in your repos: "),"click one to add it, or add them all."),
+          h("button",{class:"btn primary sm",onclick:function(){var all=ov.stack.concat(det.map(function(x){return {name:x.name,kind:x.kind,note:""}}));ovSave({stack:all},det.length+" added to the stack",function(){A.det=null})}},"Add all "+det.length),
+          h("button",{class:"btn ghost sm",onclick:function(){A.det=null;render()}},"Dismiss")),
+        h("div",{class:"schips"},det.map(function(x){var c=stackChip(x);c.classList.add("sugg");c.setAttribute("role","button");c.setAttribute("tabindex","0");
+          var addOne=function(){ovSave({stack:ov.stack.concat([{name:x.name,kind:x.kind,note:""}])},x.name+" added",function(){A.det=A.det.filter(function(y){return y!==x})})};
+          c.addEventListener("click",addOne);c.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();addOne()}});return c}))]
+      :h("div",{class:"row"},h("span",{class:"grow small mut"},A.detFail?"Could not read a repo: "+A.detFail+".":"Nothing new found: everything detected is already listed."),h("button",{class:"btn ghost sm",onclick:function(){A.det=null;render()}},"OK"))):null);
+}
+function stackEditor(d,ov){
+  var A=S.ab, rows=A.rows||[];
+  function row(r,i){
+    var name=h("input",{class:"field",maxlength:"40",placeholder:"e.g. React","aria-label":"Name","data-k":"sk-n"+i,value:r.name});
+    var kind=h("select",{class:"field","aria-label":"Kind","data-k":"sk-k"+i},STACK_KINDS.map(function(k){return h("option",{value:k[0],selected:k[0]===r.kind},k[1])}));
+    var note=h("input",{class:"field",maxlength:"120",placeholder:"What it is used for (optional)","aria-label":"Note","data-k":"sk-o"+i,value:r.note||""});
+    name.addEventListener("input",function(){r.name=name.value}); kind.addEventListener("change",function(){r.kind=kind.value}); note.addEventListener("input",function(){r.note=note.value});
+    return h("div",{class:"skrow"},name,kind,note,h("button",{class:"btn ghost sm","aria-label":"Remove row",onclick:function(){rows.splice(i,1);render()}},svg(ICON.x,13)));
+  }
+  return h("section",{class:"panel stack",id:"ov-stack","aria-label":"Edit tech stack"},
+    h("b",{style:"font-size:15px"},"Edit the tech stack"),
+    rows.length?h("div",{class:"stack",style:"gap:8px"},rows.map(row)):h("p",{class:"mut",style:"margin:0"},"No items. Add one below."),
+    h("div",{class:"row"},
+      h("button",{class:"btn sm","data-k":"sk-add",onclick:function(){rows.push({name:"",kind:"frontend",note:""});S.focusK="sk-n"+(rows.length-1);render()}},svg(ICON.plus,13),"Add a row"),
+      h("span",{class:"grow"}),
+      h("button",{class:"btn ghost",onclick:function(){A.stackEdit=false;A.rows=null;render()}},"Cancel"),
+      h("button",{class:"btn primary",onclick:function(){
+        var list=rows.filter(function(r){return String(r.name||"").trim()}).map(function(r){return {name:r.name.trim(),kind:r.kind,note:String(r.note||"").trim()}});
+        ovSave({stack:list},"Tech stack saved",function(){A.stackEdit=false;A.rows=null});
+      }},"Save stack")));
+}
+function ovSection(d,ov,sec){
+  var A=S.ab, key=sec[0], val=ov[key];
+  if(A.edit===key){
+    var ta=h("textarea",{class:"field",rows:"9","data-k":"ovt-"+key,maxlength:key==="architecture"?"6000":"4000",placeholder:sec[3]},val);
+    return h("section",{class:"panel stack ovsec",id:"ov-"+key},
+      h("b",null,sec[1]),h("div",{class:"hint",style:"margin-top:-6px"},sec[2]+" Markdown works: # headings, - lists, **bold**."),ta,
+      h("div",{class:"row"},h("span",{class:"grow"}),h("button",{class:"btn ghost",onclick:function(){A.edit=null;render()}},"Cancel"),
+        h("button",{class:"btn primary",onclick:function(){var p={};p[key]=ta.value;ovSave(p,sec[1]+" saved",function(){ta.value=ta.defaultValue;A.edit=null})}},"Save")));
+  }
+  return h("section",{class:"panel ovsec"+(val?"":" empty-sec"),id:"ov-"+key},
+    h("div",{class:"row",style:"margin-bottom:"+(val?"10px":"4px")},h("b",{class:"grow"},sec[1]),
+      h("button",{class:"btn ghost sm","data-k":"ove-"+key,onclick:function(){A.edit=key;S.focusK="ovt-"+key;render()}},val?"Edit":"Write it")),
+    val?md(val):h("p",{class:"mut small",style:"margin:0"},sec[2]));
+}
+function draftUpdate(d){
+  var ups=d.updates||[], since=ups.length?new Date(ups[0].created_at).getTime():Date.now()-7*86400000;
+  var after=function(x){return new Date(x.updated_at||x.created_at).getTime()>since};
+  var done=d.tasks.filter(function(t){return t.status==="done"&&after(t)}), doing=d.tasks.filter(function(t){return t.status==="doing"}),
+      blocked=d.tasks.filter(function(t){return t.status==="blocked"}), hs=d.handoffs.filter(after).slice(0,8),
+      issues=d.messages.filter(openIssue).slice(0,5);
+  var L=[];
+  if(done.length) L.push("Shipped:",done.slice(0,10).map(function(t){return "- #"+t.id+" "+t.title}).join("\n"),"");
+  if(doing.length) L.push("In progress:",doing.slice(0,10).map(function(t){var m=memById(d,t.assignee_id);return "- #"+t.id+" "+t.title+(m?" ("+m.display_name+")":"")}).join("\n"),"");
+  if(blocked.length||issues.length) L.push("Risks and blockers:",blocked.map(function(t){return "- blocked: #"+t.id+" "+t.title}).concat(issues.map(function(m){return "- issue: "+cut(m.body,120)})).join("\n"),"");
+  if(hs.length) L.push("From the handoffs:",hs.map(function(x){return "- "+x.member_name+": "+cut(x.summary,140)}).join("\n"),"");
+  L.push("Next:","- ");
+  var st=blocked.length>2||issues.length>3?"at_risk":"on_track";
+  var title=done.length?done.length+(done.length===1?" task":" tasks")+" shipped"+(doing.length?", "+doing.length+" in progress":""):doing.length?doing.length+" tasks in progress":"Status update";
+  return {status:st,title:title,body:L.join("\n").trim()};
+}
+function updatesView(d,L){
+  var A=S.ab, ups=d.updates||[];
+  var form=null;
+  if(A.upForm){
+    var dr=A.upDraft||{status:"on_track",title:"",body:""};
+    var title=h("input",{class:"field",maxlength:"160",placeholder:"One line: where the project stands","data-k":"up-title",value:dr.title});
+    var body=h("textarea",{class:"field",rows:"9","data-k":"up-body",maxlength:"6000",placeholder:"Shipped, in progress, risks and blockers, next"},dr.body);
+    form=h("section",{class:"panel stack",id:"upform","aria-label":"Post a status update"},
+      h("div",{class:"row"},h("b",{class:"grow"},"New status update"),
+        h("button",{class:"btn sm","data-k":"up-draft",onclick:function(){var x=draftUpdate(d);A.upDraft=x;title.value=x.title;body.value=x.body;title.defaultValue="";body.defaultValue="";render();toast("Drafted from tasks and handoffs since the last update. Edit it before posting.")}},svg(ICON.spark,13),"Draft from activity")),
+      seg("Status",UP_STATUS.map(function(s){return [s[0],s[1]]}),dr.status,function(v){dr.status=v;A.upDraft=dr;render()}),
+      F("Headline",title),F("Details",body,"Markdown works. Teammates, the share page and every AI see the latest update."),
+      h("div",{class:"row"},h("span",{class:"grow"}),h("button",{class:"btn ghost",onclick:function(){A.upForm=false;A.upDraft=null;render()}},"Cancel"),
+        h("button",{class:"btn primary",onclick:function(){
+          var t=title.value.trim(); if(!t){title.focus();return}
+          act(function(){return api("/projects/"+S.pid+"/updates",{method:"POST",body:{status:dr.status,title:t,body:body.value}})},"Update posted",function(){title.value=title.defaultValue;body.value=body.defaultValue;A.upForm=false;A.upDraft=null});
+        }},"Post update")));
+  }
+  var list=ups.length?h("ol",{class:"utl"},ups.map(function(u){
+    var mt=upMeta(u.status), mine=u.member_id===d.me.id;
+    return h("li",{class:"uitem s-"+u.status},h("span",{class:"udot","aria-hidden":"true"}),
+      h("div",{class:"ubody"},
+        h("div",{class:"row",style:"gap:8px"},h("span",{class:"badge "+mt[2]},mt[1]),h("span",{class:"faint small grow"},u.member_name+" · "+ago(u.created_at)),
+          (mine||L)?confirmBtn("upd-"+u.id,"Delete","Delete this update?","Delete",function(){act(function(){return api("/projects/"+S.pid+"/updates/"+u.id,{method:"DELETE"})},"Update deleted")}):null),
+        h("b",{style:"display:block;margin-top:6px"},u.title),
+        u.body?h("div",{style:"margin-top:6px"},md(u.body)):null));
+  })):(A.upForm?null:h("div",{class:"empty"},h("b",null,"No status updates yet"),"A short post on where the project stands: what shipped, what is at risk, what is next. Draft one from the team's activity in one click."));
+  return h("div",{class:"stack",id:"ov-updates"},
+    h("div",{class:"row"},h("h2",{class:"sh grow",style:"margin:0"},"Status updates"),
+      A.upForm?null:h("button",{class:"btn primary sm","data-k":"up-new",onclick:function(){A.upForm=true;A.upDraft=null;S.focusK="up-title";render()}},svg(ICON.plus,13),"New update")),
+    form,list);
+}
+function overviewTab(d,L){
+  var A=S.ab, ov=ovOf(d), p=d.project, m=ovMeter(ov), ups=d.updates||[], last=ups[0];
+  var total=d.tasks.length, done=d.tasks.filter(function(t){return t.status==="done"}).length, pct=total?Math.round(done/total*100):0;
+  var sumEl;
+  if(A.edit==="summary"){
+    var ta=h("textarea",{class:"field",rows:"4","data-k":"ovt-summary",maxlength:"1500",placeholder:"e.g. A shared log for teams where everyone codes with a different AI. Built for student hackathon teams. Working beta; GitHub sign-in and the MCP server are done, billing is not started."},ov.summary);
+    sumEl=h("div",{class:"stack",style:"gap:10px"},ta,h("div",{class:"row"},h("span",{class:"hint grow"},"2 to 4 sentences: what it is, who it is for, what state it is in."),
+      h("button",{class:"btn ghost sm",onclick:function(){A.edit=null;render()}},"Cancel"),
+      h("button",{class:"btn primary sm",onclick:function(){ovSave({summary:ta.value},"Summary saved",function(){ta.value=ta.defaultValue;A.edit=null})}},"Save")));
+  } else sumEl=h("div",null,ov.summary?h("p",{class:"ovsum"},ov.summary):h("p",{class:"ovsum mut"},"What is this project, who is it for, and where does it stand? Write it in a few sentences, or let your AI write it."),
+    h("button",{class:"btn ghost sm","data-k":"ove-summary",style:"margin-top:8px",onclick:function(){A.edit="summary";S.focusK="ovt-summary";render()}},ov.summary?"Edit":"Write it"));
+  var mt=last?upMeta(last.status):null;
+  var hero=h("section",{class:"panel ovhero"+(S.fresh?" enter":"")},
+    h("div",{style:"min-width:0;flex:1"},h("p",{class:"eyebrow"},"About this project"),h("h2",{class:"ovname"},p.name),sumEl,
+      ov.stack.length&&A.edit!=="summary"?h("div",{class:"schips",style:"margin-top:14px"},ov.stack.slice(0,10).map(function(s){return stackChip(s)}),ov.stack.length>10?h("span",{class:"faint small"},"+"+(ov.stack.length-10)+" more"):null):null),
+    h("div",{class:"ovside"},
+      h("button",{class:"ovstat",onclick:function(){go("tasks")},"aria-label":"Tasks done: "+pct+" percent"},h("div",{class:"ringwrap"},ring(pct)),h("div",null,h("b",null,pct+"%"),h("span",{class:"faint small"},total?done+" of "+total+" tasks":"no tasks yet"))),
+      h("button",{class:"ovstat",onclick:function(){S.scrollTo="ov-updates";render()}},h("span",{class:"tico lg","aria-hidden":"true"},svg(ICON.flag,18)),
+        h("div",null,mt?h("span",{class:"badge "+mt[2]},mt[1]):h("b",null,"No update"),h("span",{class:"faint small"},last?"latest update, "+ago(last.created_at):"post the first one below"))),
+      h("div",{class:"ovstat static"},h("span",{class:"tico lg","aria-hidden":"true"},svg(ICON.users,18)),h("div",null,h("b",null,d.members.length+(d.members.length===1?" person":" people")),h("span",{class:"faint small"},d.repos.length+(d.repos.length===1?" repo":" repos")+" · "+d.handoffs.length+" handoffs")))));
+  var fill=h("span",{class:"pfill"}); fill.style.width=Math.round(m[0]/m[1]*100)+"%";
+  var helper=m[0]<m[1]?h("section",{class:"panel stack ovhelp"},
+    h("div",{class:"row"},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,14)),h("b",{class:"grow"},m[0]?"Finish the overview":"Let your AI write the overview"),h("span",{class:"faint small"},m[0]+" of "+m[1]+" parts filled")),
+    h("div",{class:"ptrack","aria-hidden":"true"},fill),
+    h("p",{class:"mut",style:"margin:0"},"Your AI has already read the code. Paste this to it and it fills in everything below by itself. Every teammate's AI then reads the overview at the start of each session."),
+    codeBlock(aiPrompt(d))):null;
+  return h("div",{class:"stack",style:"gap:18px"},
+    hero,helper,
+    stackView(d,ov),
+    h("div",{class:"ovgrid"},OV_SECS.map(function(s){return ovSection(d,ov,s)})),
+    updatesView(d,L),
+    h("p",{class:"faint small",style:"margin:0"},(ov.updated_at?"Last edited by "+(ov.updated_by||"someone")+", "+ago(ov.updated_at)+". ":"")+"Anyone on the team, and their AIs, can edit this page. Every AI reads it at the start of a session."));
 }
 
 /* ---------- team + settings ---------- */
@@ -2966,7 +3225,7 @@ function modalBox(){
 
 /* ---------- command palette + shortcuts ---------- */
 var ovl=null, gPending=0;
-var GKEYS={i:"inbox",o:"inbox",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
+var GKEYS={i:"inbox",o:"overview",u:"overview",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
 var TOUR=[
   ["spark","Welcome to Handoff Hub","Everyone on your team uses their own AI: Claude, Codex, Gemini, Cursor. Handoff Hub is the shared notebook all of them read and write, so nobody has to re-explain the project.",[["You + your AI"],["Handoff Hub",1],["Teammate + their AI"]],null],
   ["doc","1. Write the plan","The plan (PRD) says what you are building. Every AI reads it before it starts working, so keep it short and plain.",[["Plan"],["every AI reads it first",1]],"prd"],
@@ -3006,6 +3265,8 @@ function palCmds(){
   TABS.forEach(function(t){out.push(["Go to "+TAB_NAME[t],function(){go(t)}])});
   ACT_VIEWS.forEach(function(v){if(v[0]!=="all")out.push(["Activity: "+v[1],function(){go("activity",v[0])}])});
   SET_SUBS.forEach(function(v){if(L||v[0]!=="integrations")out.push(["Settings: "+v[1],function(){go("settings",v[0])}])});
+  out.push(["Post a status update",function(){S.ab.upForm=true;S.ab.upDraft=null;S.focusK="up-title";S.scrollTo="upform";go("overview")}]);
+  out.push(["Detect the tech stack from repos",function(){go("overview");detectStack(S.data)}]);
   out.push(["New task",function(){S.tk.form=true;S.tk.edit=null;S.tk.imp=false;S.focusK="tn-title";go("tasks")}]);
   out.push(["New message",function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}]);
   out.push(["Ask a question",function(){S.ds.kind="question";S.focusK="ch-body";go("activity","chat")}]);
@@ -3054,7 +3315,7 @@ function drawOvl(){
     box=h("div",{class:"palbox",role:"dialog","aria-modal":"true","aria-label":"Command palette"},inp,list);
     fill(); first=inp;
   } else {
-    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, p plan, m team, e repos, n connect AI, r AI rules, j project, s settings. Also h handoffs, c chat, d decisions"],[["Esc"],"Close the detail panel"],
+    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, o overview, p plan, m team, e repos, n connect AI, r AI rules, j project, s settings. Also h handoffs, c chat, d decisions"],[["Esc"],"Close the detail panel"],
       [["Enter"],"Send a chat message or instruction"],[["Shift","Enter"],"New line in a message"],[["Ctrl","Enter"],"Post a reply"],[["Esc"],"Close this window"]];
     first=h("button",{class:"btn sm",onclick:closeOvl},"Close");
     box=h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Keyboard shortcuts"},

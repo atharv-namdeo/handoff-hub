@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -232,6 +232,27 @@ app.get("/t/:token/guard", async (c) => {
   return c.text(await pushGuard(m, c.req.query("remote")));
 });
 
+// The project overview: read it all, or fix the parts that are wrong (only the fields sent change).
+app.get("/t/:token/overview", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.text(await overviewForAi(m));
+});
+app.post("/t/:token/overview", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => null);
+  if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "send JSON {summary?, stack?: [{name, kind, note}], architecture?, setup?, conventions?, glossary?}" }, 400);
+  return c.json(await updateOverview(m, b, "ai"));
+});
+app.post("/t/:token/update", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await jsonOrText(c, "title");
+  if (!b) return c.json({ error: "send JSON {status: on_track|at_risk|off_track|done, title, body}" }, 400);
+  return c.json(await postUpdate(m, b, "ai"));
+});
+
 app.get("/t/:token/decisions", async (c) => {
   const m = await tokenMember(c, "tq", 30);
   if (isResp(m)) return m;
@@ -297,6 +318,9 @@ app.post("/api/projects/:id/webhook/test", leader((m) => testWebhook(m)));
 app.delete("/api/projects/:id", member((m) => deleteProject(m))); // owner only, enforced in deleteProject
 
 app.put("/api/projects/:id/prd", leader(async (m, c) => updatePrd(m, (await body(c)).prd ?? "")));
+app.patch("/api/projects/:id/overview", member(async (m, c) => updateOverview(m, await body(c))));
+app.post("/api/projects/:id/updates", member(async (m, c) => postUpdate(m, await body(c))));
+app.delete("/api/projects/:id/updates/:uid", member((m, c) => deleteUpdate(m, c.req.param("uid"))));
 app.get("/api/projects/:id/prd/versions", member((m) => prdVersions(m.project_id)));
 app.get("/api/projects/:id/prd/versions/:v", member((m, c) => prdVersion(m.project_id, c.req.param("v"))));
 

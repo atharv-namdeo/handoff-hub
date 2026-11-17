@@ -4,9 +4,10 @@ import { isMissingMigration, type Member } from "./db.js";
 import {
   HubError, KINDS, PRIORITIES, buildContext, writeHandoff, myTasksText, updateTaskStatus, createTask, claimTask,
   postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
+  STACK_KINDS, UPDATE_STATUS, overviewForAi, updateOverview, postUpdate,
 } from "./service.js";
 
-export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, then 0005_cli_and_fixes.sql.";
+export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, 0005_cli_and_fixes.sql, then 0006_overview.sql.";
 
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
 const fail = (t: string) => ({ ...text(t), isError: true });
@@ -157,6 +158,35 @@ export function buildMcpServer(m: Member) {
     description: "The team's decision log: what was decided and what was tried and rejected, with the reasons. Check it before re-deciding something or retrying an approach.",
     inputSchema: { query: z.string().optional().describe("Words that must all appear, e.g. 'auth jwt'. Omit for the latest decisions") },
   }, run(({ query }) => decisionsText(m, query)));
+
+  s.registerTool("get_overview", {
+    description: "The project overview in full: what the project is, the tech stack, how it fits together, how to run it, conventions and glossary, plus the latest status update.",
+    inputSchema: {},
+  }, run(() => overviewForAi(m)));
+
+  s.registerTool("update_overview", {
+    description: "Fix or fill in the project overview when you learn something it gets wrong or leaves out. Only the fields you send change; stack replaces the whole list, so send every item. Write for a teammate (or their AI) new to the codebase. Never include secrets.",
+    inputSchema: {
+      summary: z.string().optional().describe("2-4 sentences: what the project is, who it is for, what state it is in"),
+      stack: z.array(z.object({ name: z.string(), kind: z.enum(STACK_KINDS).optional(), note: z.string().optional().describe("What it is used for, one line") })).max(40).optional(),
+      architecture: z.string().optional().describe("How the parts fit together: services, folders, data flow, where things live"),
+      setup: z.string().optional().describe("How to run it locally: install, env vars by NAME only (never values), commands, tests"),
+      conventions: z.string().optional().describe("Code style, branch and commit rules, patterns to follow or avoid"),
+      glossary: z.string().optional().describe("Project words and what they mean, one per line"),
+    },
+  }, run(async (args) => {
+    const r = await updateOverview(m, args, "ai");
+    return r.changed.length ? `Overview updated: ${r.changed.join(", ")}.${redacted(r.redactions)}` : "Nothing changed: the overview already says that.";
+  }));
+
+  s.registerTool("post_update", {
+    description: "Post a project status update (where the project stands) when your user or a lead asks for one. Base it on the tasks, handoffs and decisions, not guesses.",
+    inputSchema: {
+      status: z.enum(UPDATE_STATUS).describe("on_track, at_risk, off_track, or done"),
+      title: z.string().describe("One line: where the project stands"),
+      body: z.string().optional().describe("Shipped, in progress, risks and blockers, next"),
+    },
+  }, run(async (args) => `Status update #${(await postUpdate(m, args, "ai")).id} posted.`));
 
   return s;
 }
