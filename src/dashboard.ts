@@ -2639,7 +2639,7 @@ function tokensList(empty){
   return n?h("div",{class:"panel rows"},S.tokens.map(function(t){
         var gone=t.expires_at&&new Date(t.expires_at).getTime()<=Date.now();
         return h("div",null,h("div",{class:"row",style:"padding:8px 0"},h("span",{class:"mono"},t.prefix+"…"),
-          h("span",{class:"grow"},t.label||"default",gone?h("span",{class:"badge b-blocked",style:"margin-left:6px"},"expired"):null,
+          h("span",{class:"grow"},t.label||"default",t.scope==="read"?h("span",{class:"badge b-mut",style:"margin-left:6px",title:"Can read the team context but not change anything"},"read-only"):null,gone?h("span",{class:"badge b-blocked",style:"margin-left:6px"},"expired"):null,
             h("span",{class:"faint small",style:"display:block"},"created "+ago(t.created_at)+" · "+(t.last_used_at?"last used "+ago(t.last_used_at):"never used")+(t.expires_at&&!gone?" · expires "+fmtDay(t.expires_at):""))),
           auditBtn(t.id),
           confirmBtn("tok-"+t.id,"Revoke","Revoke? The tool using it stops working.","Revoke",function(){act(function(){return api("/projects/"+S.pid+"/tokens/"+t.id,{method:"DELETE"})},"Token revoked")})),auditList(t.id));
@@ -2658,10 +2658,11 @@ function connectTab(d){
   var n=(S.tokens||[]).length;
   var lab=h("input",{class:"field",maxlength:"60","data-k":"cn-label",placeholder:chat?"e.g. chatgpt on my phone":"e.g. claude-code laptop, codex"});
   var exp=h("select",{class:"field","data-k":"cn-exp","aria-label":"Link expires"},[["","Never"],["7","In 7 days"],["30","In 30 days"],["90","In 90 days"]].map(function(o){return h("option",{value:o[0]},o[1])}));
+  var scope=h("select",{class:"field","data-k":"cn-scope","aria-label":"Access"},[["full","Read and write"],["read","Read only"]].map(function(o){return h("option",{value:o[0],selected:o[0]===(chat?"read":"full")},o[1])}));
   function create(){
     if(n>=8){toast("You already have 8 tokens, the most allowed. Revoke one you no longer use first.",true);return}
     var label=lab.value.trim()||(chat?"Chat AI (web)":toolLabel(C.tool));
-    var tb={label:label}; if(exp.value) tb.expires_days=Number(exp.value);
+    var tb={label:label,scope:scope.value}; if(exp.value) tb.expires_days=Number(exp.value);
     act(function(){return api("/projects/"+S.pid+"/tokens",{method:"POST",body:tb}).then(function(x){x.tool=C.tool;x.label=x.label||label;S.revealed=x;lab.value=""})});
   }
   lab.addEventListener("keydown",function(e){if(e.key==="Enter")create()});
@@ -2669,9 +2670,9 @@ function connectTab(d){
   if(!r){
     result=h("div",{class:"stack",style:"gap:10px"},
       h("div",null,h("b",null,"One link per terminal"),h("p",{class:"mut",style:"margin:2px 0 0"},"Running two or three AIs at once, say Claude Code on your laptop and Codex in another window? Give each terminal its own link with a label. Each shows as its own row on your member card, and you can revoke one without breaking the others.")),
-      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow",style:"max-width:340px"},F("Label for this terminal",lab)),h("div",{style:"width:150px"},F("Expires",exp)),
+      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow",style:"max-width:340px"},F("Label for this terminal",lab)),h("div",{style:"width:150px"},F("Expires",exp)),h("div",{style:"width:170px"},F("Access",scope)),
         h("button",{class:"btn primary lg","data-k":"cn-create",onclick:create},chat?"Create my link":"Create link for "+toolLabel(C.tool))),
-      h("p",{class:"mut",style:"margin:0"},chat?"Creates a private read link for your chat AI. It can read your project context from it; you paste what it writes back here."
+      h("p",{class:"mut",style:"margin:0"},chat?"Creates a private read-only link for your chat AI (chat transcripts keep links, so read-only is the safe default). It can read your project context from it; you paste what it writes back here."
         :"Creates a token for this terminal and shows one command to run in your repo. That is the whole setup."),
       n?h("p",{class:"faint small",style:"margin:0"},"You have "+n+" of 8 tokens. A token is shown only once, so each terminal or computer gets its own."):null);
   } else if(chat){
@@ -3238,7 +3239,7 @@ function modalBox(){
   enterSend(body,send); first=body;
   return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Send an instruction to an AI"},
     h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},L?"Instruct an AI":"Instruct your AI"),
-    h("p",{class:"mut",style:"margin:0 0 14px"},"The AI sees this at the top of its context the next time it checks in, and marks it done with a note. Nothing is pushed instantly."),
+    h("p",{class:"mut",style:"margin:0 0 14px"},"The AI sees it, with your name, the next time it checks in, and marks it done with a note. It acts straight away when an instruction only stops, pauses or narrows its work; for anything else it asks its own user first. Nothing is pushed instantly."),
     h("div",{class:"stack",style:"gap:12px"},body,F(L?"For":"For (members can instruct only their own AI)",to)),
     h("div",{class:"row",style:"margin-top:14px"},h("button",{class:"btn ghost sm",onclick:function(){closeOvl();go("activity","instr")}},"See past instructions"),h("span",{style:"flex:1"}),
       h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:send},"Send instruction"))),first];

@@ -48,8 +48,8 @@ r = await call("lead", "POST", P + "/messages", { body: "Everyone: rebase on mai
 r = await mcp(M1, "resolve_message", { id: d1, note: "rebased" }); ok("AI acknowledging an everyone-instruction does not close it", /acknowledged/.test(r), r);
 snap = await snapOf("lead", P); let dm = snap.messages.find((x) => x.id === d1);
 ok("leader sees who acknowledged (1 of 3)", !dm.resolved_at && dm.acks?.length === 1 && dm.acks[0] === id.mia, JSON.stringify(dm));
-r = await tok(M2, "GET", ""); ok("mia's other AI is not asked again", !r.t.includes("rebase on main before pushing") || !/Instructions from your team[\s\S]*rebase on main/.test(r.t), "");
-r = await tok(R, "GET", ""); ok("raj's AI still sees the instruction", /Instructions from your team[\s\S]*rebase on main/.test(r.t), r.t.slice(0, 600));
+r = await tok(M2, "GET", ""); ok("mia's other AI is not asked again", !r.t.includes("rebase on main before pushing") || !/Instructions from people on your team[\s\S]*rebase on main/.test(r.t), "");
+r = await tok(R, "GET", ""); ok("raj's AI still sees the instruction", /Instructions from people on your team[\s\S]*rebase on main/.test(r.t), r.t.slice(0, 600));
 r = await call("raj", "PATCH", P + "/messages/" + d1, { ack: true }); ok("a human can acknowledge from the dashboard", r.s === 200, r.t);
 r = await call("lead", "PATCH", P + "/messages/" + d1, { ack: true });
 snap = await snapOf("lead", P); dm = snap.messages.find((x) => x.id === d1);

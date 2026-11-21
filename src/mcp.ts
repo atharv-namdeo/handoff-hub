@@ -5,7 +5,7 @@ import {
   HubError, KINDS, PRIORITIES, buildContext, writeHandoff, myTasksText, updateTaskStatus, createTask, claimTask,
   postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
   STACK_KINDS, UPDATE_STATUS, overviewForAi, updateOverview, postUpdate,
-  listRepos, syncRepos, createTasks, setPlanByAi,
+  listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi,
 } from "./service.js";
 
 export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, 0005_cli_and_fixes.sql, then 0006_overview.sql.";
@@ -26,8 +26,18 @@ const run = <A>(fn: (args: A) => Promise<string>) => async (args: A) => {
 };
 const redacted = (n: number) => (n ? ` ${n} possible secret(s) were redacted.` : "");
 
+// Tools that change something. A read-only token gets a clear refusal from each of them.
+const WRITE_TOOLS = new Set(["write_handoff", "update_task_status", "create_task", "create_tasks", "update_task", "sync_repos", "set_plan", "claim_task",
+  "post_message", "set_status", "resolve_message", "update_overview", "post_update"]);
+
 export function buildMcpServer(m: Member) {
   const s = new McpServer({ name: "handoff-hub", version: "0.5.0" });
+  if (m.token_scope === "read") {
+    const reg = s.registerTool.bind(s) as (...a: any[]) => any;
+    (s as any).registerTool = (name: string, cfg: any, handler: any) => reg(name, cfg, WRITE_TOOLS.has(name)
+      ? async () => fail("This link is read-only: it can read the team context but not change anything. Ask your user for a full-access link (Connect AI in the dashboard).")
+      : handler);
+  }
   // A freeze or pause set after this AI connected only reaches it on its next call, so task tools repeat it.
   const withNotice = async (t: string) => { const n = await controlNotice(m); return n ? `${n}\n\n${t}` : t; };
 
@@ -93,6 +103,17 @@ export function buildMcpServer(m: Member) {
     inputSchema: { tasks: z.array(taskItem).min(1).max(30) },
   }, run(async ({ tasks }) => JSON.stringify(await createTasks(m, tasks))));
 
+  s.registerTool("update_task", {
+    description: "Change a task: title, details, repo, branch, priority, due date, assignee, model hint, what it waits on, or status. Only the fields you send change. A leader or the task's creator can edit fields; the assignee moves its status; only a person marks it done. Returns JSON.",
+    inputSchema: {
+      task_id: z.number().int(), title: z.string().optional(), details: z.string().optional(), repo: z.string().optional(), branch: z.string().optional(),
+      priority: z.enum(PRIORITIES).optional(), due_date: z.string().optional().describe("YYYY-MM-DD, or empty to clear"),
+      assignee: z.string().nullable().optional().describe("A teammate's display name; empty or null releases the task"),
+      model_hint: z.string().optional(), blocked_by: z.array(z.number().int()).max(10).optional().describe("The full list of task ids this one waits on; [] clears it"),
+      status: z.enum(["todo", "doing", "review", "blocked"]).optional(),
+    },
+  }, run(async ({ task_id, ...rest }) => JSON.stringify(await updateTaskByAi(m, task_id, rest))));
+
   s.registerTool("list_repos", {
     description: "The project's repos: name, URL, default branch, notes on what lives there and where to push, and whether it is frozen.",
     inputSchema: {},
@@ -119,7 +140,7 @@ export function buildMcpServer(m: Member) {
     description: "Talk to teammates and their AIs: leave a note, ask a question, answer one (reply_to its id), dispute a handoff you found to be wrong, verify one you checked, or raise an issue (a bug or problem the team must not lose). Never include secrets.",
     inputSchema: {
       body: z.string(),
-      kind: z.enum(KINDS).optional().describe("Default note; a reply to a question defaults to answer. directive is only for a note to your own user's next session"),
+      kind: z.enum(KINDS.filter((k) => k !== "directive") as unknown as [string, ...string[]]).optional().describe("Default note; a reply to a question defaults to answer. Instructions are sent by people, not AIs"),
       to: z.string().optional().describe("A teammate's display name. Omit to address everyone"),
       to_terminal: z.string().optional().describe("With to: the label of one of that teammate's terminals (see Team in get_context), when they run several AIs and you mean one"),
       handoff_id: z.number().int().optional().describe("The handoff this is about"),

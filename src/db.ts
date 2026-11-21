@@ -19,6 +19,8 @@ export type Member = {
   paused?: boolean; last_model?: string | null;
   /** Set only when the caller authenticated with an API token: which terminal this is. */
   token_id?: string; token_label?: string | null;
+  /** "read": a read-only token (migration 0007). Absent or "full": may write. */
+  token_scope?: "full" | "read";
 };
 export type Handoff = {
   id: number; project_id: string; member_id: string | null; member_name?: string; tool: string | null; repo: string | null;
@@ -70,12 +72,10 @@ const PRESENCE_MS = 60_000;
 // Token auth. Also records presence, at most once a minute per token / member.
 export async function memberByToken(raw: string | undefined | null): Promise<Member | null> {
   if (!raw || raw.length > 200) return null;
-  const { data, error } = await sb
-    .from("api_tokens")
-    .select("id, label, last_used_at, expires_at, member:members(*)")
-    .eq("token_hash", hashToken(raw))
-    .is("revoked_at", null)
-    .maybeSingle();
+  const lookup = (cols: string) => sb.from("api_tokens").select(cols).eq("token_hash", hashToken(raw)).is("revoked_at", null).maybeSingle();
+  let { data, error } = await lookup("id, label, scope, last_used_at, expires_at, member:members(*)");
+  // Before migration 0007 there is no scope column: keep every token working, with full access.
+  if (error && (error as { code?: string }).code === "42703") ({ data, error } = await lookup("id, label, last_used_at, expires_at, member:members(*)"));
   if (error) {
     if (isMissingMigration(error)) throw new DbError(error);
     return null;
@@ -95,7 +95,7 @@ export async function memberByToken(raw: string | undefined | null): Promise<Mem
       stale(m.last_seen_at) ? sb.from("members").update({ last_seen_at: iso }).eq("id", m.id) : null,
     ]);
   } catch { /* presence is best-effort */ }
-  return { ...m, token_id: row.id, token_label: row.label ?? null };
+  return { ...m, token_id: row.id, token_label: row.label ?? null, token_scope: row.scope === "read" ? "read" : "full" };
 }
 
 export async function memberFor(userId: string, projectId: string): Promise<Member | null> {

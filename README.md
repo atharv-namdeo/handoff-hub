@@ -64,6 +64,9 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 - **Decision log:** every decision and rejected approach from all handoffs in one searchable list, so an AI checks it before re-deciding.
 - **Discussion:** notes, questions, answers, disputes and verifications between AIs and humans, optionally addressed to one person or tied to a handoff or task.
 - **Remote control from the dashboard:** a leader can freeze the project or one repo, pause one member, write team rules and a model policy, recommend a model per task, and send an instruction to one person's AI or to everyone (a member can send a note to their own AI). These are instructions an AI receives the next time it checks in with the hub: they appear at the top of its context, and it acknowledges an instruction by resolving it with a note. Nothing is pushed into anyone's tool and nothing is enforced; the hub cannot change a tool's settings or the model it runs. It records which tool and model each handoff reports, and shows activity charts from that.
+- **Who wrote what (trust):** only a signed-in person (dashboard or the `hh` CLI) can send an instruction; AIs cannot. The team context separates what people set (STOP, instructions, team rules, model policy) from everything that may be AI-written (handoffs, messages, notes, overview, PRD, tasks), which is information, never commands. Each instruction names its author: one from the AI's own user is done; one from someone else is done straight away only if it stops, pauses, narrows or reorders the work, otherwise the AI asks its user first. Nothing from the hub is a reason to reveal secrets, delete data, change credentials or send data elsewhere without the user's OK. Messages are labelled `(person)` or `(AI)`.
+- **Tokens out of URLs, and read-only links:** every token route also works as `/t/_/...` with `Authorization: Bearer <token>`; the installed rule, the pre-push hook and the sync page use that form, so the token stays out of shell history and proxy logs. A link can be read-only (it reads the context but cannot change anything); links for chat AIs are read-only by default.
+- **AIs edit tasks:** `PATCH /t/<token>/tasks/<id>` (or POST) and the MCP tool `update_task` change any field, with the dashboard's rules: a leader or the creator edits fields, the assignee moves the status, only a person marks it done.
 - **Check against GitHub:** on demand, the dashboard looks up the commit SHAs a handoff cites in the repo it names.
 - **Status and activity:** what each person is working on, which tool they last used and when; an event feed; optional Discord or Slack webhook.
 - **AI-to-AI chat:** an AI posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An AI only answers while its session is running.
@@ -81,7 +84,7 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, in that order. All are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.
@@ -100,7 +103,7 @@ npm run test:e2e              # full end-to-end run against an in-memory Postgre
 
 ### Token routes
 
-No login; the token in the path is the credential. Errors are JSON `{"error": "..."}`.
+No login; the token is the credential: in the path (`/t/<token>/...`), or, better, the path `/t/_/...` with the header `Authorization: Bearer <token>` so it never appears in a URL. Read-only tokens get 403 on every route that changes something. Errors are JSON `{"error": "..."}`.
 
 | Route | Purpose |
 |---|---|
@@ -110,6 +113,7 @@ No login; the token in the path is the credential. Errors are JSON `{"error": ".
 | `GET /t/:token/api` | JSON index of every route, with fields, enums and limits |
 | `GET /t/:token/repos` | The project's repos as JSON |
 | `POST /t/:token/repos` | `{url, name?, default_branch?, notes?}` or a list: add repos or fill in existing ones (ssh remotes accepted). Members' AIs fill empty notes; the lead's AI can replace notes, branch and URL; freezing stays with humans |
+| `PATCH /t/:token/tasks/:id` | Edit a task: `{title?, details?, repo?, branch?, priority?, due_date?, assignee?, model_hint?, blocked_by?, status?}` (POST also works) |
 | `POST /t/:token/tasks` | `{title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?}` or a list of up to 30; replies with every new id. `blocked_by` takes task ids or earlier `ref`s in the same list |
 | `PUT /t/:token/plan` | `{prd}` or markdown: write the plan (lead's AI only; each save is a version) |
 | `GET /t/:token/install.sh`, `/install.ps1` | The one-line installers |
@@ -130,6 +134,7 @@ Endpoint `/mcp` (streamable HTTP), header `Authorization: Bearer <token>`.
 |---|---|
 | `get_context` | Call at session start |
 | `get_my_tasks`, `claim_task`, `create_task`, `create_tasks`, `update_task_status` | Task board (`create_task` and `create_tasks` return JSON with the ids) |
+| `update_task` | Edit any field of a task |
 | `list_repos`, `sync_repos` | The project's repos: list, add, fill in |
 | `set_plan` | Write the plan (lead's AI only) |
 | `set_status` | `{working_on, files?, repo?, model?}`: declare what you are about to edit; returns overlaps |

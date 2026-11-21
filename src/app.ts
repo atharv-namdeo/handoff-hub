@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, STACK_KINDS, UPDATE_STATUS,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -158,10 +158,18 @@ app.all("/mcp", async (c) => {
 });
 
 // ---- Token routes: plain HTTP for AIs with no MCP. The token in the path is the credential. ----
-async function tokenMember(c: Context, bucket: string, max = 60): Promise<Member | Response> {
-  const raw = c.req.param("token");
+// The token is in the path (/t/<token>/...), or the path says "_" and the token is in the header
+// (Authorization: Bearer <token>), which keeps it out of URLs, shell history and proxy logs.
+// write = the route changes something; a read-only token gets a clear 403 there.
+async function tokenMember(c: Context, bucket: string, max = 60, write = false): Promise<Member | Response> {
+  const p = c.req.param("token");
+  const raw = p === "_" ? bearer(c) : p;
+  if (!raw) return c.json({ error: "no token: put it in the path, or use /t/_/... with an Authorization: Bearer header" }, 401);
   if (limited(bucket + ":" + raw, max)) return c.json({ error: "rate limited" }, 429);
-  return (await memberByToken(raw)) ?? c.json({ error: "invalid link" }, 404);
+  const m = await memberByToken(raw);
+  if (!m) return c.json({ error: "invalid link" }, 404);
+  if (write && m.token_scope === "read") return c.json({ error: "this link is read-only: it can read the team context but not change anything. Make a full-access link in Connect AI to write." }, 403);
+  return m;
 }
 const isResp = (x: unknown): x is Response => x instanceof Response;
 const originOf = (c: Context) => new URL(c.req.url).origin;
@@ -207,7 +215,7 @@ app.get("/t/:token/install.ps1", async (c) => {
 });
 
 app.post("/t/:token/handoff", async (c) => {
-  const m = await tokenMember(c, "th", 30);
+  const m = await tokenMember(c, "th", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "summary");
   if (!b?.summary || typeof b.summary !== "string") return c.json({ error: "summary required (send JSON {summary,...} or plain text)" }, 400);
@@ -215,7 +223,7 @@ app.post("/t/:token/handoff", async (c) => {
 });
 
 app.post("/t/:token/message", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "body");
   if (!b?.body || typeof b.body !== "string") return c.json({ error: "body required (send JSON {body, kind?, to?, reply_to?, task_id?, handoff_id?} or plain text)" }, 400);
@@ -231,7 +239,7 @@ app.get("/t/:token/messages", async (c) => {
 });
 
 app.post("/t/:token/task", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => ({}));
   const r = await updateTaskStatus(m, b?.id ?? b?.task_id, b?.status, "ai");
@@ -246,7 +254,7 @@ app.get("/t/:token/search", async (c) => {
 
 // "I am about to edit these files": saves the claim and reports teammates already in them.
 app.post("/t/:token/status", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "working_on");
   if (!b) return c.json({ error: "send JSON {working_on, files?: [paths], repo?} or plain text" }, 400);
@@ -255,7 +263,7 @@ app.post("/t/:token/status", async (c) => {
 
 // An AI reports an instruction (or a question / dispute addressed to it) as handled.
 app.post("/t/:token/resolve", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => ({}));
   return c.json(await resolveAddressed(m, b?.id, b?.note, b?.decline));
@@ -281,14 +289,14 @@ app.get("/t/:token/overview", async (c) => {
   return c.text(await overviewForAi(m));
 });
 app.post("/t/:token/overview", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => null);
   if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "send JSON {summary?, stack?: [{name, kind, note}], architecture?, setup?, conventions?, glossary?}" }, 400);
   return c.json(await updateOverview(m, b, "ai"));
 });
 app.post("/t/:token/update", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "title");
   if (!b) return c.json({ error: "send JSON {status: on_track|at_risk|off_track|done, title, body}" }, 400);
@@ -316,7 +324,7 @@ app.get("/t/:token/repos", async (c) => {
   return c.json({ repos: (await listRepos(m.project_id)).map(({ id, name, url, default_branch, notes, frozen }) => ({ id, name, url, default_branch, notes, frozen })) });
 });
 app.post("/t/:token/repos", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => null);
   if (!b) return c.json({ error: "send JSON {url, name?, default_branch?, notes?} or a list of them" }, 400);
@@ -325,16 +333,27 @@ app.post("/t/:token/repos", async (c) => {
 
 // Tasks: create one or a list (up to 30). Replies with the new ids.
 app.post("/t/:token/tasks", async (c) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => null);
   if (!b) return c.json({ error: "send JSON {title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?} or a list of them" }, 400);
   return c.json(await createTasks(m, b));
 });
 
+// Edit one task: any field, same permissions as the dashboard. POST works too, for tools that cannot send PATCH.
+const taskEdit = async (c: Context) => {
+  const m = await tokenMember(c, "tm", 30, true);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => null);
+  if (!b || typeof b !== "object" || Array.isArray(b)) return c.json({ error: "send JSON with the fields to change: {title?, details?, repo?, branch?, priority?, due_date?, assignee?, model_hint?, blocked_by?, status?}" }, 400);
+  return c.json(await updateTaskByAi(m, c.req.param("id"), b));
+};
+app.patch("/t/:token/tasks/:id", taskEdit);
+app.post("/t/:token/tasks/:id", taskEdit);
+
 // The plan (PRD): the lead's AI may write it; each save is a version.
 const planRoute = async (c: Context) => {
-  const m = await tokenMember(c, "tm", 30);
+  const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "prd");
   if (!b || typeof b.prd !== "string") return c.json({ error: "send JSON {prd: \"markdown\"} or the markdown as plain text" }, 400);
@@ -360,6 +379,7 @@ app.get("/t/:token/api", async (c) => {
       { method: "GET", path: T + "/repos", returns: "json", what: "the project's repos" },
       { method: "POST", path: T + "/repos", returns: "json", body: "{url, name?, default_branch?, notes?} or a list", what: "add repos or fill in existing ones; ssh remotes accepted. Members' AIs fill empty notes only; the lead's AI can replace notes, branch and URL" },
       { method: "POST", path: T + "/tasks", returns: "json", body: "{title, details?, repo?, branch?, priority?, assignee?, due_date?, model_hint?, blocked_by?, ref?} or a list", what: "create tasks; blocked_by takes task ids or earlier refs in the same list" },
+      { method: "PATCH", path: T + "/tasks/<id>", returns: "json", body: "{title?, details?, repo?, branch?, priority?, due_date?, assignee?, model_hint?, blocked_by?, status?}", what: "edit a task (lead or creator edits fields; assignee moves status; only a person marks done). POST also works" },
       { method: "POST", path: T + "/task", returns: "json", body: "{id, status}", what: "move a task you own" },
       { method: "PUT", path: T + "/plan", returns: "json", body: "{prd}", what: "write the plan (lead's AI only; versioned)" },
       { method: "GET", path: T + "/overview", returns: "text", what: "project overview: summary, tech stack, architecture, setup, conventions, glossary, latest status update" },
@@ -528,7 +548,14 @@ app.post("/api/join", async (c) => {
 });
 
 app.get("/api/projects/:id/tokens", member(async (m) =>
-  check(await sb.from("api_tokens").select("id, prefix, label, created_at, last_used_at, expires_at").eq("member_id", m.id).is("revoked_at", null).order("created_at"))));
+  await tokenRows(m.id)));
+/** Lists a member's live tokens with their scope; before migration 0007 every token is full access. */
+async function tokenRows(memberId: string) {
+  const q = (cols: string) => sb.from("api_tokens").select(cols).eq("member_id", memberId).is("revoked_at", null).order("created_at");
+  let r = await q("id, prefix, label, scope, created_at, last_used_at, expires_at");
+  if (r.error && (r.error as { code?: string }).code === "42703") r = await q("id, prefix, label, created_at, last_used_at, expires_at");
+  return (check(r) as any[]).map((t) => ({ ...t, scope: t.scope === "read" ? "read" : "full" }));
+}
 
 app.post("/api/projects/:id/tokens", member(async (m, c) => {
   if (await countOf(sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null)) >= LIMITS.tokensPerMember)
@@ -538,9 +565,14 @@ app.post("/api/projects/:id/tokens", member(async (m, c) => {
   const days = Number(b.expires_days);
   if (b.expires_days != null && b.expires_days !== "" && !(Number.isInteger(days) && days >= 1 && days <= 365)) throw new HubError(400, "expires_days must be a whole number from 1 to 365");
   const expires_at = days >= 1 ? new Date(Date.now() + days * 86400_000).toISOString() : null;
-  check(await sb.from("api_tokens").insert({ member_id: m.id, token_hash: hashToken(raw), prefix: raw.slice(0, 7), label: String(b.label ?? "default").replace(/[\[\]\u0000-\u001f]/g, "").trim().slice(0, 40) || "default", expires_at }));
+  if (b.scope != null && b.scope !== "full" && b.scope !== "read") throw new HubError(400, "scope must be full or read");
+  const row: Record<string, unknown> = { member_id: m.id, token_hash: hashToken(raw), prefix: raw.slice(0, 7), label: String(b.label ?? "default").replace(/[\[\]\u0000-\u001f]/g, "").trim().slice(0, 40) || "default", expires_at };
+  if (b.scope === "read") row.scope = "read";
+  const ins = await sb.from("api_tokens").insert(row);
+  if (ins.error && (ins.error as { code?: string }).code === "42703") throw new HubError(400, "read-only links need database migration 0007_token_scope.sql; run it in Supabase, or make a full-access link");
+  check(ins);
   const base = originOf(c);
-  return { token: raw, mcp_url: `${base}/mcp`, web_link: `${base}/t/${raw}` }; // shown once
+  return { token: raw, scope: b.scope === "read" ? "read" : "full", mcp_url: `${base}/mcp`, web_link: `${base}/t/${raw}` }; // shown once
 }));
 
 app.delete("/api/projects/:id/tokens/:tokenId", member(async (m, c) => {
