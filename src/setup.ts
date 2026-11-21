@@ -50,3 +50,70 @@ export function setupDoc(origin: string, token: string, m: Member, projectName: 
     "e. Verify: follow rule 1 of the block now (read the team context) and reply with three lines: the PRD goal, this person's tasks, and the newest handoff. An `invalid link` error means the token is wrong or revoked.",
   ].join("\n");
 }
+
+/** The ready-to-paste "connect and sync" prompt points here. It connects this AI, then has it share the project's
+ *  details (repos, plan, tasks, status, a first handoff) so teammates' AIs start with full context. Summaries only:
+ *  never source code, logs or secrets. One preview and one "yes" from the user before anything is posted. */
+export function syncDoc(origin: string, token: string, m: Member, projectName: string, planEmpty: boolean) {
+  const cmd = connectCommands(origin, token);
+  const H = `${origin}/t/${token}`;
+  const leader = m.role === "leader";
+  const post = (path: string, json: string) => [`curl -fsS -X POST -H "content-type: application/json" --data-binary @- "$H/${path}" <<'JSON'`, json, "JSON"].join("\n");
+  return [
+    `# Connect and sync: project "${safeName(projectName, "this project")}" (you are acting for ${safeName(m.display_name, "this user")}, ${leader ? "the project lead" : "a team member"})`,
+    "",
+    "Goal: connect yourself to Handoff Hub, then share this project's details so every teammate's AI starts with full context instead of from zero.",
+    "Share summaries only: never source code, logs, `.env` values, API keys or tokens. Never echo the token in chat, commits or docs.",
+    "",
+    "## 1. Connect",
+    "If you can run commands, run the ONE line for this OS from the repository root (safe to run twice). It also registers this repo's git remote with the hub.",
+    `- macOS, Linux, WSL, Git Bash: \`${cmd.sh}\``,
+    `- Windows PowerShell: \`${cmd.ps1}\``,
+    `If you cannot run commands, follow ${H}/setup?manual=1 instead, then continue here.`,
+    "",
+    "## 2. See what the team already has",
+    `Read ${H} (the team context). Do not post anything that is already there: compare repo URLs and task titles.`,
+    "",
+    "## 3. Gather, read-only",
+    "- every git remote (`git remote -v`) and the default branch; other repos the user names",
+    "- the README and docs: what the project is, who it is for, how to run it, how to deploy",
+    "- the stack (package.json, pyproject.toml, go.mod and similar), the folder layout, TODO and FIXME comments, open issues if the `gh` CLI works, and the last 20 commit subjects",
+    "",
+    "## 4. Preview, once",
+    "Show the user ONE short preview of everything below that you plan to post: repos with their notes, the overview, " + (leader ? (planEmpty ? "the plan draft, " : "any change to the plan (it already exists: change it only if the user asks), ") : "") +
+      "the tasks, your status and the first handoff. Ask: \"Post this to the team hub?\" Post only after a yes. Leave out anything the user removes.",
+    "",
+    "## 5. Post",
+    "Use the MCP tools if the `handoff` server is connected (`sync_repos`, `update_overview`, " + (leader ? "`set_plan`, " : "") + "`create_tasks`, `set_status`, `write_handoff`); otherwise HTTP as below. Each reply is JSON.",
+    "",
+    "```sh",
+    `H="${H}"   # do not paste this line into chat or files`,
+    "",
+    "# a. repos: one per remote. notes = what lives there, how to run it, where to push. Existing repos are matched and filled in.",
+    post("repos", `[{"url": "git@github.com:acme/api.git", "name": "api", "default_branch": "main", "notes": "Express + Postgres API. npm run dev. Feature branches, PR into main."}]`),
+    "",
+    "# b. overview: what a teammate new to the code needs. Fill what is empty; change what the team wrote only if it is wrong. stack replaces the whole list. Env vars by NAME only.",
+    post("overview", `{"summary": "2-4 sentences: what it is, who it is for, what state it is in", "stack": [{"name": "Next.js", "kind": "frontend", "note": "web app"}, {"name": "Postgres", "kind": "database", "note": "via Prisma"}], "architecture": "How the parts fit together, folders, data flow", "setup": "Install, env var names, run and test commands", "conventions": "Branch and commit rules, patterns"}`),
+    "",
+    ...(leader
+      ? ["# c. plan (lead only; every save is a version the dashboard can restore). Markdown: goal, users, v1 scope, out of scope, what done means.",
+        `curl -fsS -X PUT -H "content-type: application/json" --data-binary @- "$H/plan" <<'JSON'`, `{"prd": "# Project\\n\\nGoal...\\n\\n## v1\\n- ...\\n\\n## Done means\\n..."}`, "JSON", ""]
+      : ["# c. plan: only the lead's AI can save it. If the team context shows no plan yet, post your draft as a message for the lead:",
+        post("message", `{"kind": "note", "body": "Plan draft for the lead: ..."}`), ""]),
+    "# d. tasks: up to 30 per call, skip ones already on the board. ref is a label you choose; blocked_by may name earlier refs or task ids." + (leader ? "" : " You can only assign yourself."),
+    post("tasks", `[{"ref": "api", "title": "Login API", "details": "What done means...", "repo": "api", "priority": "high"},\n {"ref": "ui", "title": "Login screen", "repo": "mobile", "blocked_by": ["api"]}]`),
+    "",
+    "# e. your status",
+    post("status", `{"working_on": "syncing the project to Handoff Hub", "repo": "api", "model": "your model name"}`),
+    "",
+    "# f. first handoff: the current state, so the next AI knows where things stand",
+    post("handoff", `{"summary": "Where the project stands today...", "decisions": "Choices visible in the code or docs, and why", "in_progress": "...", "next_steps": "...", "gotchas": "How to run it, traps", "affects": "nothing", "repo": "api", "tool": "your tool", "model": "your model"}`),
+    "```",
+    "",
+    "PowerShell: same paths with `irm -Method Post -ContentType 'application/json' -Body $json \"$H/repos\"` (and `-Method Put` for `/plan`).",
+    "",
+    "## 6. Report",
+    "Tell the user in at most five lines what was posted (counts and task ids), what was skipped, and that teammates' AIs will see it the next time they read the team context.",
+    `All endpoints, with fields and limits: ${H}/api`,
+  ].join("\n");
+}

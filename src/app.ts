@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -15,7 +15,7 @@ import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, l
 import { cliSource } from "./cli.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
-import { setupDoc } from "./setup.js";
+import { setupDoc, syncDoc } from "./setup.js";
 import { installSh, installPs1 } from "./install.js";
 
 export const app = new Hono();
@@ -299,6 +299,82 @@ app.get("/t/:token/decisions", async (c) => {
   const m = await tokenMember(c, "tq", 30);
   if (isResp(m)) return m;
   return c.text(await decisionsText(m, c.req.query("q")));
+});
+
+// "Connect and sync": what the ready-to-paste prompt in the dashboard points an AI at.
+app.get("/t/:token/sync", async (c) => {
+  const m = await tokenMember(c, "ts", 20);
+  if (isResp(m)) return m;
+  const p = await getProject(m.project_id);
+  return c.text(syncDoc(originOf(c), c.req.param("token"), m, p.name, !String(p.prd ?? "").trim()));
+});
+
+// Repos: an AI lists them, or adds / fills them in (one object or a list). Git remotes in ssh form are accepted.
+app.get("/t/:token/repos", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.json({ repos: (await listRepos(m.project_id)).map(({ id, name, url, default_branch, notes, frozen }) => ({ id, name, url, default_branch, notes, frozen })) });
+});
+app.post("/t/:token/repos", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => null);
+  if (!b) return c.json({ error: "send JSON {url, name?, default_branch?, notes?} or a list of them" }, 400);
+  return c.json(await syncRepos(m, b));
+});
+
+// Tasks: create one or a list (up to 30). Replies with the new ids.
+app.post("/t/:token/tasks", async (c) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => null);
+  if (!b) return c.json({ error: "send JSON {title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?} or a list of them" }, 400);
+  return c.json(await createTasks(m, b));
+});
+
+// The plan (PRD): the lead's AI may write it; each save is a version.
+const planRoute = async (c: Context) => {
+  const m = await tokenMember(c, "tm", 30);
+  if (isResp(m)) return m;
+  const b = await jsonOrText(c, "prd");
+  if (!b || typeof b.prd !== "string") return c.json({ error: "send JSON {prd: \"markdown\"} or the markdown as plain text" }, 400);
+  return c.json(await setPlanByAi(m, b.prd));
+};
+app.put("/t/:token/plan", planRoute);
+app.post("/t/:token/plan", planRoute);
+
+// Machine-readable index of every token route, for AIs that want to discover what exists.
+app.get("/t/:token/api", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  const T = "/t/<token>";
+  return c.json({
+    auth: "the token in the path, or Authorization: Bearer <token> for /mcp",
+    you: { name: m.display_name, role: m.role },
+    enums: { stack_kind: [...STACK_KINDS], update_status: [...UPDATE_STATUS], task_status_ai: ["todo", "doing", "review", "blocked"], priority: ["low", "normal", "high", "urgent"], message_kind: ["note", "question", "answer", "dispute", "verify", "issue"] },
+    limits: { repos_per_project: LIMITS.reposPerProject, repos_per_request: LIMITS.reposPerProject, tasks_per_request: 30, task_title: LIMITS.taskTitle, repo_notes: LIMITS.repoNotes, prd: LIMITS.prd },
+    routes: [
+      { method: "GET", path: T, returns: "text", what: "team context; ?brief=1 for a short version" },
+      { method: "GET", path: T + "/sync", returns: "text", what: "connect-and-sync instructions" },
+      { method: "GET", path: T + "/setup", returns: "text", what: "setup instructions; ?manual=1 or ?chat=1" },
+      { method: "GET", path: T + "/repos", returns: "json", what: "the project's repos" },
+      { method: "POST", path: T + "/repos", returns: "json", body: "{url, name?, default_branch?, notes?} or a list", what: "add repos or fill in existing ones; ssh remotes accepted. Members' AIs fill empty notes only; the lead's AI can replace notes, branch and URL" },
+      { method: "POST", path: T + "/tasks", returns: "json", body: "{title, details?, repo?, branch?, priority?, assignee?, due_date?, model_hint?, blocked_by?, ref?} or a list", what: "create tasks; blocked_by takes task ids or earlier refs in the same list" },
+      { method: "POST", path: T + "/task", returns: "json", body: "{id, status}", what: "move a task you own" },
+      { method: "PUT", path: T + "/plan", returns: "json", body: "{prd}", what: "write the plan (lead's AI only; versioned)" },
+      { method: "GET", path: T + "/overview", returns: "text", what: "project overview: summary, tech stack, architecture, setup, conventions, glossary, latest status update" },
+      { method: "POST", path: T + "/overview", returns: "json", body: "{summary?, stack?: [{name, kind, note}], architecture?, setup?, conventions?, glossary?}", what: "fill in or fix the overview; only the fields sent change" },
+      { method: "POST", path: T + "/update", returns: "json", body: "{status, title, body?}", what: "post a project status update" },
+      { method: "POST", path: T + "/status", returns: "json", body: "{working_on, files?, repo?, model?}", what: "declare what you are editing; replies with overlaps" },
+      { method: "POST", path: T + "/handoff", returns: "json", body: "{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}", what: "write a handoff" },
+      { method: "POST", path: T + "/message", returns: "json", body: "{body, kind?, to?, reply_to?, task_id?, handoff_id?, code_ref?}", what: "post to the team chat" },
+      { method: "GET", path: T + "/messages", returns: "text", what: "chat; ?new=1, ?to_me=1, ?after=<id>, ?reply_to=<id>&wait=25" },
+      { method: "POST", path: T + "/resolve", returns: "json", body: "{id, note?, decline?}", what: "acknowledge an instruction or answer a question addressed to you" },
+      { method: "GET", path: T + "/decisions", returns: "text", what: "decision log; ?q=words" },
+      { method: "GET", path: T + "/search", returns: "text", what: "search handoffs and chat; ?q=words" },
+      { method: "GET", path: T + "/digest", returns: "text", what: "what happened recently; ?hours=24" },
+    ],
+  });
 });
 
 // ---- Dashboard API (Supabase JWT) ----

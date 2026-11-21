@@ -5,6 +5,7 @@ import {
   HubError, KINDS, PRIORITIES, buildContext, writeHandoff, myTasksText, updateTaskStatus, createTask, claimTask,
   postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
   STACK_KINDS, UPDATE_STATUS, overviewForAi, updateOverview, postUpdate,
+  listRepos, syncRepos, createTasks, setPlanByAi,
 } from "./service.js";
 
 export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, 0005_cli_and_fixes.sql, then 0006_overview.sql.";
@@ -78,7 +79,36 @@ export function buildMcpServer(m: Member) {
       model_hint: z.string().optional().describe("Recommended model for this task, if the team's model policy suggests one"),
       blocked_by: z.array(z.number().int()).max(10).optional().describe("Ids of tasks that must be done before this one can start"),
     },
-  }, run(async (args) => `Task #${(await createTask(m, args)).id} created.`));
+  }, run(async (args) => { const r = await createTask(m, args); return JSON.stringify({ ok: true, id: r.id, message: `Task #${r.id} created.` }); }));
+
+  const taskItem = z.object({
+    ref: z.string().optional().describe("A short label of your choice, so later items in this list can wait on it"),
+    title: z.string(), details: z.string().optional(), repo: z.string().optional(), branch: z.string().optional(),
+    priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional(), due_date: z.string().optional().describe("YYYY-MM-DD"),
+    model_hint: z.string().optional(),
+    blocked_by: z.array(z.union([z.number().int(), z.string()])).max(10).optional().describe("Task ids, or refs of earlier items in this list"),
+  });
+  s.registerTool("create_tasks", {
+    description: "Create several tasks in one call (up to 30), e.g. when importing a plan. Items can wait on each other through `ref`. Returns JSON with every new id. Skip tasks the board already has.",
+    inputSchema: { tasks: z.array(taskItem).min(1).max(30) },
+  }, run(async ({ tasks }) => JSON.stringify(await createTasks(m, tasks))));
+
+  s.registerTool("list_repos", {
+    description: "The project's repos: name, URL, default branch, notes on what lives there and where to push, and whether it is frozen.",
+    inputSchema: {},
+  }, run(async () => JSON.stringify({ repos: (await listRepos(m.project_id)).map(({ id, name, url, default_branch, notes, frozen }) => ({ id, name, url, default_branch, notes, frozen })) })));
+
+  s.registerTool("sync_repos", {
+    description: "Add the repos this project uses, or fill in ones it already has (matched by URL, then name). Git remotes in ssh form are fine. notes = what lives there, how to run it, where to push; never secrets. Your AI can fill empty notes; only the lead's AI can replace existing notes, branch or URL.",
+    inputSchema: {
+      repos: z.array(z.object({ url: z.string(), name: z.string().optional(), default_branch: z.string().optional(), notes: z.string().optional() })).min(1).max(20),
+    },
+  }, run(async ({ repos }) => JSON.stringify(await syncRepos(m, repos))));
+
+  s.registerTool("set_plan", {
+    description: "Write the project plan (PRD) in markdown: goal, users, scope, out of scope, what done means. Only the lead's AI can do this, and only after the user has seen the text. Every save is a version that can be restored in the dashboard.",
+    inputSchema: { prd: z.string() },
+  }, run(async ({ prd }) => JSON.stringify(await setPlanByAi(m, prd))));
 
   s.registerTool("claim_task", {
     description: "Assign an unassigned task to yourself before you start on it.",

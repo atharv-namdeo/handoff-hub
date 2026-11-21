@@ -987,6 +987,90 @@ export async function deleteRepo(m: Member, repoId: unknown) {
   return { ok: true };
 }
 
+/** Pure. A git remote or web link to https form: git@github.com:acme/api.git, ssh://git@host/acme/api,
+ *  https://user@github.com/acme/api.git -> https://github.com/acme/api. Null when it is not a usable remote. */
+export function normRepoUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  let s = v.trim();
+  const scp = s.match(/^[\w.-]+@([\w.-]+\.[a-z]{2,}):(?!\/)(.+)$/i);
+  if (scp) s = `https://${scp[1]}/${scp[2]}`;
+  s = s.replace(/^(ssh|git|http):\/\//i, "https://");
+  let u: URL;
+  try { u = new URL(s); } catch { return null; }
+  if (u.protocol !== "https:" || !u.hostname.includes(".")) return null;
+  const path = u.pathname.replace(/\.git$/i, "").replace(/\/+$/, "");
+  if (!path || path === "/") return null;
+  const out = `https://${u.hostname.toLowerCase()}${path}`;
+  return validRepoUrl(out) ? out : null;
+}
+const repoKey = (url: string) => url.toLowerCase().replace(/\.git$/, "").replace(/\/+$/, "");
+
+export type RepoSyncResult = { id: string; name: string; url: string; result: "added" | "updated" | "unchanged"; note?: string };
+/** For AIs: add each repo, or fill in one the project already has (matched by URL, then by name).
+ *  Any member's AI may add a repo and fill empty notes; only a leader's AI may replace notes, branch or URL.
+ *  Freezing stays with humans. Accepts one repo or a list of up to 20. */
+export async function syncRepos(m: Member, input: unknown): Promise<{ repos: RepoSyncResult[] }> {
+  const list = Array.isArray(input) ? input : [input];
+  if (!list.length) throw bad("send a repo {url, name?, default_branch?, notes?} or a list of them");
+  if (list.length > LIMITS.reposPerProject) throw bad(`at most ${LIMITS.reposPerProject} repos per request`);
+  const out: RepoSyncResult[] = [];
+  for (const raw of list) {
+    const b = (raw && typeof raw === "object" ? raw : {}) as RepoInput;
+    const url = normRepoUrl(b.url);
+    if (!url) throw bad(`url must be a git remote or https link, e.g. https://github.com/acme/api or git@github.com:acme/api.git (got ${JSON.stringify(oneLine(b.url, 80))})`);
+    const name = oneLine(b.name, 100) || url.split("/").pop() || "repo";
+    const have = await listRepos(m.project_id);
+    const cur = have.find((r) => repoKey(r.url) === repoKey(url)) ?? have.find((r) => r.name.toLowerCase() === name.toLowerCase());
+    if (!cur) {
+      const r = await addRepo(m, { name, url, default_branch: b.default_branch, notes: b.notes });
+      out.push({ id: r.id, name, url, result: "added" });
+      continue;
+    }
+    const leader = m.role === "leader", patch: Record<string, unknown> = {}, kept: string[] = [];
+    const want = repoFields({ default_branch: b.default_branch, notes: b.notes }, true);
+    if (want.notes !== undefined && want.notes !== cur.notes) { if (leader || !cur.notes) patch.notes = want.notes; else kept.push("notes"); }
+    if (want.default_branch !== undefined && want.default_branch !== cur.default_branch) { if (leader) patch.default_branch = want.default_branch; else kept.push("default_branch"); }
+    if (repoKey(cur.url) !== repoKey(url)) { if (leader) patch.url = url; else kept.push("url"); }
+    if (Object.keys(patch).length) repoWrite(await sb.from("repos").update(patch).eq("id", cur.id).eq("project_id", m.project_id).select("id"));
+    out.push({ id: cur.id, name: cur.name, url: (patch.url as string) ?? cur.url, result: Object.keys(patch).length ? "updated" : "unchanged",
+      ...(kept.length ? { note: `kept the existing ${kept.join(", ")}: only the lead's AI can replace them` } : {}) });
+  }
+  return { repos: out };
+}
+
+/** For AIs: create one task or a list (up to 30) in one call. An item may carry `ref` (any short label), and `blocked_by`
+ *  may name earlier refs in the same list as well as existing task ids, so a whole plan can be imported at once. */
+export async function createTasks(m: Member, input: unknown): Promise<{ tasks: { id: number; title: string; ref?: string }[] }> {
+  const list = Array.isArray(input) ? input : [input];
+  if (!list.length) throw bad("send a task {title, ...} or a list of them");
+  if (list.length > 30) throw bad("at most 30 tasks per request");
+  const refs = new Map<string, number>(), out: { id: number; title: string; ref?: string }[] = [];
+  for (const raw of list) {
+    const t = (raw && typeof raw === "object" ? raw : {}) as TaskInput & { ref?: unknown };
+    let r: { id: number };
+    try {
+      const rawDeps = Array.isArray(t.blocked_by) ? t.blocked_by : typeof t.blocked_by === "string" ? t.blocked_by.split(/[,\s]+/).filter(Boolean) : t.blocked_by == null ? [] : [t.blocked_by];
+      const deps = rawDeps.map((d) => {
+        if (typeof d === "string" && refs.has(d)) return refs.get(d)!;
+        if (typeof d === "string" && /^#?\d+$/.test(d.trim())) return Number(d.trim().replace("#", ""));
+        if (typeof d === "number") return d;
+        throw bad(`blocked_by: "${oneLine(d, 40)}" is neither a task id nor an earlier ref in this list`);
+      });
+      r = await createTask(m, { ...t, blocked_by: deps.length ? deps : undefined });
+    } catch (e) { if (out.length && e instanceof HubError) throw new HubError(e.status, `${e.message} (task ${out.length + 1} of ${list.length}; already created: ${out.map((x) => "#" + x.id).join(", ")})`); throw e; }
+    const ref = oneLine(t.ref, 40) || undefined;
+    if (ref) refs.set(ref, r.id);
+    out.push({ id: r.id, title: oneLine(t.title, LIMITS.taskTitle), ...(ref ? { ref } : {}) });
+  }
+  return { tasks: out };
+}
+
+/** For AIs: the lead's AI may write the plan (PRD); every save is a version, so it can be restored in the dashboard. */
+export async function setPlanByAi(m: Member, prd: unknown) {
+  if (m.role !== "leader") throw deny("only the project lead's AI can change the plan. Post your draft as a message (kind note) for the lead instead");
+  return updatePrd(m, prd);
+}
+
 // ---- members ----
 /** Self: own display_name / working_on. Leader: anyone's display_name and role. The project owner stays a leader. */
 export async function updateMember(m: Member, targetId: unknown,

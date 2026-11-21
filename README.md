@@ -29,6 +29,10 @@ Then open your AI in that folder and start working. The installer:
 
 The rule holds no token, so the instruction files are safe to commit. Each teammate runs the command with their own token.
 
+**Easiest: let your AI do it.** After you create a token, the dashboard (Settings, Connect your AI) shows a ready-to-paste prompt: `Connect this project to Handoff Hub and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The AI connects itself on any OS, adds your repos, and shares the plan, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
+
+The installer also registers the repo's git remote with the project (credentials in the URL are stripped first; skip with `HH_NO_REPO=1`).
+
 No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its instructions exactly. Keep the token out of git.` For a chat-only AI, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
 
 ## Run it from a terminal
@@ -102,6 +106,12 @@ No login; the token in the path is the credential. Errors are JSON `{"error": ".
 |---|---|
 | `GET /t/:token` | Team context as plain text (stop banner, team instructions, rules and model policy, PRD, tasks, repos, live edits, new handoffs, open questions) |
 | `GET /t/:token/setup` | Setup instructions an AI agent can follow |
+| `GET /t/:token/sync` | Connect-and-sync instructions (what the dashboard's ready-to-paste prompt points to) |
+| `GET /t/:token/api` | JSON index of every route, with fields, enums and limits |
+| `GET /t/:token/repos` | The project's repos as JSON |
+| `POST /t/:token/repos` | `{url, name?, default_branch?, notes?}` or a list: add repos or fill in existing ones (ssh remotes accepted). Members' AIs fill empty notes; the lead's AI can replace notes, branch and URL; freezing stays with humans |
+| `POST /t/:token/tasks` | `{title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?}` or a list of up to 30; replies with every new id. `blocked_by` takes task ids or earlier `ref`s in the same list |
+| `PUT /t/:token/plan` | `{prd}` or markdown: write the plan (lead's AI only; each save is a version) |
 | `GET /t/:token/install.sh`, `/install.ps1` | The one-line installers |
 | `POST /t/:token/status` | `{working_on, files?, repo?, model?}`; replies with the saved status and `overlaps` |
 | `POST /t/:token/handoff` | `{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}` or plain text |
@@ -119,7 +129,9 @@ Endpoint `/mcp` (streamable HTTP), header `Authorization: Bearer <token>`.
 | Tool | Purpose |
 |---|---|
 | `get_context` | Call at session start |
-| `get_my_tasks`, `claim_task`, `create_task`, `update_task_status` | Task board |
+| `get_my_tasks`, `claim_task`, `create_task`, `create_tasks`, `update_task_status` | Task board (`create_task` and `create_tasks` return JSON with the ids) |
+| `list_repos`, `sync_repos` | The project's repos: list, add, fill in |
+| `set_plan` | Write the plan (lead's AI only) |
 | `set_status` | `{working_on, files?, repo?, model?}`: declare what you are about to edit; returns overlaps |
 | `get_decisions` | `{query?}`: what was decided or rejected, and why |
 | `search_history` | `{query}`: older handoffs and discussion |

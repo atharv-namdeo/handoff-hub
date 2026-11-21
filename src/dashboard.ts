@@ -965,7 +965,7 @@ var TIPS={
   prd:["The plan, or PRD, is the first thing every AI reads.","Write what you are building and what done looks like, in plain words.","Every save keeps a version, so you can always go back."],
   team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own AI under Connect AI."],
   repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every AI reads it before it starts."],
-  connect:["Pick your AI tool, create a link, and run the one command it shows in your repo.","That is the whole setup; your AI then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
+  connect:["Pick your AI tool and create a link. Paste the prompt it shows into your AI: it connects itself and shares the project with the team. Or run the one command yourself.","That is the whole setup; your AI then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
   rules:["Team rules and the model policy are read by every AI when it checks in.","Freeze the project or one repo to stop AIs from pushing, for example before a demo.","Pause one person's AI without touching the others."],
   project:["Rename the project and connect a Discord or Slack channel.","Download everything as one markdown file.","Deleting a project cannot be undone."],
   settings:["Everything here is about you: your name, how the app looks and behaves, notifications and sign-ins.","Preferences are saved in this browser only.","Team, repos, AI connections and rules are their own pages in the menu."]};
@@ -2650,6 +2650,7 @@ function connectTab(d){
   var C=S.cn, r=S.revealed, origin=location.origin, tok=r?r.token:"<your-token>", chat=C.tool==="chat";
   var ps='irm "'+origin+'/t/'+tok+'/install.ps1" | iex', sh='curl -fsSL "'+origin+'/t/'+tok+'/install.sh" | sh';
   var prompt="Set up Handoff Hub for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
+  var syncPrompt="Connect this project to Handoff Hub and sync it with my team. Read "+origin+"/t/"+tok+"/sync and follow every step: connect yourself, then share this project's repos, overview, plan, tasks, your status and a first handoff. Show me one preview before you post anything, and never put the token in git, files or chat.";
   var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (PRD, my tasks, what teammates' AIs did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
   var claudeCmd='claude mcp add --transport http handoff '+origin+'/mcp --header "Authorization: Bearer '+tok+'"';
   var cursorJson=JSON.stringify({mcpServers:{handoff:{url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
@@ -2681,10 +2682,14 @@ function connectTab(d){
   } else {
     result=h("div",{class:"stack",style:"gap:10px"},
       h("div",{class:"warn"},"Copy it now. The token inside is shown only once."+(r.label?" Link: "+r.label+".":"")),
-      h("div",{class:"row"},h("span",{class:"lbl",style:"margin:0"},"Run this once, from the root of your repo"),
+      h("section",{class:"panel stack",style:"gap:10px;border-color:var(--line2)","aria-label":"Connect and sync prompt"},
+        h("div",null,h("span",{class:"badge b-ok",style:"margin-right:8px"},"Recommended"),h("b",null,"Paste this into your AI")),
+        h("p",{class:"mut",style:"margin:0"},"Open your AI in the project folder and paste it as your first message. It connects itself (any OS), adds your repos, fills in the project overview, and shares the plan, tasks, its status and a first handoff with the team. It shows you a preview and waits for your yes before posting."),
+        codeBlock(syncPrompt)),
+      h("div",{class:"row"},h("span",{class:"lbl",style:"margin:0"},"Or run the installer yourself, once, from the root of your repo"),
         seg("Operating system",[["win","Windows (PowerShell)"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()})),
       codeBlock(C.os==="win"?ps:sh),
-      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to the AI instruction files in the repo (AGENTS.md, CLAUDE.md, GEMINI.md), and registers the MCP server with Claude Code if that is installed; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends."),
+      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to the AI instruction files in the repo (AGENTS.md, CLAUDE.md, GEMINI.md), registers the MCP server with Claude Code if that is installed, and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends."),
       h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done, hide the command")));
   }
   var paste=null;
@@ -2697,7 +2702,8 @@ function connectTab(d){
   var adv=h("details",{class:"panel",open:C.adv},h("summary",{style:"cursor:pointer;font-weight:600"},"Advanced: MCP config and the setup prompt"),
     h("div",{class:"stack",style:"margin-top:14px"},
       r?null:h("p",{class:"mut",style:"margin:0"},"Create a token first; the snippets below then include it."),
-      h("div",null,h("div",{class:"lbl"},"Fallback for any AI agent: paste this prompt and it sets itself up"),codeBlock(prompt)),
+      h("div",null,h("div",{class:"lbl"},"Connect and sync: your AI connects, then shares repos, plan, tasks and status"),codeBlock(syncPrompt)),
+      h("div",null,h("div",{class:"lbl"},"Connect only: paste this prompt and your AI sets itself up"),codeBlock(prompt)),
       h("div",null,h("div",{class:"lbl"},"Claude Code"),codeBlock(claudeCmd)),
       h("div",null,h("div",{class:"lbl"},"Cursor: .cursor/mcp.json"),codeBlock(cursorJson)),
       h("div",null,h("div",{class:"lbl"},"VS Code Copilot: .vscode/mcp.json"),codeBlock(vscodeJson)),
