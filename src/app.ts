@@ -351,13 +351,13 @@ const taskEdit = async (c: Context) => {
 app.patch("/t/:token/tasks/:id", taskEdit);
 app.post("/t/:token/tasks/:id", taskEdit);
 
-// The plan (PRD): the lead's AI may write it; each save is a version.
+// The living plan: any member's AI may update it, with a note on what changed (required once a plan exists).
 const planRoute = async (c: Context) => {
   const m = await tokenMember(c, "tm", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "prd");
-  if (!b || typeof b.prd !== "string") return c.json({ error: "send JSON {prd: \"markdown\"} or the markdown as plain text" }, 400);
-  return c.json(await setPlanByAi(m, b.prd));
+  if (!b || typeof b.prd !== "string") return c.json({ error: "send JSON {prd: \"markdown\", note: \"what changed and why\"} or the markdown as plain text" }, 400);
+  return c.json(await setPlanByAi(m, b.prd, b.note ?? c.req.query("note")));
 };
 app.put("/t/:token/plan", planRoute);
 app.post("/t/:token/plan", planRoute);
@@ -381,7 +381,7 @@ app.get("/t/:token/api", async (c) => {
       { method: "POST", path: T + "/tasks", returns: "json", body: "{title, details?, repo?, branch?, priority?, assignee?, due_date?, model_hint?, blocked_by?, ref?} or a list", what: "create tasks; blocked_by takes task ids or earlier refs in the same list" },
       { method: "PATCH", path: T + "/tasks/<id>", returns: "json", body: "{title?, details?, repo?, branch?, priority?, due_date?, assignee?, model_hint?, blocked_by?, status?}", what: "edit a task (lead or creator edits fields; assignee moves status; only a person marks done). POST also works" },
       { method: "POST", path: T + "/task", returns: "json", body: "{id, status}", what: "move a task you own" },
-      { method: "PUT", path: T + "/plan", returns: "json", body: "{prd}", what: "write the plan (lead's AI only; versioned)" },
+      { method: "PUT", path: T + "/plan", returns: "json", body: "{prd, note}", what: "update the living plan; note (one line: what changed and why) is required once a plan exists. Versioned" },
       { method: "GET", path: T + "/overview", returns: "text", what: "project overview: summary, tech stack, architecture, setup, conventions, glossary, latest status update" },
       { method: "POST", path: T + "/overview", returns: "json", body: "{summary?, stack?: [{name, kind, note}], architecture?, setup?, conventions?, glossary?}", what: "fill in or fix the overview; only the fields sent change" },
       { method: "POST", path: T + "/update", returns: "json", body: "{status, title, body?}", what: "post a project status update" },
@@ -458,7 +458,7 @@ app.patch("/api/projects/:id", leader(async (m, c) => updateProject(m, await bod
 app.post("/api/projects/:id/webhook/test", leader((m) => testWebhook(m)));
 app.delete("/api/projects/:id", member((m) => deleteProject(m))); // owner only, enforced in deleteProject
 
-app.put("/api/projects/:id/prd", leader(async (m, c) => updatePrd(m, (await body(c)).prd ?? "")));
+app.put("/api/projects/:id/prd", member(async (m, c) => { const b = await body(c); return updatePrd(m, b.prd ?? "", b.note); }));
 app.patch("/api/projects/:id/overview", member(async (m, c) => updateOverview(m, await body(c))));
 app.post("/api/projects/:id/updates", member(async (m, c) => postUpdate(m, await body(c))));
 app.delete("/api/projects/:id/updates/:uid", member((m, c) => deleteUpdate(m, c.req.param("uid"))));

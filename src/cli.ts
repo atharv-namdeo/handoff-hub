@@ -74,7 +74,7 @@ const HELP = [
   "  projects                    list your projects        use <id>     choose one",
   "  create <name>               new project (you lead it)  invite      invite link for teammates",
   "  status                      team, terminals, tasks and open instructions at a glance",
-  "  prd [file|-]                show the PRD, or replace it from a file or stdin",
+  "  plan [file|-] [--note text] show the living plan, or update it from a file or stdin (note: what changed and why)",
   "  tasks                       list tasks",
   "  task add <title> [--to name] [--waits 1,2] [--repo r] [--priority high] [--model m] [--details text]",
   "  task set <id> <status>      todo, doing, review, blocked, done",
@@ -126,7 +126,7 @@ async function main() {
     case "invite": { const r = await api("POST", P() + "/invites"); return out("Send this to teammates (valid 7 days):\n  " + origin() + "/?join=" + r.code); }
     case "status": {
       const d = await snap(), p = d.project;
-      const lines = [p.name + "  (PRD v" + p.prd_version + ")" + (p.frozen ? "  FROZEN: " + (p.freeze_note || "") : "")];
+      const lines = [p.name + (p.prd_version ? "  (plan v" + p.prd_version + ")" : "") + (p.frozen ? "  FROZEN: " + (p.freeze_note || "") : "")];
       lines.push("", "Team:");
       for (const m of d.members) {
         lines.push("  " + m.display_name + " (" + m.role + ")" + (m.paused ? " PAUSED" : "") + (m.working_on ? ": " + m.working_on : ""));
@@ -138,11 +138,11 @@ async function main() {
       if (open.length) { lines.push("", "Open instructions:"); for (const m of open) lines.push("  #" + m.id + " to " + (m.to_name ? m.to_name + (m.to_terminal ? " [" + m.to_terminal + "]" : "") : "everyone") + ": " + m.body.slice(0, 100) + (m.to_member_id ? "" : " (seen by " + (m.acks || []).length + ")")); }
       return out(lines.join("\n"));
     }
-    case "prd": {
-      const src = args[0];
-      if (!src) { const d = await snap(); return out(d.project.prd || "(no PRD yet)"); }
+    case "plan": case "prd": {
+      const note = flag("note"), src = args[0];
+      if (!src) { const d = await snap(); return out(d.project.prd || "(no plan yet)"); }
       const text = src === "-" ? readStdin() : fs.readFileSync(src, "utf8");
-      const r = await api("PUT", P() + "/prd", { prd: text }); return out("PRD saved as v" + r.prd_version);
+      const r = await api("PUT", P() + "/prd", { prd: text, note }); return out("Plan saved as v" + r.prd_version + (note ? " (" + note + ")" : ""));
     }
     case "tasks": { const d = await snap(); return out(d.tasks.map((t) => "#" + t.id + " [" + t.status + "] " + t.title + " -> " + (t.assignee || "unassigned")).join("\n") || "(no tasks)"); }
     case "task": {

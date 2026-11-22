@@ -42,8 +42,8 @@ export function buildMcpServer(m: Member) {
   const withNotice = async (t: string) => { const n = await controlNotice(m); return n ? `${n}\n\n${t}` : t; };
 
   s.registerTool("get_context", {
-    description: "Call at the START of a session. Returns any stop notice and instructions from your team first, then the team rules, model policy, PRD, repos and where to push, your tasks, teammates' status, files being edited right now, changes that affect you, open questions, unread discussion and new handoffs.",
-    inputSchema: { brief: z.boolean().optional().describe("Shorter: leaves out an unchanged PRD, older handoffs and the how-to section. Use it when you already read the full context earlier in this session") },
+    description: "Call at the START of a session. Returns any stop notice and instructions from your team first, then the team rules, model policy, the overview, the current plan, repos and where to push, your tasks, teammates' status, files being edited right now, changes that affect you, open questions, unread discussion and new handoffs.",
+    inputSchema: { brief: z.boolean().optional().describe("Shorter: leaves out an unchanged plan, older handoffs and the how-to section. Use it when you already read the full context earlier in this session") },
   }, run(({ brief }) => buildContext(m, { markRead: true, brief })));
 
   s.registerTool("write_handoff", {
@@ -127,9 +127,9 @@ export function buildMcpServer(m: Member) {
   }, run(async ({ repos }) => JSON.stringify(await syncRepos(m, repos))));
 
   s.registerTool("set_plan", {
-    description: "Write the project plan (PRD) in markdown: goal, users, scope, out of scope, what done means. Only the lead's AI can do this, and only after the user has seen the text. Every save is a version that can be restored in the dashboard.",
-    inputSchema: { prd: z.string() },
-  }, run(async ({ prd }) => JSON.stringify(await setPlanByAi(m, prd))));
+    description: "Update the team's living plan (markdown): the current idea, who it is for, what is in and out right now, what done means. It is expected to change as the idea changes; any member's AI may update it. Send the whole plan and, once one exists, a one-line note on what changed and why. Show your user the change first. Every save is a version that can be restored in the dashboard.",
+    inputSchema: { prd: z.string(), note: z.string().optional().describe("One line: what changed and why. Required when a plan already exists") },
+  }, run(async ({ prd, note }) => JSON.stringify(await setPlanByAi(m, prd, note))));
 
   s.registerTool("claim_task", {
     description: "Assign an unassigned task to yourself before you start on it.",

@@ -23,10 +23,10 @@ const O = (await call("omar", "POST", P + "/tokens", { label: "codex" })).j.toke
 
 // discovery
 r = await tok(L, "GET", "/api"); ok("api index lists routes and enums", r.s === 200 && r.j.routes.some((x) => x.path.endsWith("/repos") && x.method === "POST") && r.j.enums.priority.includes("urgent"), r.t);
-r = await tok(L, "GET", "/sync"); ok("sync page for the lead covers connect, preview and plan", r.s === 200 && /Connect and sync/.test(r.t) && /Post this to the team hub\?/.test(r.t) && /\$H\/plan/.test(r.t) && /install\.sh/.test(r.t) && /install\.ps1/.test(r.t), r.t.slice(0, 200));
+r = await tok(L, "GET", "/sync"); ok("sync page covers connect, preview and an optional plan sketch", r.s === 200 && /Connect and sync/.test(r.t) && /Post this to the team hub\?/.test(r.t) && /\$H\/plan/.test(r.t) && /plan \(optional\)/.test(r.t) && /install\.sh/.test(r.t) && /install\.ps1/.test(r.t), r.t.slice(0, 200));
 r = await tok(L, "GET", "/sync"); ok("sync page fills the overview", /\$H\/overview/.test(r.t) && /update_overview/.test(r.t), r.t.slice(0, 200));
 r = await tok(L, "GET", "/api"); ok("api index lists the overview routes and stack kinds", r.j.routes.some((x) => x.path.endsWith("/overview") && x.method === "POST") && r.j.enums.stack_kind.includes("frontend"), r.t);
-r = await tok(O, "GET", "/sync"); ok("sync page for a member routes the plan draft to the lead", r.s === 200 && !/-X PUT/.test(r.t) && /Plan draft for the lead/.test(r.t));
+r = await tok(O, "GET", "/sync"); ok("sync page lets a member's AI sketch the plan too", r.s === 200 && /-X PUT/.test(r.t) && /set_plan/.test(r.t));
 r = await tok("hh_bogus_token_value_000000000000000000", "GET", "/sync"); ok("sync page needs a valid token", r.s === 404 || r.s === 429, r.s);
 
 // repos
@@ -55,18 +55,25 @@ r = await tok(O, "POST", "/tasks", { title: "For lena", assignee: "lena" }); ok(
 r = await tok(L, "POST", "/tasks", [{ title: "Ok one" }, { title: "Bad", blocked_by: ["nope"] }]); ok("a bad ref says which item failed and what was created", r.s === 400 && /task 2 of 2/.test(r.j.error) && /already created: #\d+/.test(r.j.error), r.t);
 r = await tok(L, "POST", "/tasks", Array.from({ length: 31 }, (_, i) => ({ title: "t" + i }))); ok("more than 30 tasks is refused", r.s === 400, r.t);
 
-// plan
-r = await tok(O, "PUT", "/plan", { prd: "# Hijack" }); ok("a member's AI cannot write the plan", r.s === 403 && /lead/.test(r.j.error), r.t);
-r = await tok(L, "PUT", "/plan", { prd: "# Campus Eats\nOrder lunch in 60 seconds." }); ok("the lead's AI writes the plan as a new version", r.s === 200 && r.j.prd_version >= 1, r.t);
-r = await tok(L, "POST", "/plan", null, "# Campus Eats v2\nPlain text works."); ok("the plan also accepts plain markdown", r.s === 200, r.t);
-ok("the plan is in the team context", /Campus Eats v2/.test((await tok(O, "GET", "")).t));
+// the living plan: any member's AI, a note once a plan exists, and teammates see what changed
+r = await tok(O, "PUT", "/plan", { prd: "# Idea\nCampus food ordering." }); ok("a member's AI sketches the first plan without a note", r.s === 200 && r.j.prd_version >= 1, r.t);
+await tok(L, "GET", ""); // the lead's AI reads the plan now, so the next change shows as a change
+r = await tok(O, "PUT", "/plan", { prd: "# Idea\nCampus food ordering, pickup only." }); ok("changing an existing plan without a note is refused", r.s === 400 && /what changed/.test(r.j.error), r.t);
+r = await tok(O, "PUT", "/plan", { prd: "# Idea\nCampus food ordering, pickup only.", note: "dropped delivery: no drivers before the demo" }); ok("with a note it saves a new version", r.s === 200, r.t);
+r = await tok(L, "POST", "/plan?note=" + encodeURIComponent("named it Campus Eats"), null, "# Campus Eats\nPickup only. Plain text works."); ok("plain markdown with the note in the query works", r.s === 200, r.t);
+let lctx = (await tok(L, "GET", "")).t;
+ok("a teammate's AI is told the plan changed, with the notes", /The plan changed since you last read it/.test(lctx) && /dropped delivery: no drivers before the demo/.test(lctx) && /named it Campus Eats/.test(lctx), lctx.slice(0, 2000));
+ok("the plan is presented as living, not a fixed spec", /## Current plan/.test(lctx) && /A living plan/.test(lctx) && /Plain text works/.test(lctx) && !/## PRD/.test(lctx));
+r = await call("omar", "GET", P + "/prd/versions"); ok("version history carries the notes", r.s === 200 && r.j.some((v) => v.note === "dropped delivery: no drivers before the demo"), r.t);
+r = await call("omar", "PUT", P + "/prd", { prd: "# Campus Eats\nPickup only, cash later.", note: "added cash for later" }); ok("a member edits the plan in the dashboard", r.s === 200, r.t);
 
 // MCP
 let t = await mcp(L, "create_task", { title: "From MCP" }); let j = JSON.parse(t); ok("create_task returns JSON with the id", Number.isInteger(j.id) && j.ok === true, t);
 t = await mcp(L, "create_tasks", { tasks: [{ ref: "a", title: "MCP a" }, { title: "MCP b", blocked_by: ["a"] }] }); j = JSON.parse(t); ok("create_tasks links refs", j.tasks.length === 2, t);
 t = await mcp(O, "sync_repos", { repos: [{ url: "git@gitlab.com:acme/web.git", notes: "Next.js admin" }] }); j = JSON.parse(t); ok("sync_repos adds a repo from any git host", j.repos[0].result === "added" && j.repos[0].url === "https://gitlab.com/acme/web", t);
 t = await mcp(O, "list_repos", {}); ok("list_repos returns JSON", JSON.parse(t).repos.length === 3, t);
-t = await mcp(O, "set_plan", { prd: "# nope" }); ok("set_plan refuses a member's AI", /only the project lead/.test(t), t);
+t = await mcp(O, "set_plan", { prd: "# changed by MCP" }); ok("set_plan asks for a note when a plan exists", /what changed/.test(t), t);
+t = await mcp(O, "set_plan", { prd: "# changed by MCP", note: "MCP test" }); ok("set_plan with a note saves", JSON.parse(t).ok === true, t);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

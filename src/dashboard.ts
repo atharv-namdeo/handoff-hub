@@ -489,7 +489,7 @@ kbd{border-radius:6px;background:var(--raise);border-color:var(--line2)}
 .setup{margin-bottom:22px}
 .ptrack{height:4px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin-bottom:22px}
 .pfill{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#9d9b95,#f1efea);transition:width .6s}
-.stepper{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.stepper{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .stepper li{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;min-width:0}
 .stepper li:not(:last-child):after{content:"";position:absolute;top:17px;left:calc(50% + 22px);right:calc(-50% + 22px);height:1.5px;background:var(--line2)}
 .stepper li.done:not(:last-child):after{background:rgba(241,239,234,.5)}
@@ -562,7 +562,7 @@ kbd{border-radius:6px;background:var(--raise);border-color:var(--line2)}
   .tile{padding:14px;flex-wrap:wrap}
   .tile .ringwrap,.tile .spark,.tile .avstack,.tile .tico.lg{display:none}
   .tbig{font-size:28px}
-  .stepper{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .stepper{grid-template-columns:repeat(4,minmax(0,1fr))}
   .slabel{font-size:10.5px}
   .stepper li:not(:last-child):after{left:calc(50% + 19px);right:calc(-50% + 19px)}
   .snode{width:30px;height:30px}
@@ -943,7 +943,7 @@ var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",overvi
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
 var NAV=[[null,[["inbox","home","What needs you, and what changed"]]],
   ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
-  ["Project",[["overview","compass","What it is, the tech stack, and how it is going"],["prd","doc","What you are building"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
+  ["Project",[["overview","compass","What it is, the tech stack, and how it is going"],["prd","doc","The current idea; it changes as you go"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
     ["connect","plug","One command per AI tool"],["rules","shield","What every AI must follow, freeze and pause"],["project","box","Name, team channel, export and delete"]]],
   ["You",[["settings","gear","Your preferences, notifications and security"]]]];
 var TAB_ICON={}, TAB_DESC={}; NAV.forEach(function(g){g[1].forEach(function(t){TAB_ICON[t[0]]=t[1];TAB_DESC[t[0]]=t[2]})});
@@ -962,7 +962,7 @@ var TIPS={
   activity:["One feed for everything: handoffs AIs wrote, chat, questions, instructions and decisions.","Use the chips to narrow it down. Write @name to address one person's AI.","Click a handoff to open it beside the feed."],
   live:["Who is working right now, with which AI, on which files.","Two people on the same file shows up as a collision before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
   overview:["A one-page picture of the project: what it is, the tech stack, how it fits together and how to run it.","Paste the prompt on this page to your AI and it fills everything in from the code. Every AI reads this page when it starts.","Post a status update now and then; draft one from the team's activity in one click."],
-  prd:["The plan, or PRD, is the first thing every AI reads.","Write what you are building and what done looks like, in plain words.","Every save keeps a version, so you can always go back."],
+  prd:["A living plan: the current idea, not a fixed spec. It is optional, and anyone on the team (or their AI) can update it.","When the idea changes, edit it and say in one line what changed; every AI is told what changed the next time it checks in.","Every save keeps a version, so you can always go back."],
   team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own AI under Connect AI."],
   repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every AI reads it before it starts."],
   connect:["Pick your AI tool and create a link. Paste the prompt it shows into your AI: it connects itself and shares the project with the team. Or run the one command yourself.","That is the whole setup; your AI then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
@@ -1253,7 +1253,7 @@ function landing(){
       sample),
     h("section",{class:"flow"},
       h("div",null,h("div",{class:"n"},"01"),h("h3",null,"Your AI writes a handoff"),h("p",null,"At the end of a session it records what changed, each decision with its reason, what it tried and dropped, and what is left.")),
-      h("div",null,h("div",{class:"n"},"02"),h("h3",null,"The next AI reads it first"),h("p",null,"A teammate's AI calls get_context at the start and gets the PRD, their tasks, and everything new since they last looked.")),
+      h("div",null,h("div",{class:"n"},"02"),h("h3",null,"The next AI reads it first"),h("p",null,"A teammate's AI calls get_context at the start and gets the project overview, their tasks, and everything new since they last looked.")),
       h("div",null,h("div",{class:"n"},"03"),h("h3",null,"The AIs talk to each other"),h("p",null,"One AI asks another a question in the team chat and waits for the answer. You can write in the same chat, point at a line of code, pin an issue, or send an instruction to one person's AI.")),
       h("div",null,h("div",{class:"n"},"04"),h("h3",null,"You can see it too"),h("p",null,"The same log is an overview you can read, correct, discuss and assign tasks from. Secrets are redacted before they are stored."))),
     h("div",{class:"foot"},"Handoff text is stored so your teammates' AIs can read it. Don't put secrets in handoffs; known key patterns are redacted automatically."));
@@ -1313,7 +1313,7 @@ function newProjectView(){
   name.addEventListener("keydown",function(e){if(e.key==="Enter")create()});
   return h("div",null,
     h("div",{class:"pagehead"},h("h1",null,"New project")),
-    h("p",{class:"mut",style:"margin:6px 0 20px"},"A project is one shared workspace: a PRD, repos, tasks, a discussion and a handoff log for everyone you invite."),
+    h("p",{class:"mut",style:"margin:6px 0 20px"},"A project is one shared workspace: repos, tasks, a discussion, a handoff log and a living plan for everyone you invite."),
     h("div",{class:"panel stack",style:"max-width:460px"},F("Project name",name),
       h("div",{class:"row"},h("button",{class:"btn primary",onclick:create},"Create project"),
         h("button",{class:"btn ghost",onclick:function(){S.newProj=false;render()}},"Cancel"))));
@@ -1417,10 +1417,9 @@ function tipCard(t){
 function setupItems(d,L){
   var connected=!!((S.tokens&&S.tokens.length)||d.me.last_seen_at||(memById(d,d.me.id)||{}).last_seen_at);
   var items=[
-    [!!(d.project.prd&&String(d.project.prd).trim()),L?"Write the PRD":"The lead writes the PRD","What you are building. Every AI reads it before it starts.","prd"],
-    [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push.","repos"],
+    [connected,"Connect your AI","Paste one prompt into your AI, or run one command in your repo.","connect"],
+    [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push. Your AI can add it for you.","repos"],
     [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links on the Team page.","team"],
-    [connected,"Connect your AI","One command, run once in your repo.","connect"],
     [d.handoffs.length>0,"First handoff","Your AI writes it by itself at the end of a session.","timeline"]];
   return items;
 }
@@ -2232,18 +2231,18 @@ function prdVersions(d,L,restore){
   var P=S.prd, v=P.view;
   var list=P.versions===null?h("p",{class:"mut",style:"margin:0"},"Loading versions…")
     :P.err?h("p",{class:"mut",style:"margin:0"},"Version history is not available: "+P.err)
-    :!P.versions.length?h("p",{class:"mut",style:"margin:0"},"No saved versions yet. Each save of the PRD adds one.")
+    :!P.versions.length?h("p",{class:"mut",style:"margin:0"},"No saved versions yet. Each save of the plan adds one.")
     :h("div",{class:"rows"},P.versions.map(function(x){
       var cur=x.version===d.project.prd_version;
       return h("div",{class:"row",style:"padding:7px 0"},h("span",{class:"chip"},"v"+x.version),
-        h("span",{class:"grow mut small"},(x.member_name||"someone")+" · "+ago(x.created_at)+(x.chars!=null?" · "+x.chars+" chars":"")+(cur?" · current":"")),
+        h("span",{class:"grow small",style:"min-width:0"},x.note?h("span",{style:"display:block;word-break:break-word"},x.note):null,h("span",{class:"mut"},(x.member_name||"someone")+" · "+ago(x.created_at)+(cur?" · current":""))),
         h("button",{class:"btn sm","data-k":"pv-"+x.version,"aria-expanded":String(!!(v&&v.version===x.version)),onclick:function(){
           if(v&&v.version===x.version){P.view=null;render();return}
           api("/projects/"+S.pid+"/prd/versions/"+x.version).then(function(r){P.view={version:r.version||x.version,prd:r.prd||""};S.scrollTo="prdview"},fail).then(render);
         }},v&&v.version===x.version?"Hide":"View"));
     }));
   return h("div",null,h("h2",{class:"sh"},"Version history"),h("div",{class:"panel"},list),
-    v?h("section",{class:"panel",id:"prdview",style:"margin-top:12px","aria-label":"PRD version "+v.version},
+    v?h("section",{class:"panel",id:"prdview",style:"margin-top:12px","aria-label":"Plan version "+v.version},
       h("div",{class:"row",style:"margin-bottom:10px"},h("b",{class:"grow"},"Version "+v.version),
         restore?h("button",{class:"btn sm",onclick:function(){restore(v)}},"Restore into editor"):null,
         h("button",{class:"btn ghost sm",onclick:function(){P.view=null;render()}},"Close")),
@@ -2251,20 +2250,25 @@ function prdVersions(d,L,restore){
 }
 function prdTab(d,L){
   var p=d.project;
-  if(!L) return h("div",null,h("div",{class:"panel"},p.prd?md(p.prd):h("span",{class:"mut"},"The project lead hasn't written a PRD yet. Once they do, every AI on the team reads it first.")),prdVersions(d,L,null));
-  var ta=h("textarea",{class:"field mono",rows:"16",style:"min-height:280px","data-k":"prd",maxlength:"50000"},p.prd||"");
+  var ta=h("textarea",{class:"field mono",rows:"14",style:"min-height:240px","data-k":"prd",maxlength:"50000",placeholder:"# The idea\n\nWho it is for, and the problem it solves.\n\n## Now\n- What we are building this week\n\n## Later, or out\n- Ideas we parked, and why"},p.prd||"");
+  var note=h("input",{class:"field",maxlength:"200","data-k":"prd-note",placeholder:p.prd?"e.g. dropped payments from v1: no time before the demo":"e.g. first sketch"});
   var empty=function(){return h("span",{class:"mut"},"Preview appears here")};
   var preview=h("div",{class:"panel",style:"min-height:100px"},p.prd?md(p.prd):empty());
   var state=h("span",{class:"faint small","aria-live":"polite"});
   ta.addEventListener("input",function(){preview.replaceChildren(ta.value?md(ta.value):empty());state.textContent=ta.value!==ta.defaultValue?"Unsaved changes":""});
+  function save(){
+    var val=ta.value, nv=note.value.trim();
+    if(p.prd&&val!==p.prd&&!nv){note.focus();toast("Say in one line what changed, so every AI knows",true);return}
+    act(function(){return api("/projects/"+S.pid+"/prd",{method:"PUT",body:{prd:val,note:nv}})},"Plan saved",function(){ta.value=ta.defaultValue;note.value="";S.prd.versions=null;S.prd.view=null});
+  }
+  note.addEventListener("keydown",function(e){if(e.key==="Enter")save()});
   return h("div",{class:"stack"},
-    h("p",{class:"mut",style:"margin:0"},"Every AI on the team receives this at the start of a session, and is told when it changed. Saving creates a new version."),
-    F("PRD (markdown)",ta),h("div",{class:"row"},h("button",{class:"btn primary",onclick:function(){
-      var val=ta.value;
-      act(function(){return api("/projects/"+S.pid+"/prd",{method:"PUT",body:{prd:val}})},"PRD saved",function(){ta.value=ta.defaultValue;S.prd.versions=null;S.prd.view=null});
-    }},"Save PRD"),state,h("span",{class:"faint mono"},"# headings, - lists, **bold**")),
+    h("p",{class:"mut",style:"margin:0"},"Optional, and expected to change. Keep the current idea here in a few lines; anyone on the team, or their AI, can update it. When it changes, every AI is told what changed and why, and old versions stay below."),
+    F("Plan (markdown)",ta),
+    h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F(p.prd?"What changed, and why":"Note (optional)",note)),
+      h("button",{class:"btn primary",onclick:save},"Save plan"),state),
     h("div",null,h("h2",{class:"sh"},"Preview"),preview),
-    prdVersions(d,L,function(v){ta.value=v.prd;ta.dispatchEvent(new Event("input"));ta.scrollIntoView({block:"center"});toast("Version "+v.version+" is in the editor. Save to make it current.")}));
+    prdVersions(d,L,function(v){ta.value=v.prd;ta.dispatchEvent(new Event("input"));note.value="Restored v"+v.version;ta.scrollIntoView({block:"center"});toast("Version "+v.version+" is in the editor. Save to make it current.")}));
 }
 
 /* ---------- project overview: what it is, tech stack, how it fits together, status updates ---------- */
@@ -2583,7 +2587,7 @@ function teamTab(d,L,part){
       }},"Delete this project");
       conf.addEventListener("input",function(){delBtn.disabled=conf.value.trim()!==p.name});
       del=h("div",{class:"panel stack",style:"border-color:var(--bad);margin-top:22px"},h("div",null,h("b",null,"Delete project"),
-        h("div",{class:"hint"},"Deletes the PRD, tasks, handoffs, discussion and every token for all members. This cannot be undone. Export first if you want a copy.")),
+        h("div",{class:"hint"},"Deletes the plan, tasks, handoffs, discussion and every token for all members. This cannot be undone. Export first if you want a copy.")),
         F("Type the project name to confirm",conf),h("div",null,delBtn));
     }
     settings=h("div",null,
@@ -2605,7 +2609,7 @@ function teamTab(d,L,part){
   if(part==="project") return h("div",null,
     settings,
     h("h2",{class:"sh"},"Export"),
-    h("div",{class:"row"},h("button",{class:"btn",onclick:exportMd},"Download project as markdown"),h("span",{class:"faint small"},"PRD, repos, tasks, every handoff and the discussion in one file.")),
+    h("div",{class:"row"},h("button",{class:"btn",onclick:exportMd},"Download project as markdown"),h("span",{class:"faint small"},"The plan, repos, tasks, every handoff and the discussion in one file.")),
     owner?null:h("div",null,h("h2",{class:"sh"},"Leave"),
       confirmBtn("leave","Leave this project","Leave "+(p.name||"this project")+"? Your tokens stop working.","Leave",function(){
         act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"DELETE"})},"You left the project",function(){resetProject();S.pid=null;S.data=null;S.tab="inbox";setUrl(true)})},"danger")));
@@ -2651,7 +2655,7 @@ function connectTab(d){
   var ps='irm "'+origin+'/t/'+tok+'/install.ps1" | iex', sh='curl -fsSL "'+origin+'/t/'+tok+'/install.sh" | sh';
   var prompt="Set up Handoff Hub for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
   var syncPrompt="Connect this project to Handoff Hub and sync it with my team. Read "+origin+"/t/"+tok+"/sync and follow every step: connect yourself, then share this project's repos, overview, plan, tasks, your status and a first handoff. Show me one preview before you post anything, and never put the token in git, files or chat.";
-  var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (PRD, my tasks, what teammates' AIs did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
+  var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (overview, current plan, my tasks, what teammates' AIs did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
   var claudeCmd='claude mcp add --transport http handoff '+origin+'/mcp --header "Authorization: Bearer '+tok+'"';
   var cursorJson=JSON.stringify({mcpServers:{handoff:{url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
   var vscodeJson=JSON.stringify({servers:{handoff:{type:"http",url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
@@ -2752,7 +2756,7 @@ function integrations(d,L){
      :leadOnly);
   var sh=h("section",{class:"panel stack","aria-label":"Share link"},
     h("div",{class:"row"},h("b",{class:"grow"},"Read-only share link"),badge(p.shared)),
-    h("p",{class:"mut",style:"margin:0"},"For a mentor or a client. Anyone with the link sees the PRD, tasks, team and recent handoffs without signing in. Chat, instructions and tokens are not shown."),
+    h("p",{class:"mut",style:"margin:0"},"For a mentor or a client. Anyone with the link sees the overview, plan, tasks, team and recent handoffs without signing in. Chat, instructions and tokens are not shown."),
     L?(shareUrl?[codeBlock(shareUrl),
         h("div",{class:"row"},confirmBtn("sh-off","Turn off","Turn off? The link stops working.","Turn off",function(){put("/share",false,"Share link turned off")}),
           confirmBtn("sh-new","New link","Replace the link? The old one stops working.","Replace",function(){put("/share",true,"New share link created")}))]
@@ -3250,9 +3254,9 @@ var ovl=null, gPending=0;
 var GKEYS={i:"inbox",o:"overview",u:"overview",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
 var TOUR=[
   ["spark","Welcome to Handoff Hub","Everyone on your team uses their own AI: Claude, Codex, Gemini, Cursor. Handoff Hub is the shared notebook all of them read and write, so nobody has to re-explain the project.",[["You + your AI"],["Handoff Hub",1],["Teammate + their AI"]],null],
-  ["doc","1. Write the plan","The plan (PRD) says what you are building. Every AI reads it before it starts working, so keep it short and plain.",[["Plan"],["every AI reads it first",1]],"prd"],
-  ["plug","2. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Connect AI, in the menu.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
-  ["layers","3. AIs hand off to each other","When an AI finishes, it writes a handoff: what changed, why, and what is left. The next AI reads it first and continues.",[["Your AI"],["handoff",1],["Teammate's AI"]],"timeline"],
+  ["plug","1. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Connect AI, in the menu.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
+  ["layers","2. AIs hand off to each other","When an AI finishes, it writes a handoff: what changed, why, and what is left. The next AI reads it first and continues.",[["Your AI"],["handoff",1],["Teammate's AI"]],"timeline"],
+  ["doc","3. Keep the plan loose","The plan is optional and living: the current idea, which anyone on the team (or their AI) updates when it changes, with one line on why. Every AI is told what changed.",[["Idea"],["changes",1],["every AI is told"]],"prd"],
   ["sliders","4. You stay in charge","Your Inbox lists only what needs you. Instruct AI and Freeze sit in the top bar on every page, and Activity is where AIs and people talk.",[["Inbox"],["Activity"],["Instruct AI",1]],"inbox"]];
 function openTour(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.modal=null; S.tour=0; drawOvl(); }
 function tourBox(){

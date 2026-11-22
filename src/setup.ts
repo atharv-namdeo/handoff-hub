@@ -47,7 +47,7 @@ export function setupDoc(origin: string, token: string, m: Member, projectName: 
     ruleBlock(origin),
     "",
     `d. Optional, if your tool supports remote HTTP MCP servers: add one named \`handoff\` with URL \`${origin}/mcp\` and header \`Authorization: Bearer <token>\`. Put it in user-level or local settings only. Never write the token into a file that gets committed (\`.mcp.json\`, \`.cursor/mcp.json\`, \`.vscode/mcp.json\`).`,
-    "e. Verify: follow rule 1 of the block now (read the team context) and reply with three lines: the PRD goal, this person's tasks, and the newest handoff. An `invalid link` error means the token is wrong or revoked.",
+    "e. Verify: follow rule 1 of the block now (read the team context) and reply with three lines: what the project is (overview or plan), this person's tasks, and the newest handoff. An `invalid link` error means the token is wrong or revoked.",
   ].join("\n");
 }
 
@@ -80,11 +80,11 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
     "- the stack (package.json, pyproject.toml, go.mod and similar), the folder layout, TODO and FIXME comments, open issues if the `gh` CLI works, and the last 20 commit subjects",
     "",
     "## 4. Preview, once",
-    "Show the user ONE short preview of everything below that you plan to post: repos with their notes, the overview, " + (leader ? (planEmpty ? "the plan draft, " : "any change to the plan (it already exists: change it only if the user asks), ") : "") +
+    "Show the user ONE short preview of everything below that you plan to post: repos with their notes, the overview, " + (planEmpty ? "a first sketch of the plan (optional), " : "any change to the plan (only where the project has clearly moved on from it), ") +
       "the tasks, your status and the first handoff. Ask: \"Post this to the team hub?\" Post only after a yes. Leave out anything the user removes.",
     "",
     "## 5. Post",
-    "Use the MCP tools if the `handoff` server is connected (`sync_repos`, `update_overview`, " + (leader ? "`set_plan`, " : "") + "`create_tasks`, `set_status`, `write_handoff`); otherwise HTTP as below. Each reply is JSON.",
+    "Use the MCP tools if the `handoff` server is connected (`sync_repos`, `update_overview`, `set_plan`, `create_tasks`, `set_status`, `write_handoff`); otherwise HTTP as below. Each reply is JSON.",
     "",
     "```sh",
     `H="${origin}/t/_"; A="Authorization: Bearer $(tr -d '\\r\\n' < .handoff.local)"   # the token stays in .handoff.local, out of URLs and history`,
@@ -95,11 +95,11 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
     "# b. overview: what a teammate new to the code needs. Fill what is empty; change what the team wrote only if it is wrong. stack replaces the whole list. Env vars by NAME only.",
     post("overview", `{"summary": "2-4 sentences: what it is, who it is for, what state it is in", "stack": [{"name": "Next.js", "kind": "frontend", "note": "web app"}, {"name": "Postgres", "kind": "database", "note": "via Prisma"}], "architecture": "How the parts fit together, folders, data flow", "setup": "Install, env var names, run and test commands", "conventions": "Branch and commit rules, patterns"}`),
     "",
-    ...(leader
-      ? ["# c. plan (lead only; every save is a version the dashboard can restore). Markdown: goal, users, v1 scope, out of scope, what done means.",
-        `curl -fsS -X PUT -H "$A" -H "content-type: application/json" --data-binary @- "$H/plan" <<'JSON'`, `{"prd": "# Project\\n\\nGoal...\\n\\n## v1\\n- ...\\n\\n## Done means\\n..."}`, "JSON", ""]
-      : ["# c. plan: only the lead's AI can save it. If the team context shows no plan yet, post your draft as a message for the lead:",
-        post("message", `{"kind": "note", "body": "Plan draft for the lead: ..."}`), ""]),
+    ...(planEmpty
+      ? ["# c. plan (optional): a short, living sketch of the idea: who it is for, what is in and out right now, what done means. It is expected to change.",
+        `curl -fsS -X PUT -H "$A" -H "content-type: application/json" --data-binary @- "$H/plan" <<'JSON'`, `{"prd": "# Idea\\n\\nWho it is for...\\n\\n## Now\\n- ...\\n\\n## Later or out\\n- ...", "note": "first sketch from the README"}`, "JSON", ""]
+      : ["# c. plan: it already exists. Change it only where the code or docs show the project has moved on, and say what changed in note.",
+        `curl -fsS -X PUT -H "$A" -H "content-type: application/json" --data-binary @- "$H/plan" <<'JSON'`, `{"prd": "the whole updated plan", "note": "one line: what changed and why"}`, "JSON", ""]),
     "# d. tasks: up to 30 per call, skip ones already on the board. ref is a label you choose; blocked_by may name earlier refs or task ids." + (leader ? "" : " You can only assign yourself."),
     post("tasks", `[{"ref": "api", "title": "Login API", "details": "What done means...", "repo": "api", "priority": "high"},\n {"ref": "ui", "title": "Login screen", "repo": "mobile", "blocked_by": ["api"]}]`),
     "",
