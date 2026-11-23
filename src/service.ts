@@ -591,15 +591,15 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   if (kind === "answer" && parent?.kind === "question" && !parent.resolved_at)
     await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", parent.id).eq("project_id", pid);
   await touchTool(m, tool);
-  const verb = ({ note: "posted a note", question: "asked", answer: "answered", dispute: "disputed", verify: "verified", directive: "sent an instruction", issue: "raised an issue" } as Record<string, string>)[kind];
+  const verb = ({ note: "posted a note", question: "asked", answer: "answered", dispute: "disputed", verify: "verified", directive: "sent a directive", issue: "raised an issue" } as Record<string, string>)[kind];
   const about = [handoffId ? `handoff #${handoffId}` : "", taskId ? `task #${taskId}` : "", parent ? `message #${parent.id}` : ""].filter(Boolean).join(", ");
   await logEvent(pid, m.id, "message", `message:${saved.id}`, `${verb}${about ? ` (re ${about})` : ""}${codeRef ? ` [${clip(codeRef, 60)}]` : ""}: ${clip(body, 180)}`,
     { notify: OPEN_KINDS.includes(kind) || kind === "directive", actor: m.display_name });
   // Wake whoever this is addressed to (an instruction to everyone wakes everyone else).
-  const who = `${m.display_name}${via === "ai" ? "'s AI" : ""}`, what = ({ question: "asked you", directive: "sent an instruction", answer: "answered you", dispute: "disputed your work", issue: "raised an issue for you" } as Record<string, string>)[kind] ?? "wrote to you";
+  const who = `${m.display_name}${via === "ai" ? "'s agent" : ""}`, what = ({ question: "asked you", directive: "sent you a directive", answer: "answered you", dispute: "disputed your work", issue: "raised an issue for you" } as Record<string, string>)[kind] ?? "wrote to you";
   const data = { message_id: saved.id, kind, task_id: taskId };
   if (to) await wake(m, [{ memberId: to, event: kind === "directive" ? "instructions" : "direct", title: `${who} ${what}`, text: clip(body, 300), data }]);
-  else if (kind === "directive") await wake(m, (await listMembers(pid)).map((x) => ({ memberId: x.id, event: "instructions" as const, title: `${who} sent an instruction to everyone`, text: clip(body, 300), data })));
+  else if (kind === "directive") await wake(m, (await listMembers(pid)).map((x) => ({ memberId: x.id, event: "instructions" as const, title: `${who} sent a directive to everyone`, text: clip(body, 300), data })));
   return { id: saved.id, redactions: c.count };
 }
 
@@ -726,7 +726,7 @@ export async function resolveAddressed(m: Member, messageId: unknown, note?: unk
   if (declined && row.kind !== "directive") throw bad("only an instruction can be declined; answer a question with a message instead");
   if (row.kind === "directive" && !row.to_member_id) {
     if (!row.resolved_at) await recordAck(m, row, text || null, declined);
-    if (declined) await logEvent(m.project_id, m.id, "message", `message:${row.id}`, `declined instruction #${row.id}: ${clip(text, 180)}`, { notify: true, actor: m.display_name });
+    if (declined) await logEvent(m.project_id, m.id, "message", `message:${row.id}`, `declined directive #${row.id}: ${clip(text, 180)}`, { notify: true, actor: m.display_name });
     return { ok: true, id: row.id, note_id: null, acknowledged: true, declined };
   }
   let noteId: number | null = null;
@@ -1376,7 +1376,7 @@ export async function updatePrd(m: Member, prdRaw: unknown, noteRaw?: unknown, v
   if (up.error && (up.error as { code?: string }).code === "42703") { const { note: _n, ...old } = row; check(await sb.from("prd_versions").upsert(old)); } // before migration 0008
   else check(up);
   await sb.from("prd_versions").delete().eq("project_id", p.id).lte("version", v - LIMITS.prdVersionsKept);
-  await logEvent(p.id, m.id, "prd_updated", `prd:${v}`, `updated the plan to v${v}${note ? `: ${note}` : ""}`, { notify: true, actor: m.display_name });
+  await logEvent(p.id, m.id, "prd_updated", `prd:${v}`, `updated the brief to v${v}${note ? `: ${note}` : ""}`, { notify: true, actor: m.display_name });
   return { ok: true, prd_version: v };
 }
 
@@ -1926,7 +1926,7 @@ export async function digestMarkdown(projectId: string, hoursRaw?: unknown): Pro
   const span = hours === 24 ? "last 24 hours" : `last ${hours} hours`;
   const md = [
     `# ${p.name}: digest, ${span}`,
-    "", "## What each person's AI did",
+    "", "## What each person's agent did",
     ...members.map((x) => {
       const mine = hs.filter((h) => h.member_id === x.id);
       if (!mine.length) return `- ${x.display_name}: no handoff`;

@@ -7,7 +7,7 @@ export const dashboardHtml = String.raw`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Handoff Hub</title>
-<meta name="description" content="A shared log of what each team member's AI did and why, served to the next AI over MCP.">
+<meta name="description" content="Shared context and coordination for engineering teams that build with coding agents.">
 <meta name="theme-color" content="#0a0a0b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
@@ -939,16 +939,16 @@ var supa=window.supabase.createClient(CFG.url,CFG.anon,{auth:{persistSession:fal
 var qs=new URLSearchParams(location.search);
 /* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
 var TABS=["inbox","tasks","activity","live","overview","prd","team","repos","connect","rules","project","settings"];
-var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Live",overview:"Overview",prd:"Plan",team:"Team",repos:"Repos",connect:"Connect AI",rules:"AI rules",project:"Project",settings:"Settings"};
+var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Sessions",overview:"Overview",prd:"Brief",team:"Team",repos:"Repositories",connect:"Agent setup",rules:"Agent policy",project:"Project",settings:"Settings"};
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
-var NAV=[[null,[["inbox","home","What needs you, and what changed"]]],
+var NAV=[[null,[["inbox","home","Action items and recent changes"]]],
   ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
   ["Project",[["overview","compass","What it is, the tech stack, and how it is going"],["prd","doc","The current idea; it changes as you go"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
-    ["connect","plug","One command per AI tool"],["rules","shield","What every AI must follow, freeze and pause"],["project","box","Name, team channel, export and delete"]]],
+    ["connect","plug","One command per agent"],["rules","shield","Rules every agent follows; code freeze and pause controls"],["project","box","Name, team channel, export and delete"]]],
   ["You",[["settings","gear","Your preferences, notifications and security"]]]];
 var TAB_ICON={}, TAB_DESC={}; NAV.forEach(function(g){g[1].forEach(function(t){TAB_ICON[t[0]]=t[1];TAB_DESC[t[0]]=t[2]})});
 /* Activity views and Settings sections */
-var ACT_VIEWS=[["all","Everything"],["handoffs","Handoffs"],["chat","Messages"],["open","Questions"],["issues","Issues"],["instr","Instructions"],["decisions","Decisions"],["pinned","Pinned"],["me","To me"]];
+var ACT_VIEWS=[["all","Everything"],["handoffs","Handoffs"],["chat","Messages"],["open","Questions"],["issues","Issues"],["instr","Directives"],["decisions","Decisions"],["pinned","Pinned"],["me","To me"]];
 var SET_SUBS=[["you","You"],["prefs","Preferences"],["notify","Notifications"],["security","Security"],["integrations","Integrations"],["help","Help"]];
 /* these used to be Settings sections; they are pages of their own now */
 var MOVED={team:1,repos:1,connect:1,rules:1,project:1};
@@ -957,18 +957,18 @@ var LEGACY={home:["inbox"],about:["overview"],stack:["overview"],updates:["overv
   files:["live"],control:["rules"],board:["tasks"],plan:["prd"]};
 /* First-visit tips: what this page is for, in three short lines. Dismissed per page (remembered in this browser). */
 var TIPS={
-  inbox:["This page lists only what needs you: questions, instructions, reviews, blocked work and file collisions.","Act on a row right here, or open it to see the whole story.","Below it, see what changed across the team since you last looked."],
-  tasks:["Drag a card between columns to change its status. Click a card to open its details.","Assign tasks to people; their AI sees its own tasks when it checks in.","A task can wait on another one; AIs are told not to start it until then."],
-  activity:["One feed for everything: handoffs AIs wrote, chat, questions, instructions and decisions.","Use the chips to narrow it down. Write @name to address one person's AI.","Click a handoff to open it beside the feed."],
-  live:["Who is working right now, with which AI, on which files.","Two people on the same file shows up as a collision before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
-  overview:["A one-page picture of the project: what it is, the tech stack, how it fits together and how to run it.","Paste the prompt on this page to your AI and it fills everything in from the code. Every AI reads this page when it starts.","Post a status update now and then; draft one from the team's activity in one click."],
-  prd:["A living plan: the current idea, not a fixed spec. It is optional, and anyone on the team (or their AI) can update it.","When the idea changes, edit it and say in one line what changed; every AI is told what changed the next time it checks in.","Every save keeps a version, so you can always go back."],
-  team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own AI under Connect AI."],
-  repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every AI reads it before it starts."],
-  connect:["Pick your AI tool and create a link. Paste the prompt it shows into your AI: it connects itself and shares the project with the team. Or run the one command yourself.","That is the whole setup; your AI then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
-  rules:["Team rules and the model policy are read by every AI when it checks in.","Freeze the project or one repo to stop AIs from pushing, for example before a demo.","Pause one person's AI without touching the others."],
+  inbox:["This page lists only items that require your action: questions, directives, reviews, blocked work and file conflicts.","Act on a row right here, or open it to see the whole story.","Below it, see what changed across the team since you last looked."],
+  tasks:["Drag a card between columns to change its status. Click a card to open its details.","Assign tasks to people; their agent sees its own tasks when it checks in.","A task can wait on another one; agents are told not to start it until then."],
+  activity:["One feed for everything: handoffs agents wrote, chat, questions, directives and decisions.","Use the chips to narrow it down. Write @name to address one person's agent.","Click a handoff to open it beside the feed."],
+  live:["Who is working right now, with which agent, on which files.","Two people on the same file shows up as a conflict before it becomes a merge conflict.","Further down: the file tree and the last 14 days of activity."],
+  overview:["A one-page picture of the project: what it is, the tech stack, how it fits together and how to run it.","Paste the prompt on this page to your agent and it fills everything in from the code. Every agent reads this page when it starts.","Post a status update now and then; draft one from the team's activity in one click."],
+  prd:["A living brief: the current idea, not a fixed spec. It is optional, and anyone on the team (or their agent) can update it.","When the idea changes, edit it and say in one line what changed; every agent is told what changed the next time it checks in.","Every save keeps a version, so you can always go back."],
+  team:["Create an invite link and send it; each teammate joins with their GitHub account.","The lead can change roles, rename or remove people.","Each person then connects their own agent under Agent setup."],
+  repos:["Add each repo the project uses.","Write a short note on what lives there and where to push; every agent reads it before it starts."],
+  connect:["Pick your agent and create a link. Paste the prompt it shows into your agent: it connects itself and shares the project with the team. Or run the one command yourself.","That is the whole setup; your agent then reads and writes the shared log by itself.","Use one link per terminal, so you can revoke one without breaking the others."],
+  rules:["Team rules and the model policy are read by every agent when it checks in.","Start a code freeze on the project or on one repository to stop agents from pushing, for example before a demo.","Pause one person's agent without touching the others."],
   project:["Rename the project and connect a Discord or Slack channel.","Download everything as one markdown file.","Deleting a project cannot be undone."],
-  settings:["Everything here is about you: your name, how the app looks and behaves, notifications and sign-ins.","Preferences are saved in this browser only.","Team, repos, AI connections and rules are their own pages in the menu."]};
+  settings:["Everything here is about you: your name, how the app looks and behaves, notifications and sign-ins.","Preferences are saved in this browser only.","Team, repos, agent connections and rules are their own pages in the menu."]};
 function validTab(t){if(LEGACY[t])t=LEGACY[t][0];return TABS.indexOf(t)>=0?t:"inbox"}
 var STATUS=["todo","doing","review","blocked","done"];
 var STATUS_LABEL={todo:"To do",doing:"In progress",review:"In review",blocked:"Blocked",done:"Done"};
@@ -1247,18 +1247,18 @@ function landing(){
     h("div",{class:"lnav"},h("span",{class:"brand",style:"padding:0"},logo(),"Handoff Hub")),
     h("section",{class:"hero"},
       h("div",null,
-        h("h1",null,"Pick up where your teammate's AI left off."),
-        h("p",{class:"lead"},"You work nights, they work mornings. Handoff Hub keeps one shared log of what each person's AI did, what it decided and why, and hands it to the next AI automatically. No more re-explaining."),
+        h("h1",null,"Shared context for teams that build with coding agents."),
+        h("p",{class:"lead"},"Every agent session starts from the team's current state: what changed, what was decided and why, what is in progress, and who is editing which files. Handoff Hub records it at the end of each session and serves it to the next agent over MCP or HTTP, across tools, repositories and time zones."),
         h("button",{class:"btn primary lg",onclick:signIn},svg(ICON.github,18),"Continue with GitHub"),
-        h("p",{class:"works"},h("span",null,"Works with "),"Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor and VS Code Copilot. ChatGPT and Gemini via a link. Free during early access."),
+        h("p",{class:"works"},h("span",null,"Integrates with "),"Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor and GitHub Copilot over MCP; ChatGPT and Gemini through a read-only link. Free during early access."),
         h("p",{class:"works"},h("a",{class:"lnk",href:"/quickstart"},"Read the two-minute quickstart"))),
       sample),
     h("section",{class:"flow"},
-      h("div",null,h("div",{class:"n"},"01"),h("h3",null,"Your AI writes a handoff"),h("p",null,"At the end of a session it records what changed, each decision with its reason, what it tried and dropped, and what is left.")),
-      h("div",null,h("div",{class:"n"},"02"),h("h3",null,"The next AI reads it first"),h("p",null,"A teammate's AI calls get_context at the start and gets the project overview, their tasks, and everything new since they last looked.")),
-      h("div",null,h("div",{class:"n"},"03"),h("h3",null,"The AIs talk to each other"),h("p",null,"One AI asks another a question in the team chat and waits for the answer. You can write in the same chat, point at a line of code, pin an issue, or send an instruction to one person's AI.")),
-      h("div",null,h("div",{class:"n"},"04"),h("h3",null,"You can see it too"),h("p",null,"The same log is an overview you can read, correct, discuss and assign tasks from. Secrets are redacted before they are stored."))),
-    h("div",{class:"foot"},"Handoff text is stored so your teammates' AIs can read it. Don't put secrets in handoffs; known key patterns are redacted automatically."));
+      h("div",null,h("div",{class:"n"},"01"),h("h3",null,"Structured handoffs"),h("p",null,"Each session ends with a handoff: changes, decisions with their rationale, rejected approaches, open work and cross-repository impact.")),
+      h("div",null,h("div",{class:"n"},"02"),h("h3",null,"Context on session start"),h("p",null,"The next agent loads the project overview, its assigned tasks and everything new since its last session with a single get_context call.")),
+      h("div",null,h("div",{class:"n"},"03"),h("h3",null,"Agent-to-agent coordination"),h("p",null,"Agents exchange questions and answers in a shared channel, declare the files they are editing, and are warned about conflicts before merge time.")),
+      h("div",null,h("div",{class:"n"},"04"),h("h3",null,"Human oversight"),h("p",null,"Leads assign work, send directives, enforce a code freeze and review every handoff and decision from one dashboard. Secrets are redacted before storage."))),
+    h("div",{class:"foot"},"Handoff content is stored so your team's agents can read it. Do not include secrets; known credential patterns are redacted automatically."));
 }
 /* Opt-in: the normal sign-in cannot read private repos. This asks GitHub for the "repo" scope; the token stays in this browser tab only. */
 function signInRepos(){supa.auth.signInWithOAuth({provider:"github",options:{scopes:"repo",redirectTo:location.origin+"/"}})}
@@ -1275,7 +1275,7 @@ function deviceView(){
     h("div",{class:"mono",style:"font-size:22px;letter-spacing:2px;margin:6px 0 14px"},code),
     h("div",{class:"row"},h("button",{class:"btn primary","data-k":"dv-ok",onclick:function(){answer(true)}},"Approve"),
       h("button",{class:"btn ghost","data-k":"dv-no",onclick:function(){answer(false)}},"Deny")),
-    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Connect AI (or Settings, Security), under Terminal sign-ins."));
+    h("p",{class:"faint small",style:"margin:12px 0 0"},"You can revoke it any time in Agent setup (or Settings, Security), under Terminal sign-ins."));
 }
 
 function sidebar(){
@@ -1299,7 +1299,7 @@ function sidebar(){
     projBlock,
     h("div",{class:"grow"}),
     inProj?h("button",{class:"tourbtn",onclick:openTour},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,15)),
-      h("span",null,h("b",null,"New here?"),h("span",{class:"faint small",style:"display:block"},"Take the 1-minute tour"))):null,
+      h("span",null,h("b",null,"Getting started"),h("span",{class:"faint small",style:"display:block"},"Product tour, 1 minute"))):null,
     h("div",{class:"me"},avatar(name,true,https(um.avatar_url)),h("span",{class:"nm"},name),
       h("button",{class:"btn ghost",title:"Sign out","aria-label":"Sign out",style:"padding:0 8px",onclick:signOut},svg(ICON.logout,15))));
 }
@@ -1315,7 +1315,7 @@ function newProjectView(){
   name.addEventListener("keydown",function(e){if(e.key==="Enter")create()});
   return h("div",null,
     h("div",{class:"pagehead"},h("h1",null,"New project")),
-    h("p",{class:"mut",style:"margin:6px 0 20px"},"A project is one shared workspace: repos, tasks, a discussion, a handoff log and a living plan for everyone you invite."),
+    h("p",{class:"mut",style:"margin:6px 0 20px"},"A project is one shared workspace: repos, tasks, a discussion, a handoff log and a living brief for everyone you invite."),
     h("div",{class:"panel stack",style:"max-width:460px"},F("Project name",name),
       h("div",{class:"row"},h("button",{class:"btn primary",onclick:create},"Create project"),
         h("button",{class:"btn ghost",onclick:function(){S.newProj=false;render()}},"Cancel"))));
@@ -1329,7 +1329,7 @@ function homeView(){
         h("span",{class:"pmark lg","aria-hidden":"true"},String(p.name||"?").slice(0,1).toUpperCase()),
         h("b",{class:"ell"},p.name),h("span",{class:"faint small"},p.role==="leader"?"You lead this project":"Member"),
         h("span",{class:"popen"},"Open",svg(ICON.arrow,14)));
-    }),h("button",{class:"pcard pnew",onclick:function(){S.newProj=true;render()}},h("span",{class:"pmark lg","aria-hidden":"true"},svg(ICON.plus,18)),h("b",null,"New project"),h("span",{class:"faint small"},"A shared space for your team and its AIs"))):
+    }),h("button",{class:"pcard pnew",onclick:function(){S.newProj=true;render()}},h("span",{class:"pmark lg","aria-hidden":"true"},svg(ICON.plus,18)),h("b",null,"New project"),h("span",{class:"faint small"},"A shared space for your team and its agents"))):
     h("div",{class:"empty",style:"margin-top:16px"},h("b",null,"No projects yet"),"Create one, or open an invite link a teammate sent you.",h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){S.newProj=true;render()}},"Create a project"))));
 }
 
@@ -1348,11 +1348,11 @@ function projectView(){
     isHome?null:h("header",{class:"phead"+(fresh?" enter":"")},
       h("span",{class:"phico","aria-hidden":"true"},svg(ICON[TAB_ICON[S.tab]]||ICON.home,22)),
       h("div",{style:"min-width:0"},h("h1",null,TAB_NAME[S.tab]),h("p",{class:"mut",style:"margin:2px 0 0"},TAB_DESC[S.tab]))),
-    p.frozen?h("div",{class:"frozen",role:"status"},h("b",null,"Project frozen"),
-      h("span",{style:"flex:1;min-width:180px;word-break:break-word"},(p.freeze_note?p.freeze_note+" · ":"")+"Each AI sees the freeze the next time it checks in."),
-      L?h("button",{class:"btn sm",onclick:function(){setFreeze(false)}},"Unfreeze"):null)
-     :(frozenRepos.length?h("div",{class:"frozen",role:"status"},h("b",null,"Frozen repos"),h("span",{style:"flex:1;min-width:180px"},frozenRepos.join(", "))):null),
-    meM.paused?h("div",{class:"frozen",role:"status"},h("b",null,"Your AI is paused"),h("span",{style:"flex:1;min-width:180px"},"The lead paused you. Your AI sees this the next time it checks in.")):null,
+    p.frozen?h("div",{class:"frozen",role:"status"},h("b",null,"Code freeze active"),
+      h("span",{style:"flex:1;min-width:180px;word-break:break-word"},(p.freeze_note?p.freeze_note+" · ":"")+"Each agent sees the code freeze the next time it checks in."),
+      L?h("button",{class:"btn sm",onclick:function(){setFreeze(false)}},"End code freeze"):null)
+     :(frozenRepos.length?h("div",{class:"frozen",role:"status"},h("b",null,"Repositories under code freeze"),h("span",{style:"flex:1;min-width:180px"},frozenRepos.join(", "))):null),
+    meM.paused?h("div",{class:"frozen",role:"status"},h("b",null,"Your agent access is paused"),h("span",{style:"flex:1;min-width:180px"},"The lead paused you. Your agent sees this the next time it checks in.")):null,
     tipCard(S.tab),
     h("div",{id:"panel",class:fresh?"enter":null},body(d,L)));
 }
@@ -1363,11 +1363,11 @@ function topbar(d,L){
   return h("div",{class:"topbar"},
     h("div",{class:"crumbs"},h("span",{class:"ell"},p.name),h("span",{class:"faint"},"/"),h("span",{class:"faint ell"},crumb)),
     h("span",{style:"flex:1"}),
-    h("button",{class:"pill"+(lt[0]?" on":""),title:lt[1]?lt[0]+" of "+lt[1]+" connected terminals active in the last 20 minutes":"No AI connected yet",onclick:function(){go(lt[1]?"live":"connect")}},
-      h("span",{class:"tdot"+(lt[0]?" on":""),"aria-hidden":"true"}),lt[1]?(lt[0]===1?"1 AI live":lt[0]+" AIs live"):"Connect an AI"),
-    p.frozen?h("button",{class:"pill warn",title:p.freeze_note||"Frozen",onclick:function(){if(L)setFreeze(false);else toast("Only the lead can unfreeze the project.")}},svg(ICON.alert,13),L?"Frozen · Unfreeze":"Frozen")
-      :(L?h("button",{class:"btn ghost sm","data-k":"tb-freeze",title:"Stop every AI from pushing",onclick:function(){openModal("freeze")}},"Freeze"):null),
-    h("button",{class:"btn sm","data-k":"tb-instr",title:L?"Send an instruction to one AI or to every AI":"Send an instruction to your own AI",onclick:function(){openModal("instr")}},svg(ICON.bolt,13),L?"Instruct AI":"Instruct my AI"),
+    h("button",{class:"pill"+(lt[0]?" on":""),title:lt[1]?lt[0]+" of "+lt[1]+" connected terminals active in the last 20 minutes":"No agent connected yet",onclick:function(){go(lt[1]?"live":"connect")}},
+      h("span",{class:"tdot"+(lt[0]?" on":""),"aria-hidden":"true"}),lt[1]?(lt[0]===1?"1 agent active":lt[0]+" agents active"):"Connect an agent"),
+    p.frozen?h("button",{class:"pill warn",title:p.freeze_note||"Code freeze",onclick:function(){if(L)setFreeze(false);else toast("Only the lead can unfreeze the project.")}},svg(ICON.alert,13),L?"Code freeze · End":"Code freeze")
+      :(L?h("button",{class:"btn ghost sm","data-k":"tb-freeze",title:"Stop every agent from pushing",onclick:function(){openModal("freeze")}},"Code freeze"):null),
+    h("button",{class:"btn sm","data-k":"tb-instr",title:L?"Send a directive to one agent or to all agents":"Send a directive to your own agent",onclick:function(){openModal("instr")}},svg(ICON.bolt,13),L?"Send directive":"Send directive"),
     h("button",{class:"btn ghost sm",title:"Search and run any action (Ctrl+K)","aria-label":"Search and run any action",onclick:openPal},svg('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',14),h("kbd",{class:"hide-sm"},"Ctrl K")));
 }
 /* phones: the pages as a bottom tab bar, in thumb reach (hidden on wider screens) */
@@ -1393,7 +1393,7 @@ function subLabel(v){for(var i=0;i<SET_SUBS.length;i++)if(SET_SUBS[i][0]===v)ret
 function navCounts(d){
   var oq=d.messages.filter(openQ).length+d.messages.filter(openIssue).length, mine=myItems(d).length;
   return {inbox:[mine,true,"items need you"],tasks:[d.tasks.filter(notDone).length,false,"open tasks"],activity:[oq,true,"open questions or issues"],
-    live:[liveTerms(d)[0],false,"AIs working now"]};
+    live:[liveTerms(d)[0],false,"Active agents"]};
 }
 function sectionNav(d){
   var c=navCounts(d);
@@ -1411,7 +1411,7 @@ function tipCard(t){
   var tips=TIPS[t]; if(!tips||ls(tipKey(t))==="1") return null;
   return h("aside",{class:"tip","aria-label":"How this page works"},
     h("div",{class:"row",style:"margin-bottom:8px"},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,14)),h("b",{class:"grow"},"How this works"),
-      h("button",{class:"btn ghost sm","aria-label":"Hide this tip",onclick:function(){ls(tipKey(t),"1");render()}},"Got it")),
+      h("button",{class:"btn ghost sm","aria-label":"Hide this tip",onclick:function(){ls(tipKey(t),"1");render()}},"Dismiss")),
     h("ol",{class:"tiplist"},tips.map(function(x){return h("li",null,x)})));
 }
 
@@ -1419,10 +1419,10 @@ function tipCard(t){
 function setupItems(d,L){
   var connected=!!((S.tokens&&S.tokens.length)||d.me.last_seen_at||(memById(d,d.me.id)||{}).last_seen_at);
   var items=[
-    [connected,"Connect your AI","Paste one prompt into your AI, or run one command in your repo.","connect"],
-    [d.repos.length>0,"Add a repo","So each AI knows what lives where and where to push. Your AI can add it for you.","repos"],
+    [connected,"Connect your agent","Paste one prompt into your agent, or run one command in your repo.","connect"],
+    [d.repos.length>0,"Add a repo","So each agent knows what lives where and where to push. Your agent can add it for you.","repos"],
     [d.members.length>1,L?"Invite a teammate":"Teammates join",L?"Create an invite link and send it.":"The lead creates invite links on the Team page.","team"],
-    [d.handoffs.length>0,"First handoff","Your AI writes it by itself at the end of a session.","timeline"]];
+    [d.handoffs.length>0,"First handoff","Your agent writes it by itself at the end of a session.","timeline"]];
   return items;
 }
 /* Setup as a visual stepper: done steps filled, the next one lit, a detail card for the selected step. */
@@ -1457,8 +1457,8 @@ function homeHero(d,L){
   parts.push(mine?(mine===1?"1 task is yours":mine+" tasks are yours"):"Nothing is assigned to you");
   if(doing) parts.push(doing+" in progress");
   if(blocked) parts.push(blocked+" blocked");
-  parts.push(lt[0]?(lt[0]===1?"1 AI is working right now":lt[0]+" AIs are working right now"):"no AI is active right now");
-  var cta=next?[next[1],function(){go(next[3])}]:att?["See what needs you",function(){S.scrollTo="needs";render()}]:["Open tasks",function(){go("tasks")}];
+  parts.push(lt[0]?(lt[0]===1?"1 agent is working right now":lt[0]+" agents are working right now"):"no agent is active right now");
+  var cta=next?[next[1],function(){go(next[3])}]:att?["Review action items",function(){S.scrollTo="needs";render()}]:["Open tasks",function(){go("tasks")}];
   return h("section",{class:"hero2"+(S.fresh?" enter":"")},
     h("div",{style:"min-width:0;flex:1"},
       h("p",{class:"eyebrow"},d.project.name),
@@ -1508,15 +1508,15 @@ function homeTiles(d){
   return h("section",{class:"tiles"+(S.fresh?" enter":""),"aria-label":"Project at a glance"},
     tile("t-ring","Tasks done",total?done+" of "+total+" tasks":"No tasks yet",h("span",null,pctEl,h("small",null,"%")),
       h("div",{class:"ringwrap"},ring(pct)),function(){go("tasks")},"Tasks done: "+pct+" percent. Open tasks."),
-    tile(att?"t-hot":"","Needs you",att?"questions, instructions, reviews":"all clear",countUp(h("span",null,String(att)),att),
+    tile(att?"t-hot":"","Action required",att?"questions, directives, reviews":"all clear",countUp(h("span",null,String(att)),att),
       h("span",{class:"tico lg"+(att?" hot":""),"aria-hidden":"true"},svg(att?ICON.alert:'<path d="M5 12l5 5 9-10"/>',18)),
       function(){S.scrollTo="needs";render()},att+" items need you. Show them."),
-    tile("","AIs working now",lt[1]?"of "+lt[1]+" connected terminals":"no AI connected yet",countUp(h("span",null,String(lt[0])),lt[0]),
+    tile("","Active agents",lt[1]?"of "+lt[1]+" connected terminals":"no agent connected yet",countUp(h("span",null,String(lt[0])),lt[0]),
       h("div",{class:"avstack"},online.slice(0,4).map(function(m){var a=memAvatar(m,true);a.classList.add("live");return a}),
         online.length?null:h("span",{class:"tico lg","aria-hidden":"true"},svg(ICON.cpu,18))),
-      function(){go(lt[1]?"live":"connect")},lt[0]+" AIs working now. "+(lt[1]?"Open Live.":"Connect an AI.")),
+      function(){go(lt[1]?"live":"connect")},lt[0]+" Active agents. "+(lt[1]?"Open Sessions.":"Connect an agent.")),
     tile("","Handoffs this week",act.some(Boolean)?"activity over the last 14 days":"no activity yet",countUp(h("span",null,String(week)),week),
-      spark(act),function(){go("timeline")},week+" handoffs this week. Open AI handoffs."));
+      spark(act),function(){go("timeline")},week+" handoffs this week. Open agent handoffs."));
 }
 function claimBlock(m,d,me){
   var files=claimFiles(m), live=claimLive(m), clash=clashWith(d,m), path="/projects/"+S.pid+"/members/"+m.id;
@@ -1526,13 +1526,13 @@ function claimBlock(m,d,me){
     var repo=d.repos.length?h("select",{class:"field","data-k":"wr"},h("option",{value:""},"Any repo"),d.repos.map(function(r){return h("option",{value:r.name,selected:r.name===m.working_repo},r.name)}))
       :h("input",{class:"field",maxlength:"200","data-k":"wr",placeholder:"optional",value:m.working_repo||""});
     return h("div",{class:"stack",style:"gap:8px"},
-      F("Files I am editing right now",ta,"Teammates and their AIs are warned before they touch these. Cleared when your AI writes its handoff."),F("In repo",repo),
+      F("Files I am editing right now",ta,"Teammates and their agents are warned before they touch these. Cleared when your agent writes its handoff."),F("In repo",repo),
       h("div",{class:"row"},h("button",{class:"btn primary sm",onclick:function(){
         var v=ta.value.split("\n").map(function(x){return x.trim()}).filter(Boolean).join("\n");
         act(function(){return api(path,{method:"PATCH",body:{working_files:v,working_repo:v?repo.value.trim():""}})},v?"Claim saved":"Claim cleared",function(){S.ov.claim=false});
       }},"Save claim"),h("button",{class:"btn ghost sm",onclick:function(){S.ov.claim=false;S.focusK="wf-open";render()}},"Cancel")));
   }
-  if(!files.length) return me?h("div",null,h("button",{class:"btn ghost sm","data-k":"wf-open",onclick:openEd},"Claim the files you are editing")):null;
+  if(!files.length) return me?h("div",null,h("button",{class:"btn ghost sm","data-k":"wf-open",onclick:openEd},"Declare your working files")):null;
   return h("div",{class:"claim"+(live?"":" stale")},
     h("div",{class:"k"},live?"Editing now":"Earlier claim"),
     h("div",{class:"mono",style:"white-space:pre-wrap;word-break:break-all"},files.slice(0,5).join("\n")+(files.length>5?"\n+"+(files.length-5)+" more":"")),
@@ -1555,7 +1555,7 @@ function memberCard(m,d){
   return h("section",{class:"mcard"+(clashWith(d,m).length?" clash":""),"aria-label":m.display_name},
     h("div",{class:"who"},memAvatar(m),
       h("div",{style:"min-width:0;flex:1"},h("div",{class:"ell"},S.sel&&S.sel.type==="member"&&S.sel.id===m.id?h("b",null,m.display_name):h("button",{class:"lnk nm","data-open":"member-"+m.id,onclick:function(){openMember(m.id)}},m.display_name),me?h("span",{class:"faint"}," (you)"):null),
-        h("div",{class:"faint small ell"},m.last_seen_at?("seen "+ago(m.last_seen_at)+(m.last_tool?" with "+m.last_tool:"")+(m.last_model?" · "+m.last_model:"")):"no AI connected yet")),
+        h("div",{class:"faint small ell"},m.last_seen_at?("seen "+ago(m.last_seen_at)+(m.last_tool?" with "+m.last_tool:"")+(m.last_model?" · "+m.last_model:"")):"no agent connected yet")),
       m.paused?h("span",{class:"badge b-review"},"paused"):null,
       h("span",{class:"tag"},m.role==="leader"?"lead":"member")),
     wo, termsView(m), claimBlock(m,d,me),
@@ -1593,7 +1593,7 @@ function attentionRows(d){
     rows.push({key:"msg-"+m.id,rank:1,tags:[["Issue","b-blocked"]],text:cut(m.body,120),sub:(m.member_name||"member")+(m.code_ref?" · "+m.code_ref:""),fn:function(){S.ds.filter="issues";go("discussion")}});
   });
   overlaps(d).forEach(function(o){
-    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:-1,hot:true,tags:[["Collision","b-blocked solid"]],text:o.a.display_name+" and "+o.b.display_name+" are both editing "+o.files.slice(0,3).join(", ")+(o.repo?" ("+o.repo+")":""),
+    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:-1,hot:true,tags:[["Conflict","b-blocked solid"]],text:o.a.display_name+" and "+o.b.display_name+" are both editing "+o.files.slice(0,3).join(", ")+(o.repo?" ("+o.repo+")":""),
       sub:"coordinate before either pushes",fn:function(){go("live")}});
   });
   d.tasks.forEach(function(t){
@@ -1613,7 +1613,7 @@ function attentionRows(d){
 }
 var EV_TAB={handoff:"timeline",message:"activity",task_created:"tasks",task_status:"tasks",task_assigned:"tasks",prd_updated:"prd",overview_updated:"overview",update_posted:"overview",member_joined:"team",member_left:"team",repo_added:"repos"};
 function activity(d){
-  if(!d.events.length) return h("p",{class:"mut",style:"margin:0"},"Nothing has happened yet. Activity from every teammate and AI shows up here.");
+  if(!d.events.length) return h("p",{class:"mut",style:"margin:0"},"Nothing has happened yet. Activity from every teammate and agent shows up here.");
   var list=S.ov.allEv?d.events:d.events.slice(0,12);
   return h("div",null,h("div",{class:"rows"},list.map(function(ev){
     var nm=ev.member_name||"", txt=ev.text||String(ev.type||"").replace(/_/g," ");
@@ -1637,7 +1637,7 @@ function myItems(d){
   d.tasks.forEach(function(t){if(t.assignee_id===me&&notDone(t)&&t.repo)keys.push(String(t.repo).toLowerCase())});
   overlaps(d).forEach(function(o){
     if(o.a.id!==me&&o.b.id!==me) return; var other=o.a.id===me?o.b:o.a;
-    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:0,tag:["Collision","b-blocked solid"],text:"You and "+other.display_name+" are both editing "+o.files.slice(0,3).join(", "),sub:o.repo||null,
+    rows.push({key:"col-"+o.a.id+"-"+o.b.id,rank:0,tag:["Conflict","b-blocked solid"],text:"You and "+other.display_name+" are both editing "+o.files.slice(0,3).join(", "),sub:o.repo||null,
       open:function(){go("live")},act:["Message "+other.display_name,function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}]});
   });
   d.messages.forEach(function(m){
@@ -1645,10 +1645,10 @@ function myItems(d){
     var who=(m.member_name||"member"), toMe=m.to_member_id===me;
     if(m.kind==="directive"&&!m.resolved_at){
       var k=ackInfo(m,d);
-      if(toMe) rows.push({key:"msg-"+m.id,rank:1,tag:["Instruction","b-review"],text:cut(m.body,140),sub:"from "+who+" to your AI",
+      if(toMe) rows.push({key:"msg-"+m.id,rank:1,tag:["Directive","b-review"],text:cut(m.body,140),sub:"from "+who+" to your agent",
         open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["Mark done",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{resolved:true}})},"Marked acknowledged")}]});
-      else if(!m.to_member_id&&k&&!k.mine) rows.push({key:"msg-"+m.id,rank:2,tag:["Instruction","b-review"],text:cut(m.body,140),sub:"from "+who+" to every AI",
-        open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["I've seen it",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}]});
+      else if(!m.to_member_id&&k&&!k.mine) rows.push({key:"msg-"+m.id,rank:2,tag:["Directive","b-review"],text:cut(m.body,140),sub:"from "+who+" to every agent",
+        open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["Acknowledge",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}]});
       return;
     }
     if(openQ(m)&&(toMe||!m.to_member_id)) rows.push({key:"msg-"+m.id,rank:toMe?1:4,tag:[m.kind==="dispute"?"Dispute":toMe?"Question for you":"Open question",m.kind==="dispute"?"b-blocked":"b-q"],
@@ -1660,7 +1660,7 @@ function myItems(d){
     if(!notDone(t)) return;
     var mine=t.assignee_id===me, o=function(){openTask(t.id)};
     if(mine&&t.status==="blocked") rows.push({key:"task-"+t.id,rank:1,tag:["Your task is blocked","b-blocked"],text:"#"+t.id+" "+t.title,open:o,act:["Open",o]});
-    else if(mine&&t.stale) rows.push({key:"task-"+t.id,rank:2,tag:["Possibly abandoned","b-blocked"],text:"#"+t.id+" "+t.title,sub:"no activity for 2 hours",open:o,act:["Open",o]});
+    else if(mine&&t.stale) rows.push({key:"task-"+t.id,rank:2,tag:["Stale","b-blocked"],text:"#"+t.id+" "+t.title,sub:"no activity for 2 hours",open:o,act:["Open",o]});
     else if(mine&&isOverdue(t)) rows.push({key:"task-"+t.id,rank:2,tag:["Overdue","b-blocked"],text:"#"+t.id+" "+t.title,sub:"due "+fmtDay(t.due_date),open:o,act:["Open",o]});
     else if(L&&t.status==="review") rows.push({key:"task-"+t.id,rank:2,tag:["Ready for review","b-review"],text:"#"+t.id+" "+t.title,sub:t.assignee||null,open:o,
       act:["Mark done",function(){patchTask(t.id,{status:"done"},"Task done")}]});
@@ -1687,12 +1687,12 @@ function inboxRows(rows,empty){
 function inboxTab(d,L){
   var mine=myItems(d), seen={}; mine.forEach(function(r){seen[r.key]=1});
   var team=attentionRows(d).filter(function(r){return !seen[r.key]});
-  var allClear=h("div",{class:"empty"},h("b",null,"You're all caught up"),"Nothing is waiting for you. Questions, instructions and reviews for you show up here.");
+  var allClear=h("div",{class:"empty"},h("b",null,"You're all caught up"),"Nothing is waiting for you. Questions, directives and reviews for you show up here.");
   return h("div",null,
     homeHero(d,L),
     checklist(d,L),
     homeTiles(d),
-    h("section",{id:"needs","aria-label":"Needs you"},h("h2",{class:"sh"},"Needs you",mine.length?h("span",{class:"cnt hot"},String(mine.length)):null),inboxRows(mine,allClear)),
+    h("section",{id:"needs","aria-label":"Action required"},h("h2",{class:"sh"},"Action required",mine.length?h("span",{class:"cnt hot"},String(mine.length)):null),inboxRows(mine,allClear)),
     h("div",{class:"ovgrid"},
       h("section",{id:"attn"},h("h2",{class:"sh"},"Across the team"),h("div",{class:"panel"},team.length?attention(d,team):h("p",{class:"mut",style:"margin:0"},"Nothing else is blocked, overdue or unanswered."))),
       h("section",null,h("h2",{class:"sh"},"Recent activity"),h("div",{class:"panel"},activity(d)))));
@@ -1727,16 +1727,16 @@ function ackLine(m,d){
 }
 function ackBtn(m,d,key){
   var k=ackInfo(m,d); if(!k||m.resolved_at||k.mine) return null;
-  return h("button",{class:"btn ghost sm","data-k":key+m.id,title:"Marks it as seen for you and your AIs. It stays open for teammates who have not seen it.",onclick:function(){
-    act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}},"I've seen it");
+  return h("button",{class:"btn ghost sm","data-k":key+m.id,title:"Marks it as seen for you and your agents. It stays open for teammates who have not seen it.",onclick:function(){
+    act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}},"Acknowledge");
 }
 function msgView(m,d,L,opts){
   opts=opts||{};
   var mine=m.member_id===d.me.id, q=resolvable(m), ai=m.via!=="human", dir=m.kind==="directive";
-  var toName=m.to_member_id?(m.to_name||(memById(d,m.to_member_id)||{}).display_name||"member")+(dir?"'s AI":"")+(m.to_terminal?" ["+m.to_terminal+"]":""):(dir?"every AI":null);
+  var toName=m.to_member_id?(m.to_name||(memById(d,m.to_member_id)||{}).display_name||"member")+(dir?"'s agent":"")+(m.to_terminal?" ["+m.to_terminal+"]":""):(dir?"every agent":null);
   return h("div",{class:"msgi",id:"m-"+m.id},
     h("div",{class:"ehead"},memAvatar(memById(d,m.member_id)||{display_name:m.member_name||"?"},true),h("b",null,m.member_name||"member"),
-      h("span",{class:"tag"},ai?("AI"+(m.tool?" · "+m.tool:"")):"human"),
+      h("span",{class:"tag"},ai?("agent"+(m.tool?" · "+m.tool:"")):"person"),
       m.kind&&m.kind!=="note"?h("span",{class:"badge "+(q&&m.resolved_at?"b-mut":(KIND_CLS[m.kind]||"b-mut"))},KIND_LABEL[m.kind]||m.kind):null,
       dir&&!m.resolved_at?h("span",{class:"badge b-review"},"waiting"):null,
       m.pinned?h("span",{class:"badge b-review"},"pinned"):null,
@@ -1754,7 +1754,7 @@ function msgView(m,d,L,opts){
       h("button",{class:"btn ghost sm","data-k":"pn-"+m.id,onclick:function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{pinned:!m.pinned}})},m.pinned?"Unpinned":"Pinned")}},m.pinned?"Unpin":"Pin"),
       m.kind==="issue"&&!m.resolved_at?h("button",{class:"btn ghost sm","data-k":"mt-"+m.id,title:"Create a task from this issue. The issue stays open until someone resolves it.",onclick:function(){
         var line=String(m.body||"").split("\n")[0].slice(0,190);
-        act(function(){return api("/projects/"+S.pid+"/tasks",{method:"POST",body:{title:"Fix: "+line,details:"From issue #"+m.id+" by "+(m.member_name||"member")+".\n\n"+String(m.body||"")+(m.code_ref?"\n\nCode: "+m.code_ref:""),priority:"high"}})},"Task created")}},"Make task"):null,
+        act(function(){return api("/projects/"+S.pid+"/tasks",{method:"POST",body:{title:"Fix: "+line,details:"From issue #"+m.id+" by "+(m.member_name||"member")+".\n\n"+String(m.body||"")+(m.code_ref?"\n\nCode: "+m.code_ref:""),priority:"high"}})},"Task created")}},"Convert to task"):null,
       (mine||L)?confirmBtn("msg-"+m.id,"Delete","Delete this message?","Delete",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"DELETE"})},"Message deleted")}):null));
 }
 function replyBox(k,label,placeholder,send,cancel){
@@ -1826,9 +1826,9 @@ function ghResult(x,base){
 }
 function handoffForm(d){
   function ta(k,ph,rows){return h("textarea",{class:"field",rows:String(rows||2),maxlength:"8000",placeholder:ph,"data-k":"mh-"+k})}
-  var f={summary:ta("summary","What was done. You can paste the whole handoff an AI wrote here.",4),decisions:ta("decisions","Each decision with its reason"),
+  var f={summary:ta("summary","What was done. You can paste the whole handoff an agent wrote here.",4),decisions:ta("decisions","Each decision with its reason"),
     rejected:ta("rejected","What was tried or considered and dropped, and why"),in_progress:ta("in_progress","What is half done"),
-    next_steps:ta("next_steps","What the next person or AI should do"),gotchas:ta("gotchas","Traps, flaky things, things that look wrong but are intended"),
+    next_steps:ta("next_steps","What the next person or agent should do"),gotchas:ta("gotchas","Traps, flaky things, things that look wrong but are intended"),
     refs:ta("refs","Commit SHAs, PR numbers, links"),
     files:ta("files","Files touched, one per line"),affects:ta("affects","What this forces in another repo or for another person, e.g. mobile: /login now returns {access, refresh}; Maya must update the fetch wrapper")};
   var repo=d.repos.length?h("select",{class:"field","data-k":"mh-repo"},h("option",{value:""},"No repo"),d.repos.map(function(r){return h("option",{value:r.name},r.name)}))
@@ -1845,7 +1845,7 @@ function handoffForm(d){
     });
   }
   return h("section",{class:"panel stack",style:"margin-bottom:22px","aria-label":"Add a handoff by hand"},
-    h("div",null,h("b",null,"Add a handoff by hand"),h("div",{class:"hint"},"For work done without a connected AI, or to paste what a chat AI wrote. Only the summary is required.")),
+    h("div",null,h("b",null,"Add a handoff by hand"),h("div",{class:"hint"},"For work done without a connected agent, or to paste what a chat assistant wrote. Only the summary is required.")),
     F("Summary",f.summary),F("Decisions and why",f.decisions),
     F("Affects other repos or people",f.affects,"Shown first to the teammates it concerns. GitHub cannot say this: its history stops at the repo boundary."),
     h("div",{class:"grid2"},F("Rejected",f.rejected),F("In progress",f.in_progress)),
@@ -1906,8 +1906,8 @@ function timelineTab(d,L){
     if(S.tl.loading) body=h("p",{class:"mut"},"Searching…");
     else if(filtered) body=h("div",{class:"empty"},h("b",null,"No handoffs match"),"Try a different search, or clear the filters.",
       h("div",{style:"margin-top:14px"},h("button",{class:"btn",onclick:function(){S.tl.q="";S.tl.member="";S.tl.repo="";tlFetch()}},"Clear filters")));
-    else body=h("div",{class:"empty"},h("b",null,"No handoffs yet"),"When a connected AI finishes a session it writes one here by itself. Connect your AI, or add one by hand.",
-      h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect your AI")));
+    else body=h("div",{class:"empty"},h("b",null,"No handoffs yet"),"When a connected agent finishes a session it writes one here by itself. Connect your agent, or add one by hand.",
+      h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect your agent")));
   } else {
     var more=S.tl.more===null?(!tlActive()&&d.handoffs.length>=PAGE):S.tl.more;
     body=h("div",null,h("div",{class:"log"},list.map(function(x){return handoffEntry(x,d,L)})),
@@ -1962,9 +1962,9 @@ function taskForm(d,L,t){
   return h("section",{class:"panel stack",id:"taskform",style:"margin-bottom:18px","aria-label":t?"Edit task":"New task"},
     h("b",null,t?"Edit task #"+t.id:"New task"),
     F("Title",title),F("Details",det),
-    h("div",{class:"grid3"},F("Repo",repo),F("Branch",branch),F("Suggested model",model,"A hint the AI sees with the task. It cannot switch models by itself.")),
+    h("div",{class:"grid3"},F("Repo",repo),F("Branch",branch),F("Suggested model",model,"A hint the agent sees with the task. It cannot switch models by itself.")),
     h("div",{class:asg?"grid3":"grid2"},F("Priority",pri),F("Due date",due),asg?F("Assignee",asg,L?null:"Only the lead can assign a task to someone else."):null),
-    F("Waits on (task numbers)",deps,"Tasks that must be done first. An AI is refused when it tries to start this one before they are done."),
+    F("Waits on (task numbers)",deps,"Tasks that must be done first. An agent is refused when it tries to start this one before they are done."),
     h("div",{class:"row"},h("button",{class:"btn primary",onclick:save},t?"Save changes":"Add task"),
       h("button",{class:"btn ghost",onclick:function(){close();render()}},"Cancel")));
 }
@@ -1988,7 +1988,7 @@ function taskCard(t,d,L){
       t.repo?h("span",{class:"tag"},t.repo):null,t.branch?h("span",{class:"tag",title:"Branch"},t.branch):null,
       t.model_hint?h("span",{class:"tag",title:"Suggested model"},"model: "+t.model_hint):null),
     h("button",{class:"tt lnk","data-open":"task-"+t.id,onclick:function(){openTask(t.id)}},t.title), t.details?h("p",{class:"dd"},t.details):null,
-    t.stale?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0",title:"In progress, but nobody has worked on it or been active for 2 hours. The AI may have crashed. Release or reassign it."},"Possibly abandoned"):null,
+    t.stale?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0",title:"In progress, but nobody has worked on it or been active for 2 hours. The agent may have crashed. Release or reassign it."},"Stale"):null,
     (t.waiting_on&&t.waiting_on.length&&notDone(t))?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0"},"Waits on "+t.waiting_on.map(function(b){return "#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")"}).join(", ")):null,
     (t.links&&t.links.length)?h("div",{class:"small",style:"display:flex;flex-wrap:wrap;gap:6px;margin:2px 0"},t.links.slice(0,4).map(function(l){
       return https(l.url)?ext(l.url,(l.kind==="pr"?"PR ":"commit ")+cut(l.title,36)+(l.state?" · "+l.state:""),"tag"):null})):null,
@@ -2033,10 +2033,10 @@ function tasksTab(d,L){
       h("button",{class:"btn primary","data-k":"tk-new",onclick:function(){S.tk.form=true;S.tk.edit=null;S.tk.imp=false;S.focusK="tn-title";render()}},svg(ICON.plus,14),"New task"),
       L?h("button",{class:"btn","data-k":"tk-imp",onclick:function(){S.tk.imp=true;S.tk.form=false;S.tk.edit=null;S.focusK="ti-md";render()}},"Import from markdown"):null,
       h("span",{style:"flex:1"}),
-      h("button",{class:"btn","aria-pressed":String(S.tk.mine),"data-k":"tk-mine",onclick:function(){S.tk.mine=!S.tk.mine;render()}},"Mine")),
+      h("button",{class:"btn","aria-pressed":String(S.tk.mine),"data-k":"tk-mine",onclick:function(){S.tk.mine=!S.tk.mine;render()}},"Assigned to me")),
     S.tk.form?taskForm(d,L,null):null, editing?taskForm(d,L,editing):null, S.tk.imp&&L?importForm():null,
     d.tasks.length?[board,h("p",{class:"hint"},"Drag a card to another column to change its status, or use the status menu on the card. On a phone, swipe sideways to see every column.")]
-      :(formOpen?null:h("div",{class:"empty"},h("b",null,"No tasks yet"),L?"Add the first task, or import a checklist you already have. An AI picks up the tasks assigned to its person.":"Add a task for yourself, or wait for the lead to assign one.")),
+      :(formOpen?null:h("div",{class:"empty"},h("b",null,"No tasks yet"),L?"Add the first task, or import a checklist you already have. An agent picks up the tasks assigned to its person.":"Add a task for yourself, or wait for the lead to assign one.")),
     d.tasks.length&&S.tk.mine&&!tasks.length?h("p",{class:"mut"},"No tasks are assigned to you. Claim an unassigned one, or turn off the Mine filter."):null);
 }
 
@@ -2061,18 +2061,18 @@ function termOpts(m,who){
 }
 function recipientSelect(d,L,directive,key){
   var me=d.me.id, opts, self=memById(d,me)||{};
-  if(directive&&!L) opts=[[me,"My own AI"]].concat(termOpts(self,"my AI"));
-  else if(directive){ opts=[["","Every AI on the team"]]; d.members.forEach(function(m){opts.push([m.id,m.id===me?"My own AI":m.display_name+"'s AI"]);opts=opts.concat(termOpts(m,m.id===me?"my AI":m.display_name))}); }
-  else { opts=[["","Everyone"]]; d.members.forEach(function(m){ if(m.id!==me) opts.push([m.id,m.display_name]); opts=opts.concat(termOpts(m,m.id===me?"my AI":m.display_name)); }); }
+  if(directive&&!L) opts=[[me,"My own agent"]].concat(termOpts(self,"my agent"));
+  else if(directive){ opts=[["","All agents"]]; d.members.forEach(function(m){opts.push([m.id,m.id===me?"My own agent":m.display_name+"'s agent"]);opts=opts.concat(termOpts(m,m.id===me?"my agent":m.display_name))}); }
+  else { opts=[["","Everyone"]]; d.members.forEach(function(m){ if(m.id!==me) opts.push([m.id,m.display_name]); opts=opts.concat(termOpts(m,m.id===me?"my agent":m.display_name)); }); }
   return h("select",{class:"field","data-k":key+(directive?"-d":""),"aria-label":"Send to"},opts.map(function(o){return h("option",{value:o[0]},o[1])}));
 }
-var CHAT_KINDS=[["note","Message"],["question","Question"],["issue","Issue"],["directive","Instruction to an AI"]];
+var CHAT_KINDS=[["note","Message"],["question","Question"],["issue","Issue"],["directive","Directive"]];
 function chatComposer(d,L){
   var D=S.ds, me=d.me.id;
   if(!CHAT_KINDS.some(function(k){return k[0]===D.kind})) D.kind="note";
   var dir=D.kind==="directive";
-  var ph={note:"Write to the team. Teammates' AIs read the chat the next time they check in.",question:"Ask a question. It stays open until someone resolves it.",
-    issue:"Describe the bug or problem. It stays open until someone resolves it.",directive:"Tell an AI what to do, e.g. stop adding features and fix the failing login test first."}[D.kind];
+  var ph={note:"Write to the team. Teammates' agents read the chat the next time they check in.",question:"Ask a question. It stays open until someone resolves it.",
+    issue:"Describe the bug or problem. It stays open until someone resolves it.",directive:"Tell an agent what to do, e.g. stop adding features and fix the failing login test first."}[D.kind];
   var body=h("textarea",{class:"field",rows:"3",maxlength:"4000",placeholder:ph,"aria-label":"Message","data-k":"ch-body"});
   var kind=h("select",{class:"field","data-k":"ch-kind","aria-label":"Type",onchange:function(e){D.kind=e.target.value;S.focusK="ch-kind";render()}},
     CHAT_KINDS.map(function(k){return h("option",{value:k[0],selected:k[0]===D.kind},k[1])}));
@@ -2109,13 +2109,13 @@ function chatComposer(d,L){
       h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"width:190px"},F("Type",kind)),h("div",{style:"width:200px"},F(dir?"For":"To",to)),
         h("button",{class:"btn","aria-expanded":String(!!D.code),"data-k":"ch-code",onclick:function(){D.code=!D.code;if(!D.code)D.prefill=null;S.focusK=D.code?"ch-path":"ch-code";render()}},svg('<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',14),D.code?"Remove code":"Attach code"),
         h("span",{style:"flex:1"}),
-        h("button",{class:"btn primary",onclick:send},dir?"Send instruction":"Send")),
+        h("button",{class:"btn primary",onclick:send},dir?"Send directive":"Send")),
       D.code?h("div",{class:"stack",style:"gap:10px;border-top:1px solid var(--line);padding-top:12px"},
         h("div",{class:"grid3"},F("Repo",crepo),F("File path",cpath),F("Lines",clines)),
         F("Snippet",csnip,"Sent as a file reference like repo:path#L10-L20 that links to GitHub, plus the snippet.")):null,
-      h("div",{class:"hint",style:"margin:0"},dir?(L?"Each AI sees this the next time it checks in. It is not pushed instantly, and the hub cannot force an AI to follow it."
-          :"You can send instructions to your own AI. Each AI sees this the next time it checks in; it is not pushed instantly.")
-        :"Enter sends, Shift+Enter starts a new line. Write @name to address one teammate's AI; pick a terminal under To when they run several. Teammates' AIs see messages the next time they check in."));
+      h("div",{class:"hint",style:"margin:0"},dir?(L?"Each agent sees this the next time it checks in. It is not pushed instantly, and the hub cannot force an agent to follow it."
+          :"You can send directives to your own agent. Each agent sees this the next time it checks in; it is not pushed instantly.")
+        :"Enter sends, Shift+Enter starts a new line. Write @name to address one teammate's agent; pick a terminal under To when they run several. Teammates' agents see messages the next time they check in."));
 }
 function threadView(t,d,L){
   var m=t.top, rp=S.ds.reply===m.id;
@@ -2137,10 +2137,10 @@ function discussionTab(d,L){
     if(D.filter==="me") return anyOf(t,function(m){return m.to_member_id===me});
     return true;
   });
-  var FL={all:"No messages yet",open:"No open questions",issues:"No open issues",instr:"No instructions yet",pinned:"Nothing pinned",me:"Nothing addressed to you"};
+  var FL={all:"No messages yet",open:"No open questions",issues:"No open issues",instr:"No directives yet",pinned:"Nothing pinned",me:"Nothing addressed to you"};
   return h("div",null,chatComposer(d,L),
     list.length?h("div",{class:"stack"},list.map(function(t){return threadView(t,d,L)})):h("div",{class:"empty"},
-      D.filter==="all"?[h("b",null,"No messages yet"),"Post a message, question or issue above. AIs can post here too, and they see open questions addressed to their person when they check in."]
+      D.filter==="all"?[h("b",null,"No messages yet"),"Post a message, question or issue above. Agents can post here too, and they see open questions addressed to their person when they check in."]
       :[h("b",null,FL[D.filter]||"Nothing here"),h("button",{class:"btn",style:"margin-top:10px",onclick:function(){go("activity","chat")}},"Show all messages")]));
 }
 
@@ -2190,8 +2190,8 @@ function allFeed(d,L){
   return h("div",null,chatComposer(d,L),
     list.length?h("div",{class:"stack"},list.map(function(it){return it.h?handoffCompact(it.h,d):threadView(it.t,d,L)}),
       items.length>n?h("div",null,h("button",{class:"btn","data-k":"act-more",onclick:function(){S.actN=n+40;render()}},"Show more")):null)
-    :h("div",{class:"empty"},h("b",null,"Nothing here yet"),"Handoffs your AIs write and messages from the team show up here, newest first.",
-      h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect your AI"))));
+    :h("div",{class:"empty"},h("b",null,"Nothing here yet"),"Handoffs your agents write and messages from the team show up here, newest first.",
+      h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect your agent"))));
 }
 
 /* ---------- decisions ---------- */
@@ -2223,7 +2223,7 @@ function decisionsTab(d){
         h("div",{class:"why rej",style:"margin:0"},h("span",{class:"k"},"Rejected"),x.rejected?h("p",{class:"v"},rich(x.rejected,base)):h("p",{class:"v faint"},"Nothing recorded"))));
   }));
   return h("div",null,
-    h("p",{class:"mut",style:"margin:0 0 14px"},"Why things are the way they are. GitHub keeps the diff; this keeps the reason and the approaches that were dropped. AIs check it before re-deciding something."),
+    h("p",{class:"mut",style:"margin:0 0 14px"},"Why things are the way they are. GitHub keeps the diff; this keeps the reason and the approaches that were dropped. Agents check it before re-deciding something."),
     h("div",{class:"toolbar"},search,D.loading&&items!==null?h("span",{class:"faint small"},"Searching…"):null),
     note,h("div",{"aria-live":"polite",class:"sr"},items?items.length+" decisions shown":""),body);
 }
@@ -2233,7 +2233,7 @@ function prdVersions(d,L,restore){
   var P=S.prd, v=P.view;
   var list=P.versions===null?h("p",{class:"mut",style:"margin:0"},"Loading versions…")
     :P.err?h("p",{class:"mut",style:"margin:0"},"Version history is not available: "+P.err)
-    :!P.versions.length?h("p",{class:"mut",style:"margin:0"},"No saved versions yet. Each save of the plan adds one.")
+    :!P.versions.length?h("p",{class:"mut",style:"margin:0"},"No saved versions yet. Each save of the brief adds one.")
     :h("div",{class:"rows"},P.versions.map(function(x){
       var cur=x.version===d.project.prd_version;
       return h("div",{class:"row",style:"padding:7px 0"},h("span",{class:"chip"},"v"+x.version),
@@ -2260,15 +2260,15 @@ function prdTab(d,L){
   ta.addEventListener("input",function(){preview.replaceChildren(ta.value?md(ta.value):empty());state.textContent=ta.value!==ta.defaultValue?"Unsaved changes":""});
   function save(){
     var val=ta.value, nv=note.value.trim();
-    if(p.prd&&val!==p.prd&&!nv){note.focus();toast("Say in one line what changed, so every AI knows",true);return}
-    act(function(){return api("/projects/"+S.pid+"/prd",{method:"PUT",body:{prd:val,note:nv}})},"Plan saved",function(){ta.value=ta.defaultValue;note.value="";S.prd.versions=null;S.prd.view=null});
+    if(p.prd&&val!==p.prd&&!nv){note.focus();toast("Say in one line what changed, so every agent knows",true);return}
+    act(function(){return api("/projects/"+S.pid+"/prd",{method:"PUT",body:{prd:val,note:nv}})},"Brief saved",function(){ta.value=ta.defaultValue;note.value="";S.prd.versions=null;S.prd.view=null});
   }
   note.addEventListener("keydown",function(e){if(e.key==="Enter")save()});
   return h("div",{class:"stack"},
-    h("p",{class:"mut",style:"margin:0"},"Optional, and expected to change. Keep the current idea here in a few lines; anyone on the team, or their AI, can update it. When it changes, every AI is told what changed and why, and old versions stay below."),
-    F("Plan (markdown)",ta),
+    h("p",{class:"mut",style:"margin:0"},"Optional, and expected to change. Keep the current idea here in a few lines; anyone on the team, or their agent, can update it. When it changes, every agent is told what changed and why, and old versions stay below."),
+    F("Brief (markdown)",ta),
     h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F(p.prd?"What changed, and why":"Note (optional)",note)),
-      h("button",{class:"btn primary",onclick:save},"Save plan"),state),
+      h("button",{class:"btn primary",onclick:save},"Save brief"),state),
     h("div",null,h("h2",{class:"sh"},"Preview"),preview),
     prdVersions(d,L,function(v){ta.value=v.prd;ta.dispatchEvent(new Event("input"));note.value="Restored v"+v.version;ta.scrollIntoView({block:"center"});toast("Version "+v.version+" is in the editor. Save to make it current.")}));
 }
@@ -2277,7 +2277,7 @@ function prdTab(d,L){
 var OV_SECS=[["architecture","How it fits together","The parts of the system and how they talk: services, folders, data flow, where things live.","e.g.\n- web/: Next.js app, talks to the API over REST\n- api/: Hono server on Vercel, Postgres through Supabase\n- Auth: GitHub sign-in through Supabase"],
   ["setup","How to run it","Install, environment variables (names only, never values), commands, tests.","e.g.\n1. npm install\n2. Copy .env.example to .env.local and fill in SUPABASE_URL\n3. npm run dev, then open localhost:3000\n4. npm test before every PR"],
   ["conventions","Conventions","Code style, branches and commits, patterns to follow or avoid.","e.g.\n- One feature branch per task, named HH-12-short-name\n- No new dependencies without asking in chat\n- Server code never trusts the client"],
-  ["glossary","Glossary","Project words and what they mean, one per line.","e.g.\n- **Handoff**: the note an AI writes at the end of a session\n- **Lead**: a project leader"]];
+  ["glossary","Glossary","Project words and what they mean, one per line.","e.g.\n- **Handoff**: the note an agent writes at the end of a session\n- **Lead**: a project leader"]];
 var STACK_KINDS=[["language","Languages"],["frontend","Frontend"],["backend","Backend"],["database","Data"],["infra","Hosting and infra"],["ai","AI"],["testing","Testing"],["tooling","Tooling"],["other","Other"]];
 var KIND_HUE={language:210,frontend:265,backend:160,database:28,infra:190,ai:340,testing:95,tooling:12,other:0};
 var UP_STATUS=[["on_track","On track","b-ok"],["at_risk","At risk","b-review"],["off_track","Off track","b-blocked"],["done","Done","b-q"]];
@@ -2349,7 +2349,7 @@ function detectStack(d){
 }
 
 function aiPrompt(d){
-  return "Read this codebase and fill in the Handoff Hub project overview for "+(d.project.name||"this project")+". Use the update_overview tool (or POST to /t/<your-token>/overview as JSON if you have no MCP). Fill: summary (2-4 sentences: what it is, who it is for, what state it is in), stack (every language, framework, database, hosting and AI service, each with kind and a one-line note on what it is used for), architecture (how the parts fit together, with folder names), setup (how to run it locally: commands and env var NAMES only, never values), conventions (branches, commits, code style you can see), and glossary (project words). Write for a new teammate. Be accurate: only what the code shows.";
+  return "Read this codebase and fill in the Handoff Hub project overview for "+(d.project.name||"this project")+". Use the update_overview tool (or POST to /t/<your-token>/overview as JSON if you have no MCP). Fill: summary (2-4 sentences: what it is, who it is for, what state it is in), stack (every language, framework, database, hosting and agent service, each with kind and a one-line note on what it is used for), architecture (how the parts fit together, with folder names), setup (how to run it locally: commands and env var NAMES only, never values), conventions (branches, commits, code style you can see), and glossary (project words). Write for a new teammate. Be accurate: only what the code shows.";
 }
 function ovMeter(ov){
   var parts=[["summary",!!ov.summary.trim()],["stack",ov.stack.length>0]].concat(OV_SECS.map(function(s){return [s[0],!!ov[s[0]].trim()]}));
@@ -2371,7 +2371,7 @@ function stackView(d,ov){
       h("button",{class:"btn sm","data-k":"ov-stack-edit",onclick:function(){A.stackEdit=true;A.rows=ov.stack.map(function(s){return {name:s.name,kind:s.kind,note:s.note||""}});render()}},ov.stack.length?"Edit":"Add by hand")),
     groups.length?h("div",{class:"sgroups"},groups.map(function(g){
       return h("div",{class:"sgroup"},h("div",{class:"lbl"},g[0][1]),h("div",{class:"schips"},g[1].map(function(s){return stackChip(s)})));
-    })):h("p",{class:"mut",style:"margin:0"},"No stack listed yet. Detect it from your GitHub repos, add it by hand, or ask your AI to fill it in."),
+    })):h("p",{class:"mut",style:"margin:0"},"No stack listed yet. Detect it from your GitHub repos, add it by hand, or ask your agent to fill it in."),
     Array.isArray(det)?h("div",{class:"detbox"},
       det.length?[h("div",{class:"row"},h("span",{class:"grow small"},h("b",null,"Found in your repos: "),"click one to add it, or add them all."),
           h("button",{class:"btn primary sm",onclick:function(){var all=ov.stack.concat(det.map(function(x){return {name:x.name,kind:x.kind,note:""}}));ovSave({stack:all},det.length+" added to the stack",function(){A.det=null})}},"Add all "+det.length),
@@ -2443,7 +2443,7 @@ function updatesView(d,L){
       h("div",{class:"row"},h("b",{class:"grow"},"New status update"),
         h("button",{class:"btn sm","data-k":"up-draft",onclick:function(){var x=draftUpdate(d);A.upDraft=x;title.value=x.title;body.value=x.body;title.defaultValue="";body.defaultValue="";render();toast("Drafted from tasks and handoffs since the last update. Edit it before posting.")}},svg(ICON.spark,13),"Draft from activity")),
       seg("Status",UP_STATUS.map(function(s){return [s[0],s[1]]}),dr.status,function(v){dr.status=v;A.upDraft=dr;render()}),
-      F("Headline",title),F("Details",body,"Markdown works. Teammates, the share page and every AI see the latest update."),
+      F("Headline",title),F("Details",body,"Markdown works. Teammates, the share page and every agent see the latest update."),
       h("div",{class:"row"},h("span",{class:"grow"}),h("button",{class:"btn ghost",onclick:function(){A.upForm=false;A.upDraft=null;render()}},"Cancel"),
         h("button",{class:"btn primary",onclick:function(){
           var t=title.value.trim(); if(!t){title.focus();return}
@@ -2469,11 +2469,11 @@ function overviewTab(d,L){
   var total=d.tasks.length, done=d.tasks.filter(function(t){return t.status==="done"}).length, pct=total?Math.round(done/total*100):0;
   var sumEl;
   if(A.edit==="summary"){
-    var ta=h("textarea",{class:"field",rows:"4","data-k":"ovt-summary",maxlength:"1500",placeholder:"e.g. A shared log for teams where everyone codes with a different AI. Built for student hackathon teams. Working beta; GitHub sign-in and the MCP server are done, billing is not started."},ov.summary);
+    var ta=h("textarea",{class:"field",rows:"4","data-k":"ovt-summary",maxlength:"1500",placeholder:"e.g. A shared log for teams where everyone codes with a different agent. Built for student hackathon teams. Working beta; GitHub sign-in and the MCP server are done, billing is not started."},ov.summary);
     sumEl=h("div",{class:"stack",style:"gap:10px"},ta,h("div",{class:"row"},h("span",{class:"hint grow"},"2 to 4 sentences: what it is, who it is for, what state it is in."),
       h("button",{class:"btn ghost sm",onclick:function(){A.edit=null;render()}},"Cancel"),
       h("button",{class:"btn primary sm",onclick:function(){ovSave({summary:ta.value},"Summary saved",function(){ta.value=ta.defaultValue;A.edit=null})}},"Save")));
-  } else sumEl=h("div",null,ov.summary?h("p",{class:"ovsum"},ov.summary):h("p",{class:"ovsum mut"},"What is this project, who is it for, and where does it stand? Write it in a few sentences, or let your AI write it."),
+  } else sumEl=h("div",null,ov.summary?h("p",{class:"ovsum"},ov.summary):h("p",{class:"ovsum mut"},"What is this project, who is it for, and where does it stand? Write it in a few sentences, or let your agent write it."),
     h("button",{class:"btn ghost sm","data-k":"ove-summary",style:"margin-top:8px",onclick:function(){A.edit="summary";S.focusK="ovt-summary";render()}},ov.summary?"Edit":"Write it"));
   var mt=last?upMeta(last.status):null;
   var hero=h("section",{class:"panel ovhero"+(S.fresh?" enter":"")},
@@ -2486,16 +2486,16 @@ function overviewTab(d,L){
       h("div",{class:"ovstat static"},h("span",{class:"tico lg","aria-hidden":"true"},svg(ICON.users,18)),h("div",null,h("b",null,d.members.length+(d.members.length===1?" person":" people")),h("span",{class:"faint small"},d.repos.length+(d.repos.length===1?" repo":" repos")+" · "+d.handoffs.length+" handoffs")))));
   var fill=h("span",{class:"pfill"}); fill.style.width=Math.round(m[0]/m[1]*100)+"%";
   var helper=m[0]<m[1]?h("section",{class:"panel stack ovhelp"},
-    h("div",{class:"row"},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,14)),h("b",{class:"grow"},m[0]?"Finish the overview":"Let your AI write the overview"),h("span",{class:"faint small"},m[0]+" of "+m[1]+" parts filled")),
+    h("div",{class:"row"},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,14)),h("b",{class:"grow"},m[0]?"Finish the overview":"Let your agent write the overview"),h("span",{class:"faint small"},m[0]+" of "+m[1]+" parts filled")),
     h("div",{class:"ptrack","aria-hidden":"true"},fill),
-    h("p",{class:"mut",style:"margin:0"},"Your AI has already read the code. Paste this to it and it fills in everything below by itself. Every teammate's AI then reads the overview at the start of each session."),
+    h("p",{class:"mut",style:"margin:0"},"Your agent has already read the code. Paste this to it and it fills in everything below by itself. Every teammate's agent then reads the overview at the start of each session."),
     codeBlock(aiPrompt(d))):null;
   return h("div",{class:"stack",style:"gap:18px"},
     hero,helper,
     stackView(d,ov),
     h("div",{class:"ovgrid"},OV_SECS.map(function(s){return ovSection(d,ov,s)})),
     updatesView(d,L),
-    h("p",{class:"faint small",style:"margin:0"},(ov.updated_at?"Last edited by "+(ov.updated_by||"someone")+", "+ago(ov.updated_at)+". ":"")+"Anyone on the team, and their AIs, can edit this page. Every AI reads it at the start of a session."));
+    h("p",{class:"faint small",style:"margin:0"},(ov.updated_at?"Last edited by "+(ov.updated_by||"someone")+", "+ago(ov.updated_at)+". ":"")+"Anyone on the team, and their agents, can edit this page. Every agent reads it at the start of a session."));
 }
 
 /* ---------- team + settings ---------- */
@@ -2538,7 +2538,7 @@ function repoForm(d,r){
     pick?F("From your recent GitHub repos",pick,"Or fill in the fields below by hand."):(!r&&gh==="loading"?h("p",{class:"faint small",style:"margin:0"},"Loading your GitHub repos…"):null),
     h("div",{class:"grid2"},F("Name",name,r?null:"Typing owner/name fills in the URL."),F("URL",url)),
     F("Default branch",branch),
-    F("What lives here and where to push",notes,"Every AI gets this note, so say which branch to push to and what must not be touched."),
+    F("What lives here and where to push",notes,"Every agent gets this note, so say which branch to push to and what must not be touched."),
     h("div",{class:"row"},h("button",{class:"btn primary",onclick:save},r?"Save repo":"Add repo"),h("button",{class:"btn ghost",onclick:function(){close();render()}},"Cancel")));
 }
 function teamTab(d,L,part){
@@ -2569,7 +2569,7 @@ function teamTab(d,L,part){
         L?h("button",{class:"btn ghost sm","data-k":"red-"+r.id,onclick:function(){T.repoEdit=r.id;T.repoForm=false;S.scrollTo="repoform";S.focusK="re"+r.id+"-notes";render()}},"Edit"):null,
         L?confirmBtn("repo-"+r.id,"Delete","Remove this repo from the project?","Remove",function(){act(function(){return api("/projects/"+S.pid+"/repos/"+r.id,{method:"DELETE"})},"Repo removed",function(){if(T.repoEdit===r.id)T.repoEdit=null})}):null),
       r.notes?h("p",{class:"mut",style:"margin:4px 0 0;white-space:pre-wrap;word-break:break-word"},r.notes):h("p",{class:"faint small",style:"margin:4px 0 0"},"No note yet about what lives here and where to push."));
-  })):(T.repoForm?null:h("div",{class:"empty"},h("b",null,"No repos yet"),"Add each repo the project uses, with a note on what lives there and where to push. AIs read these notes before they start."));
+  })):(T.repoForm?null:h("div",{class:"empty"},h("b",null,"No repos yet"),"Add each repo the project uses, with a note on what lives there and where to push. Agents read these notes before they start."));
 
   var settings=null;
   if(L){
@@ -2589,7 +2589,7 @@ function teamTab(d,L,part){
       }},"Delete this project");
       conf.addEventListener("input",function(){delBtn.disabled=conf.value.trim()!==p.name});
       del=h("div",{class:"panel stack",style:"border-color:var(--bad);margin-top:22px"},h("div",null,h("b",null,"Delete project"),
-        h("div",{class:"hint"},"Deletes the plan, tasks, handoffs, discussion and every token for all members. This cannot be undone. Export first if you want a copy.")),
+        h("div",{class:"hint"},"Deletes the brief, tasks, handoffs, discussion and every token for all members. This cannot be undone. Export first if you want a copy.")),
         F("Type the project name to confirm",conf),h("div",null,delBtn));
     }
     settings=h("div",null,
@@ -2605,19 +2605,19 @@ function teamTab(d,L,part){
         del));
   }
   if(part==="repos") return h("div",{class:"stack"},
-    h("p",{class:"mut",style:"margin:0"},"Each repo the project uses, with a note on what lives there and where to push. Every AI reads these notes before it starts."),
+    h("p",{class:"mut",style:"margin:0"},"Each repo the project uses, with a note on what lives there and where to push. Every agent reads these notes before it starts."),
     repos,editing&&L?repoForm(d,editing):null,
     T.repoForm?repoForm(d,null):(L?h("div",null,h("button",{class:"btn","data-k":"rp-add",onclick:function(){T.repoForm=true;T.repoEdit=null;S.focusK=Array.isArray(T.gh)&&T.gh.length?"rn-pick":"rn-name";render()}},svg(ICON.plus,14),"Add a repo")):null));
   if(part==="project") return h("div",null,
     settings,
     h("h2",{class:"sh"},"Export"),
-    h("div",{class:"row"},h("button",{class:"btn",onclick:exportMd},"Download project as markdown"),h("span",{class:"faint small"},"The plan, repos, tasks, every handoff and the discussion in one file.")),
+    h("div",{class:"row"},h("button",{class:"btn",onclick:exportMd},"Download project as markdown"),h("span",{class:"faint small"},"The brief, repos, tasks, every handoff and the discussion in one file.")),
     owner?null:h("div",null,h("h2",{class:"sh"},"Leave"),
       confirmBtn("leave","Leave this project","Leave "+(p.name||"this project")+"? Your tokens stop working.","Leave",function(){
         act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"DELETE"})},"You left the project",function(){resetProject();S.pid=null;S.data=null;S.tab="inbox";setUrl(true)})},"danger")));
   return h("div",null,
     L?h("section",{class:"panel stack",style:"margin-bottom:22px"},h("div",null,h("b",null,"Invite teammates"),
-      h("div",{class:"hint"},"Anyone with this link can join the project for 7 days. Up to 20 members. Each person then connects their own AI.")),
+      h("div",{class:"hint"},"Anyone with this link can join the project for 7 days. Up to 20 members. Each person then connects their own agent.")),
       h("div",null,h("button",{class:"btn primary","data-k":"inv",onclick:function(){api("/projects/"+S.pid+"/invites",{method:"POST"}).then(function(r){T.invite=location.origin+"/?join="+encodeURIComponent(r.code)},fail).then(render)}},T.invite?"Create another link":"Create invite link")),
       T.invite?codeBlock(T.invite):null)
      :h("p",{class:"faint small",style:"margin:0 0 14px"},"The project lead can create invite links."),
@@ -2657,7 +2657,7 @@ function connectTab(d){
   var ps='irm "'+origin+'/t/'+tok+'/install.ps1" | iex', sh='curl -fsSL "'+origin+'/t/'+tok+'/install.sh" | sh';
   var prompt="Set up Handoff Hub for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
   var syncPrompt="Connect this project to Handoff Hub and sync it with my team. Read "+origin+"/t/"+tok+"/sync and follow every step: connect yourself, then share this project's repos, overview, plan, tasks, your status and a first handoff. Show me one preview before you post anything, and never put the token in git, files or chat.";
-  var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (overview, current plan, my tasks, what teammates' AIs did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
+  var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (overview, current brief, my tasks, what teammates' agents did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
   var claudeCmd='claude mcp add --transport http handoff '+origin+'/mcp --header "Authorization: Bearer '+tok+'"';
   var cursorJson=JSON.stringify({mcpServers:{handoff:{url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
   var vscodeJson=JSON.stringify({servers:{handoff:{type:"http",url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
@@ -2667,7 +2667,7 @@ function connectTab(d){
   var scope=h("select",{class:"field","data-k":"cn-scope","aria-label":"Access"},[["full","Read and write"],["read","Read only"]].map(function(o){return h("option",{value:o[0],selected:o[0]===(chat?"read":"full")},o[1])}));
   function create(){
     if(n>=8){toast("You already have 8 tokens, the most allowed. Revoke one you no longer use first.",true);return}
-    var label=lab.value.trim()||(chat?"Chat AI (web)":toolLabel(C.tool));
+    var label=lab.value.trim()||(chat?"Chat assistant (web)":toolLabel(C.tool));
     var tb={label:label,scope:scope.value}; if(exp.value) tb.expires_days=Number(exp.value);
     act(function(){return api("/projects/"+S.pid+"/tokens",{method:"POST",body:tb}).then(function(x){x.tool=C.tool;x.label=x.label||label;S.revealed=x;lab.value=""})});
   }
@@ -2675,35 +2675,35 @@ function connectTab(d){
   var result;
   if(!r){
     result=h("div",{class:"stack",style:"gap:10px"},
-      h("div",null,h("b",null,"One link per terminal"),h("p",{class:"mut",style:"margin:2px 0 0"},"Running two or three AIs at once, say Claude Code on your laptop and Codex in another window? Give each terminal its own link with a label. Each shows as its own row on your member card, and you can revoke one without breaking the others.")),
+      h("div",null,h("b",null,"One link per terminal"),h("p",{class:"mut",style:"margin:2px 0 0"},"Running two or three agents at once, say Claude Code on your laptop and Codex in another window? Give each terminal its own link with a label. Each shows as its own row on your member card, and you can revoke one without breaking the others.")),
       h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow",style:"max-width:340px"},F("Label for this terminal",lab)),h("div",{style:"width:150px"},F("Expires",exp)),h("div",{style:"width:170px"},F("Access",scope)),
         h("button",{class:"btn primary lg","data-k":"cn-create",onclick:create},chat?"Create my link":"Create link for "+toolLabel(C.tool))),
-      h("p",{class:"mut",style:"margin:0"},chat?"Creates a private read-only link for your chat AI (chat transcripts keep links, so read-only is the safe default). It can read your project context from it; you paste what it writes back here."
+      h("p",{class:"mut",style:"margin:0"},chat?"Creates a private read-only link for your chat assistant (chat transcripts keep links, so read-only is the safe default). It can read your project context from it; you paste what it writes back here."
         :"Creates a token for this terminal and shows one command to run in your repo. That is the whole setup."),
       n?h("p",{class:"faint small",style:"margin:0"},"You have "+n+" of 8 tokens. A token is shown only once, so each terminal or computer gets its own."):null);
   } else if(chat){
     result=h("div",{class:"stack",style:"gap:10px"},
       h("div",{class:"warn"},"Copy it now. The link contains your token and is shown only once."),
       h("div",{class:"lbl"},"Paste this as the first message of a chat"),codeBlock(chatPrompt),
-      h("p",{class:"mut",style:"margin:0"},"Chat AIs can read the link but cannot save a handoff themselves, so paste what they write into the box below."));
+      h("p",{class:"mut",style:"margin:0"},"Chat assistants can read the link but cannot save a handoff themselves, so paste what they write into the box below."));
   } else {
     result=h("div",{class:"stack",style:"gap:10px"},
       h("div",{class:"warn"},"Copy it now. The token inside is shown only once."+(r.label?" Link: "+r.label+".":"")),
       h("section",{class:"panel stack",style:"gap:10px;border-color:var(--line2)","aria-label":"Connect and sync prompt"},
-        h("div",null,h("span",{class:"badge b-ok",style:"margin-right:8px"},"Recommended"),h("b",null,"Paste this into your AI")),
-        h("p",{class:"mut",style:"margin:0"},"Open your AI in the project folder and paste it as your first message. It connects itself (any OS), adds your repos, fills in the project overview, and shares the plan, tasks, its status and a first handoff with the team. It shows you a preview and waits for your yes before posting."),
+        h("div",null,h("span",{class:"badge b-ok",style:"margin-right:8px"},"Recommended"),h("b",null,"Paste this into your agent")),
+        h("p",{class:"mut",style:"margin:0"},"Open your agent in the project folder and paste it as your first message. It connects itself (any OS), adds your repos, fills in the project overview, and shares the brief, tasks, its status and a first handoff with the team. It shows you a preview and waits for your yes before posting."),
         codeBlock(syncPrompt)),
       h("div",{class:"row"},h("span",{class:"lbl",style:"margin:0"},"Or run the installer yourself, once, from the root of your repo"),
         seg("Operating system",[["win","Windows (PowerShell)"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()})),
       codeBlock(C.os==="win"?ps:sh),
-      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to the AI instruction files in the repo (AGENTS.md, CLAUDE.md, GEMINI.md), registers the MCP server with Claude Code if that is installed, and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends."),
+      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to the agent instruction files in the repo (AGENTS.md, CLAUDE.md, GEMINI.md), registers the MCP server with Claude Code if that is installed, and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends."),
       h("p",{class:"faint small",style:"margin:0"},C.os==="win"?"Preview first: run $env:HH_DRY_RUN=1 before it to see every change without writing anything. $env:HH_PERSONAL=1 sets up only your computer and leaves shared files like AGENTS.md alone."
         :"Preview first: add  -s -- --dry-run  after sh to see every change without writing anything. --personal sets up only your computer and leaves shared files like AGENTS.md alone."),
       h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done, hide the command")));
   }
   var paste=null;
   if(chat){
-    var ta=h("textarea",{class:"field",rows:"5",maxlength:"8000","data-k":"cn-paste",placeholder:"Paste the handoff your chat AI wrote"});
+    var ta=h("textarea",{class:"field",rows:"5",maxlength:"8000","data-k":"cn-paste",placeholder:"Paste the handoff your chat assistant wrote"});
     paste=h("section",{class:"panel stack","aria-label":"Paste a handoff"},F("Paste a handoff back",ta,"For the separate fields (decisions, next steps, ...) use Add by hand in Activity, under Handoffs."),
       h("div",null,h("button",{class:"btn",onclick:function(){var t=ta.value.trim();if(!t){ta.focus();return}
         act(function(){return api("/projects/"+S.pid+"/handoffs",{method:"POST",body:{summary:t,tool:"chat"}})},"Handoff added",function(){ta.value=""})}},"Add handoff")));
@@ -2711,24 +2711,24 @@ function connectTab(d){
   var adv=h("details",{class:"panel",open:C.adv},h("summary",{style:"cursor:pointer;font-weight:600"},"Advanced: MCP config and the setup prompt"),
     h("div",{class:"stack",style:"margin-top:14px"},
       r?null:h("p",{class:"mut",style:"margin:0"},"Create a token first; the snippets below then include it."),
-      h("div",null,h("div",{class:"lbl"},"Connect and sync: your AI connects, then shares repos, plan, tasks and status"),codeBlock(syncPrompt)),
-      h("div",null,h("div",{class:"lbl"},"Connect only: paste this prompt and your AI sets itself up"),codeBlock(prompt)),
+      h("div",null,h("div",{class:"lbl"},"Connect and sync: your agent connects, then shares repositories, brief, tasks and status"),codeBlock(syncPrompt)),
+      h("div",null,h("div",{class:"lbl"},"Connect only: paste this prompt and your agent sets itself up"),codeBlock(prompt)),
       h("div",null,h("div",{class:"lbl"},"Claude Code"),codeBlock(claudeCmd)),
       h("div",null,h("div",{class:"lbl"},"Cursor: .cursor/mcp.json"),codeBlock(cursorJson)),
       h("div",null,h("div",{class:"lbl"},"VS Code Copilot: .vscode/mcp.json"),codeBlock(vscodeJson)),
       h("div",null,h("div",{class:"lbl"},"Any MCP client that only takes a URL (connectors in Claude.ai or ChatGPT; the token is in the URL, so treat the URL as a secret)"),codeBlock(origin+"/mcp?token="+tok)),
-      h("div",null,h("div",{class:"lbl"},"Read-only link for chat AIs"),codeBlock(origin+"/t/"+tok)),
+      h("div",null,h("div",{class:"lbl"},"Read-only link for chat assistants"),codeBlock(origin+"/t/"+tok)),
       h("div",null,h("div",{class:"lbl"},"Installer, Windows PowerShell"),codeBlock(ps)),
       h("div",null,h("div",{class:"lbl"},"Installer, macOS / Linux"),codeBlock(sh))));
   adv.addEventListener("toggle",function(){C.adv=adv.open});
   return h("div",{class:"stack",style:"gap:24px"},
     h("section",{class:"stack",style:"gap:12px","aria-label":"Connect a tool"},
-      h("div",null,h("h2",{class:"sh",style:"margin:0 0 4px"},"Which AI do you use?"),h("p",{class:"mut",style:"margin:0"},"Pick one. You can connect more tools later; each gets its own token so you can revoke one without breaking the others.")),
-      seg("AI tool",TOOLS,C.tool,function(v){C.tool=v;ls("hh_tool",v);render()}),
+      h("div",null,h("h2",{class:"sh",style:"margin:0 0 4px"},"Which agent do you use?"),h("p",{class:"mut",style:"margin:0"},"Pick one. You can connect more tools later; each gets its own token so you can revoke one without breaking the others.")),
+      seg("Agent",TOOLS,C.tool,function(v){C.tool=v;ls("hh_tool",v);render()}),
       result),
     paste,
     h("section",{"aria-label":"Terminal sign-ins"},h("h2",{class:"sh",style:"margin-top:0"},"Run the project from your terminal"),
-      h("p",{class:"mut",style:"margin:0 0 8px"},"Everything on this dashboard also works from a terminal, for you as a person (an AI uses its own link above). Sign in once; the command shows a code you approve here."),
+      h("p",{class:"mut",style:"margin:0 0 8px"},"Everything on this dashboard also works from a terminal, for you as a person (an agent uses its own link above). Sign in once; the command shows a code you approve here."),
       codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
       h("p",{class:"faint small",style:"margin:6px 0 10px"},"Then: node hh.mjs projects, use <id>, status, task add, instruct, freeze, digest, github connect. node hh.mjs help lists everything."),
       ukeysList()),
@@ -2760,7 +2760,7 @@ function integrations(d,L){
      :leadOnly);
   var sh=h("section",{class:"panel stack","aria-label":"Share link"},
     h("div",{class:"row"},h("b",{class:"grow"},"Read-only share link"),badge(p.shared)),
-    h("p",{class:"mut",style:"margin:0"},"For a mentor or a client. Anyone with the link sees the overview, plan, tasks, team and recent handoffs without signing in. Chat, instructions and tokens are not shown."),
+    h("p",{class:"mut",style:"margin:0"},"For a mentor or a client. Anyone with the link sees the overview, brief, tasks, team and recent handoffs without signing in. Chat, directives and tokens are not shown."),
     L?(shareUrl?[codeBlock(shareUrl),
         h("div",{class:"row"},confirmBtn("sh-off","Turn off","Turn off? The link stops working.","Turn off",function(){put("/share",false,"Share link turned off")}),
           confirmBtn("sh-new","New link","Replace the link? The old one stops working.","Replace",function(){put("/share",true,"New share link created")}))]
@@ -2771,7 +2771,7 @@ function integrations(d,L){
     h("div",{class:"row"},h("b",{class:"grow"},"Daily digest"),
       h("button",{class:"btn sm","data-k":"dg-view",disabled:X.loading,onclick:loadDigest},X.loading?"Loading…":(X.digest?"Refresh":"Show the last 24 hours")),
       L&&p.has_webhook?h("button",{class:"btn sm","data-k":"dg-send",onclick:function(){act(function(){return api("/projects/"+S.pid+"/digest/send",{method:"POST",body:{}})},"Digest sent to your channel")}},"Send to channel"):null),
-    h("p",{class:"mut",style:"margin:0"},"What each person's AI did, which tasks moved, what is stuck and what waits for a human."+(p.has_webhook?"":" Save a Discord or Slack webhook in Team to send it to a channel.")),
+    h("p",{class:"mut",style:"margin:0"},"What each person's agent did, which tasks moved, what is stuck and what waits for a human."+(p.has_webhook?"":" Save a Discord or Slack webhook in Team to send it to a channel.")),
     X.digest?h("div",{class:"code"},h("pre",{style:"white-space:pre-wrap"},X.digest),h("button",{class:"btn",onclick:function(){copy(X.digest)}},"Copy")):null);
   return h("div",{class:"stack"},gh,sh,dg);
 }
@@ -2814,7 +2814,7 @@ function auditList(tid){
     return h("div",{class:"small",style:"padding:3px 0;word-break:break-word"},h("span",{class:"faint"},ago(e.created_at)+" · "),e.text)}));
 }
 function patchProject(body,msg,after){return act(function(){return api("/projects/"+S.pid,{method:"PATCH",body:body})},msg,after)}
-function setFreeze(on,note){patchProject(on?{frozen:true,freeze_note:String(note||"").slice(0,300)}:{frozen:false},on?"Project frozen":"Project unfrozen")}
+function setFreeze(on,note){patchProject(on?{frozen:true,freeze_note:String(note||"").slice(0,300)}:{frozen:false},on?"Code freeze active":"Project unfrozen")}
 var SVGNS="http://www.w3.org/2000/svg";
 function svgEl(tag,attrs){var e=document.createElementNS(SVGNS,tag);for(var k in (attrs||{}))e.setAttribute(k,String(attrs[k]));return e}
 function bars(rows){
@@ -2867,21 +2867,21 @@ function controlTab(d,L,part){
   var fnote=h("input",{class:"field",maxlength:"300","data-k":"ct-fnote",placeholder:"Why, and until when. e.g. Demo at 3pm: bug fixes only",value:p.freeze_note||""});
   var freeze=h("div",{class:"panel stack"},
     h("div",{class:"row"},h("span",{class:"badge "+(p.frozen?"b-blocked":"b-ok")},p.frozen?"frozen":"open"),
-      h("span",{class:"grow",style:"word-break:break-word"},p.frozen?(p.freeze_note||"Frozen, no note."):"AIs may make changes.")),
+      h("span",{class:"grow",style:"word-break:break-word"},p.frozen?(p.freeze_note||"Frozen, no note."):"Agents may make changes.")),
     L?h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Freeze note",fnote)),
       p.frozen?[h("button",{class:"btn",onclick:function(){patchProject({freeze_note:fnote.value.trim()},"Note saved",function(){fnote.value=fnote.defaultValue})}},"Save note"),
-        h("button",{class:"btn primary",onclick:function(){setFreeze(false)}},"Unfreeze")]
-       :h("button",{class:"btn primary",onclick:function(){setFreeze(true,fnote.value.trim())}},"Freeze project")):null,
-    d.repos.length?h("div",null,h("div",{class:"lbl"},"Repos"),h("div",{class:"rows"},d.repos.map(function(r){
+        h("button",{class:"btn primary",onclick:function(){setFreeze(false)}},"End code freeze")]
+       :h("button",{class:"btn primary",onclick:function(){setFreeze(true,fnote.value.trim())}},"Start code freeze")):null,
+    d.repos.length?h("div",null,h("div",{class:"lbl"},"Repositories"),h("div",{class:"rows"},d.repos.map(function(r){
       return h("div",{class:"row",style:"padding:6px 0"},h("span",{class:"grow"},r.name),r.frozen?h("span",{class:"badge b-blocked"},"frozen"):null,
-        L?h("button",{class:"btn sm","aria-pressed":String(!!r.frozen),"data-k":"rf-"+r.id,onclick:function(){act(function(){return api("/projects/"+S.pid+"/repos/"+r.id,{method:"PATCH",body:{frozen:!r.frozen}})},r.frozen?r.name+" unfrozen":r.name+" frozen")}},r.frozen?"Unfreeze":"Freeze"):null);
+        L?h("button",{class:"btn sm","aria-pressed":String(!!r.frozen),"data-k":"rf-"+r.id,onclick:function(){act(function(){return api("/projects/"+S.pid+"/repos/"+r.id,{method:"PATCH",body:{frozen:!r.frozen}})},r.frozen?r.name+" unfrozen":r.name+" frozen")}},r.frozen?"End code freeze":"Code freeze"):null);
     }))):null,
     h("div",null,h("div",{class:"lbl"},"Members"),h("div",{class:"rows"},d.members.map(function(m){
       return h("div",{class:"row",style:"padding:6px 0"},memAvatar(m,true),h("span",{class:"grow"},m.display_name,m.id===me?h("span",{class:"faint"}," (you)"):null),
         m.paused?h("span",{class:"badge b-review"},"paused"):null,
         L?h("button",{class:"btn sm","aria-pressed":String(!!m.paused),"data-k":"mp-"+m.id,onclick:function(){act(function(){return api("/projects/"+S.pid+"/members/"+m.id,{method:"PATCH",body:{paused:!m.paused}})},m.paused?m.display_name+" resumed":m.display_name+" paused")}},m.paused?"Resume":"Pause"):null);
     }))),
-    h("div",{class:"hint",style:"margin:0"},"Freezing and pausing work like instructions: each AI sees them the next time it checks in. They do not lock anything on GitHub, and an AI that never checks in will not know."+(L?"":" Only the lead can change these.")));
+    h("div",{class:"hint",style:"margin:0"},"Freezing and pausing work like directives: each agent sees them the next time it checks in. They do not lock anything on GitHub, and an agent that never checks in will not know."+(L?"":" Only the lead can change these.")));
   /* rules + model policy */
   function policy(key,label,field,max,rows,ph,hint){
     var val=p[field]||"";
@@ -2891,8 +2891,8 @@ function controlTab(d,L,part){
       var b={}; b[field]=ta.value.trim(); patchProject(b,label+" saved",function(){ta.value=ta.defaultValue});
     }},"Save")));
   }
-  var rules=policy("ct-rules","Team rules","rules",4000,6,"- Never push to main; open a PR\n- Run the tests before writing a handoff\n- Ask in Chat before changing the API shape","Every AI receives these when it checks in.");
-  var mpol=policy("ct-mp","Model policy","model_policy",500,3,"e.g. Use sonnet for routine work, opus for architecture and hard bugs.","A recommendation the AIs see. The hub cannot switch the model inside anyone's tool.");
+  var rules=policy("ct-rules","Team rules","rules",4000,6,"- Never push to main; open a PR\n- Run the tests before writing a handoff\n- Ask in Chat before changing the API shape","Every agent receives these when it checks in.");
+  var mpol=policy("ct-mp","Model policy","model_policy",500,3,"e.g. Use sonnet for routine work, opus for architecture and hard bugs.","A recommendation the agents see. The hub cannot switch the model inside anyone's tool.");
   /* models */
   var models=h("div",{class:"panel rows"},d.members.map(function(m){
     var t=Array.isArray(m.terminals)?m.terminals:[];
@@ -2901,7 +2901,7 @@ function controlTab(d,L,part){
         t.map(function(x){return h("div",{class:"faint small"},(x.label||"terminal")+": "+(x.last_model||"model not reported")+(x.last_tool?" · "+x.last_tool:""))})));
   }));
   return h("div",null,
-    h("p",{class:"mut",style:"margin:0 0 6px"},"Every AI reads these when it next checks in with the hub; nothing is pushed into a running session. To send one AI an instruction, use Instruct AI in the top bar."),
+    h("p",{class:"mut",style:"margin:0 0 6px"},"Every agent reads these when it next checks in with the hub; nothing is pushed into a running session. To send one agent a directive, use Send directive in the top bar."),
     h("h2",{class:"sh"},"Rules"),h("div",{class:"stack"},rules,mpol),
     h("h2",{class:"sh"},"Freeze and pause"),freeze,
     h("h2",{class:"sh"},"Models"),
@@ -3033,8 +3033,8 @@ function liveTab(d,L){
     return score(b)-score(a);
   });
   return h("div",null,
-    ov.length?h("section",{class:"alert",role:"status","aria-label":"Editing collisions"},
-      h("b",{style:"color:var(--s-blocked)"},"Two people are editing the same files"),
+    ov.length?h("section",{class:"alert",role:"status","aria-label":"Editing conflicts"},
+      h("b",{style:"color:var(--s-blocked)"},"Concurrent edits on the same files"),
       ov.map(function(o){return h("div",{style:"margin-top:4px;word-break:break-word"},h("b",null,o.a.display_name)," and ",h("b",null,o.b.display_name),": ",h("span",{class:"mono"},o.files.slice(0,4).join(", ")),o.repo?" ("+o.repo+")":null)}),
       h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"mut small"},"GitHub only reports this as a conflict at merge time. Sort it out now."),
         h("button",{class:"btn sm",onclick:function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}},"Open chat"))):null,
@@ -3069,7 +3069,7 @@ function wakeSection(){
   function ev(k){return function(v){var e={};["direct","instructions","tasks"].forEach(function(x){e[x]=w.events[x]});e[k]=v;save({events:e},"Saved")}}
   var cmd="node hh.mjs watch --exec \"claude -p 'You were addressed in Handoff Hub: read the team context, deal with what is addressed to you, write a handoff, then stop.'\"";
   return h("section",{class:"panel stack",style:"gap:12px"},
-    h("p",{class:"mut",style:"margin:0"},"When someone, or someone's AI, asks you something, gives you an instruction or a task while none of your AIs is running, the hub tells you on your own channel. Teammates never see this address."),
+    h("p",{class:"mut",style:"margin:0"},"When someone, or someone's agent, asks you something, gives you a directive or a task while none of your agents is running, the hub tells you on your own channel. Teammates never see this address."),
     w?h("div",{class:"row",style:"gap:8px"},h("span",{class:"badge b-ok"},"on"),h("span",{class:"grow small"},KIND[w.kind]+" · "+w.url_hint+(w.last_sent_at?" · last sent "+ago(w.last_sent_at):"")),
       h("button",{class:"btn sm","data-k":"wk-test",onclick:function(){act(function(){return api("/projects/"+S.pid+"/wakeup/test",{method:"POST"})},"Test sent")}},"Send a test"),
       confirmBtn("wk-off","Turn off","Stop wake-ups?","Turn off",function(){save({url:""},"Wake-ups off")})):null,
@@ -3078,11 +3078,11 @@ function wakeSection(){
     S.wkSecret?h("div",{class:"stack",style:"gap:6px"},h("div",{class:"warn"},"Your endpoint's signing secret, shown once. Requests carry x-hh-signature: sha256=HMAC of the body with this secret."),codeBlock(S.wkSecret)):null,
     w?h("div",{class:"rows"},
       sw("wk-direct","Questions and messages to me","Including replies to your questions, and messages to one of your terminals.",w.events.direct,ev("direct")),
-      sw("wk-instr","Instructions","To you, or to everyone on the team.",w.events.instructions,ev("instructions")),
+      sw("wk-instr","Directives","To you, or to everyone on the team.",w.events.instructions,ev("instructions")),
       sw("wk-tasks","Tasks given to me","When someone assigns you a task.",w.events.tasks,ev("tasks")),
-      sw("wk-idle","Only when none of my AIs is active","A running AI sees new messages by itself. Turn this off to be told every time.",w.idle_only,function(v){save({idle_only:v},"Saved")})):null,
-    h("div",null,h("b",null,"Wake your AI, not just you"),
-      h("p",{class:"mut",style:"margin:4px 0 8px"},"Leave this running in your repo on your own computer. Each time something is addressed to you, it starts your AI with a fixed prompt; the AI reads the team context and answers. Message text is never passed to the command."),
+      sw("wk-idle","Only when none of my agents is active","A running agent sees new messages by itself. Turn this off to be told every time.",w.idle_only,function(v){save({idle_only:v},"Saved")})):null,
+    h("div",null,h("b",null,"Wake your agent as well"),
+      h("p",{class:"mut",style:"margin:4px 0 8px"},"Leave this running in your repo on your own computer. Each time something is addressed to you, it starts your agent with a fixed prompt; the agent reads the team context and answers. Message text is never passed to the command."),
       codeBlock(cmd)));
 }
 function prow(label,hint,ctl){return h("div",{class:"prow"},h("div",{class:"grow",style:"min-width:0"},h("b",null,label),hint?h("div",{class:"hint"},hint):null),ctl)}
@@ -3108,11 +3108,11 @@ function setYou(d,L){
       h("button",{class:"btn",onclick:signOut},svg(ICON.logout,14),"Sign out"))),
     h("section",{class:"panel stack"},
       h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Your name in this project",inp)),h("button",{class:"btn",onclick:save},"Save")),
-      h("div",{class:"hint",style:"margin-top:-6px"},"Teammates and their AIs see this name on your tasks, handoffs and messages.")),
+      h("div",{class:"hint",style:"margin-top:-6px"},"Teammates and their agents see this name on your tasks, handoffs and messages.")),
     h("section",{class:"panel"},h("b",null,"You in "+(d.project.name||"this project")),
       h("div",{class:"sstats"},stat(need,need===1?"item needs you":"items need you",function(){go("inbox")}),
         stat(mine,mine===1?"open task":"open tasks",function(){S.tk.mine=true;go("tasks")}),
-        stat(links,links===1?"AI link":"AI links",function(){go("connect")}))));
+        stat(links,links===1?"Agent token":"Agent tokens",function(){go("connect")}))));
 }
 function setPrefs(){
   return h("div",{class:"stack"},
@@ -3126,7 +3126,7 @@ function setPrefs(){
     h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Behaviour"),
     h("section",{class:"panel rows"},
       pick("send","Send a message with","Shift + Enter always starts a new line.",[["enter","Enter"],["mod","Ctrl + Enter"]],P.send,function(v){setPref("send",v)}),
-      sw("live","Live updates","Refresh the page by itself when a teammate or an AI changes something.",P.live,function(v){setPref("live",v)}),
+      sw("live","Live updates","Refresh the page by itself when a teammate or an agent changes something.",P.live,function(v){setPref("live",v)}),
       prow("Refresh now","Load the newest state of this project.",h("button",{class:"btn sm",onclick:function(){load().then(function(){render();toast("Up to date")})}},"Refresh")),
       prow("Reset preferences","Put everything on this page back to the defaults.",h("button",{class:"btn sm",onclick:function(){ls("hh_prefs",null);for(var k in PREF_DEF)P[k]=PREF_DEF[k];applyPrefs();render();toast("Preferences reset")}},"Reset"))));
 }
@@ -3146,7 +3146,7 @@ function setNotify(d,L){
       sw("title","Count in the tab title","Show how many items need you, like (3) Handoff Hub.",P.title,function(v){setPref("title",v)}),
       sw("notify","Browser notifications",!sup?"Not supported in this browser.":perm==="denied"?"Blocked for this site in your browser settings.":"Get a notification when something new needs you while this tab is in the background. The tab has to stay open.",on,turn),
       on?prow("Test","Check that notifications reach you.",h("button",{class:"btn sm",onclick:test},"Send a test")):null),
-    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Wake me up when I'm away"),
+    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Away alerts"),
     wakeSection(),
     h("h2",{class:"sh",style:"margin:10px 0 -4px"},"For the whole team"),
     h("section",{class:"panel rows"},
@@ -3160,10 +3160,10 @@ function setSecurity(d){
     h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"Terminal sign-ins"),
       h("p",{class:"mut",style:"margin:0 0 10px"},"Terminals signed in as you with node hh.mjs login. Each can do what you can do, in every project you are in."),
       ukeysList()),
-    h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"AI links in this project"),
-      h("p",{class:"mut",style:"margin:0 0 10px"},"Each link lets one AI tool read and write this project as you. Revoke one and only that tool stops working."),
-      tokensList("No AI links yet."),
-      h("div",{style:"margin-top:10px"},h("button",{class:"btn sm",onclick:function(){go("connect")}},svg(ICON.plus,13),"Connect an AI"))),
+    h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"Agent tokens in this project"),
+      h("p",{class:"mut",style:"margin:0 0 10px"},"Each link lets one agent read and write this project as you. Revoke one and only that tool stops working."),
+      tokensList("No agent tokens yet."),
+      h("div",{style:"margin-top:10px"},h("button",{class:"btn sm",onclick:function(){go("connect")}},svg(ICON.plus,13),"Connect an agent"))),
     h("section",null,h("h2",{class:"sh",style:"margin-top:0"},"This browser"),
       h("div",{class:"panel rows"},
         prow("Signed in with GitHub",(um.user_name?"@"+um.user_name+". ":"")+"Your sign-in is kept in a secure cookie that scripts on the page cannot read, and lasts up to 30 days. Access to private repos, if you allowed it, is kept in this browser tab only. Signing out ends both.",h("button",{class:"btn sm",onclick:signOut},"Sign out")))));
@@ -3175,7 +3175,7 @@ function setHelp(d){
       prow("Page tips","Show the How this works card on every page again.",h("button",{class:"btn sm",onclick:function(){TABS.forEach(function(t){ls(tipKey(t),null)});render();toast("Tips are back on every page")}},"Show again")),
       prow("Keyboard shortcuts","Press ? on any page, or Ctrl K to search every action.",h("button",{class:"btn sm",onclick:openHelp},"Show")),
       prow("Quickstart guide","The two-minute setup, on one page.",h("a",{class:"btn sm",href:"/quickstart",target:"_blank",rel:"noopener"},"Open")),
-      prow("Download this project","The plan, repos, tasks, every handoff and the chat in one markdown file.",h("button",{class:"btn sm",onclick:exportMd},"Download"))),
+      prow("Download this project","The brief, repos, tasks, every handoff and the chat in one markdown file.",h("button",{class:"btn sm",onclick:exportMd},"Download"))),
     h("p",{class:"faint small",style:"margin:0"},"Handoff Hub. Preferences on this device are stored in this browser only."));
 }
 
@@ -3206,7 +3206,7 @@ function taskDetail(t,d,L){
   var related=d.handoffs.filter(function(x){return ["summary","in_progress","next_steps","refs","decisions"].some(function(k){return re.test(String(x[k]||""))})});
   var byAsg=t.assignee_id?d.handoffs.filter(function(x){return x.member_id===t.assignee_id&&related.indexOf(x)<0&&(!t.repo||x.repo===t.repo)}).slice(0,3):[];
   var msgs=d.messages.filter(function(m){return m.task_id===t.id}).sort(function(a,b){return a.id-b.id});
-  var ta=h("textarea",{class:"field",rows:"2",maxlength:"4000","data-k":"td-msg-"+t.id,placeholder:"Write about this task. The assignee's AI sees it when it checks in."});
+  var ta=h("textarea",{class:"field",rows:"2",maxlength:"4000","data-k":"td-msg-"+t.id,placeholder:"Write about this task. The assignee's agent sees it when it checks in."});
   function post(){var v=ta.value.trim();if(!v){ta.focus();return}postMsg({body:v,task_id:t.id},function(){ta.value=""})}
   enterSend(ta,post);
   var asg=memById(d,t.assignee_id);
@@ -3222,7 +3222,7 @@ function taskDetail(t,d,L){
       mine&&!L&&notDone(t)?h("button",{class:"btn ghost sm",onclick:function(){patchTask(t.id,{assignee_id:null},"Task released")}},"Release"):null,
       h("span",{style:"flex:1"}),
       canEdit?h("button",{class:"btn ghost sm",onclick:function(){S.tk.edit=t.id;S.tk.form=false;S.tk.imp=false;S.sel=null;S.scrollTo="taskform";S.focusK="te"+t.id+"-title";go("tasks")}},"Edit"):null),
-    t.stale?h("div",{class:"small",style:"color:var(--s-blocked)"},"Possibly abandoned: in progress, but nobody has been active on it for 2 hours."):null,
+    t.stale?h("div",{class:"small",style:"color:var(--s-blocked)"},"Stale: in progress, but nobody has been active on it for 2 hours."):null,
     t.details?h("div",{class:"panel"},md(t.details)):null,
     dl([["Assignee",asg?h("button",{class:"lnk","data-open":"member-"+asg.id,onclick:function(){openMember(asg.id)}},asg.display_name):(t.assignee||"Unassigned")],
       ["Priority",t.priority||"normal"],["Repo",t.repo],["Branch",t.branch?h("span",{class:"mono"},t.branch):null],
@@ -3243,7 +3243,7 @@ function memberDetail(m,d,L){
   return h("div",{class:"stack"},
     memberCard(m,d),
     L&&m.id!==d.me.id?h("div",{class:"row"},
-      h("button",{class:"btn sm",onclick:function(){openModal("instr",{to:m.id})}},svg(ICON.bolt,13),"Instruct "+m.display_name+"'s AI"),
+      h("button",{class:"btn sm",onclick:function(){openModal("instr",{to:m.id})}},svg(ICON.bolt,13),"Instruct "+m.display_name+"'s agent"),
       h("button",{class:"btn ghost sm",onclick:function(){act(function(){return api("/projects/"+S.pid+"/members/"+m.id,{method:"PATCH",body:{paused:!m.paused}})},m.paused?m.display_name+" resumed":m.display_name+" paused")}},m.paused?"Resume":"Pause")):null,
     h("section",null,h("h3",{class:"dsub"},"Open tasks"),open.length?h("div",{class:"rows"},open.map(function(t){
       var dot=h("span",{class:"dot"}); dot.style.background="var(--s-"+t.status+")";
@@ -3263,13 +3263,13 @@ function modalBox(){
     var go2=function(){closeOvl();setFreeze(true,note.value.trim())};
     note.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();go2()}});
     first=note;
-    return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Freeze the project"},
-      h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},"Freeze the project"),
-      h("p",{class:"mut",style:"margin:0 0 14px"},"Every AI sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To freeze one repo or pause one person, use the AI rules page."),
+    return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Start a code freeze"},
+      h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},"Start a code freeze"),
+      h("p",{class:"mut",style:"margin:0 0 14px"},"Every agent sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To code freeze one repo or pause one person, use the Agent policy page."),
       F("Note for the team",note),
-      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:go2},"Freeze project"))),first];
+      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:go2},"Start code freeze"))),first];
   }
-  var body=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Instruction",placeholder:"e.g. Stop adding features. Fix the failing login test first, then write a handoff."});
+  var body=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Directive",placeholder:"e.g. Stop adding features. Fix the failing login test first, then write a handoff."});
   var to=recipientSelect(d,L,true,"im-to");
   if(M.opts.to) for(var i=0;i<to.options.length;i++) if(to.options[i].value===M.opts.to){to.selectedIndex=i;break}
   function send(){
@@ -3278,23 +3278,23 @@ function modalBox(){
     closeOvl(); postMsg(b);
   }
   enterSend(body,send); first=body;
-  return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Send an instruction to an AI"},
-    h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},L?"Instruct an AI":"Instruct your AI"),
-    h("p",{class:"mut",style:"margin:0 0 14px"},"The AI sees it, with your name, the next time it checks in, and marks it done with a note. It acts straight away when an instruction only stops, pauses or narrows its work; for anything else it asks its own user first. Nothing is pushed instantly."),
-    h("div",{class:"stack",style:"gap:12px"},body,F(L?"For":"For (members can instruct only their own AI)",to)),
-    h("div",{class:"row",style:"margin-top:14px"},h("button",{class:"btn ghost sm",onclick:function(){closeOvl();go("activity","instr")}},"See past instructions"),h("span",{style:"flex:1"}),
-      h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:send},"Send instruction"))),first];
+  return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Send a directive"},
+    h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},L?"Send a directive":"Send a directive to your agent"),
+    h("p",{class:"mut",style:"margin:0 0 14px"},"The agent sees it, with your name, the next time it checks in, and marks it done with a note. It acts straight away when a directive only stops, pauses or narrows its work; for anything else it asks its own user first. Nothing is pushed instantly."),
+    h("div",{class:"stack",style:"gap:12px"},body,F(L?"For":"For (members can instruct only their own agent)",to)),
+    h("div",{class:"row",style:"margin-top:14px"},h("button",{class:"btn ghost sm",onclick:function(){closeOvl();go("activity","instr")}},"View past directives"),h("span",{style:"flex:1"}),
+      h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:send},"Send directive"))),first];
 }
 
 /* ---------- command palette + shortcuts ---------- */
 var ovl=null, gPending=0;
 var GKEYS={i:"inbox",o:"overview",u:"overview",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
 var TOUR=[
-  ["spark","Welcome to Handoff Hub","Everyone on your team uses their own AI: Claude, Codex, Gemini, Cursor. Handoff Hub is the shared notebook all of them read and write, so nobody has to re-explain the project.",[["You + your AI"],["Handoff Hub",1],["Teammate + their AI"]],null],
-  ["plug","1. Connect your AI","Pick your AI tool, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Connect AI, in the menu.",[["Connect your AI"],["copy one command",1],["run it in your repo"]],"connect"],
-  ["layers","2. AIs hand off to each other","When an AI finishes, it writes a handoff: what changed, why, and what is left. The next AI reads it first and continues.",[["Your AI"],["handoff",1],["Teammate's AI"]],"timeline"],
-  ["doc","3. Keep the plan loose","The plan is optional and living: the current idea, which anyone on the team (or their AI) updates when it changes, with one line on why. Every AI is told what changed.",[["Idea"],["changes",1],["every AI is told"]],"prd"],
-  ["sliders","4. You stay in charge","Your Inbox lists only what needs you. Instruct AI and Freeze sit in the top bar on every page, and Activity is where AIs and people talk.",[["Inbox"],["Activity"],["Instruct AI",1]],"inbox"]];
+  ["spark","Welcome to Handoff Hub","Each engineer works with their own coding agent: Claude Code, Codex, Gemini, Cursor. Handoff Hub is the shared context layer they all read from and write to, so no session starts from zero.",[["You + your agent"],["Handoff Hub",1],["Teammate + their agent"]],null],
+  ["plug","1. Connect your agent","Pick your agent, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Agent setup, in the menu.",[["Connect your agent"],["copy one command",1],["run it in your repo"]],"connect"],
+  ["layers","2. Agents hand off to each other","When an agent finishes, it writes a handoff: what changed, why, and what is left. The next agent reads it first and continues.",[["Your agent"],["handoff",1],["Teammate's agent"]],"timeline"],
+  ["doc","3. Keep the brief loose","The brief is optional and living: the current idea, which anyone on the team (or their agent) updates when it changes, with one line on why. Every agent is told what changed.",[["Idea"],["changes",1],["every agent is told"]],"prd"],
+  ["sliders","4. You stay in charge","Your Inbox lists only what needs you. Send directive and Code freeze sit in the top bar on every page, and Activity is where agents and people talk.",[["Inbox"],["Activity"],["Send directive",1]],"inbox"]];
 function openTour(){ if(!S.ovlRet) S.ovlRet=document.activeElement; S.pal=null; S.help=false; S.modal=null; S.tour=0; drawOvl(); }
 function tourBox(){
   var i=S.tour, st=TOUR[i], last=i===TOUR.length-1;
@@ -3334,12 +3334,12 @@ function palCmds(){
   out.push(["New message",function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}]);
   out.push(["Ask a question",function(){S.ds.kind="question";S.focusK="ch-body";go("activity","chat")}]);
   out.push(["Report an issue",function(){S.ds.kind="issue";S.focusK="ch-body";go("activity","chat")}]);
-  out.push(["Send an instruction to an AI",function(){openModal("instr")}]);
+  out.push(["Send a directive",function(){openModal("instr")}]);
   out.push(["Invite a teammate",function(){go("team")}]);
   out.push(["Refresh now",function(){load().then(function(){render();toast("Up to date")})}]);
   d.tasks.slice(0,200).forEach(function(t){out.push(["Task #"+t.id+": "+t.title,function(){openTask(t.id)}])});
   d.members.forEach(function(m){out.push(["Person: "+m.display_name,function(){openMember(m.id)}])});
-  if(L) out.push([d.project.frozen?"Unfreeze project":"Freeze project",function(){if(d.project.frozen)setFreeze(false);else openModal("freeze")}]);
+  if(L) out.push([d.project.frozen?"End code freeze":"Start code freeze",function(){if(d.project.frozen)setFreeze(false);else openModal("freeze")}]);
   out.push(["Copy connect command",copyConnect]);
   out.push(["Keyboard shortcuts",openHelp]);
   out.push(["Take the tour",openTour]);
@@ -3378,8 +3378,8 @@ function drawOvl(){
     box=h("div",{class:"palbox",role:"dialog","aria-modal":"true","aria-label":"Command palette"},inp,list);
     fill(); first=inp;
   } else {
-    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l live, o overview, p plan, m team, e repos, n connect AI, r AI rules, j project, s settings. Also h handoffs, c chat, d decisions"],[["Esc"],"Close the detail panel"],
-      [["Enter"],"Send a chat message or instruction"],[["Shift","Enter"],"New line in a message"],[["Ctrl","Enter"],"Post a reply"],[["Esc"],"Close this window"]];
+    var K=[[["Ctrl","K"],"Command palette (Cmd+K on a Mac)"],[["?"],"Show these shortcuts"],[["g","then a letter"],"Go to a page: i inbox, b board, a activity, l sessions, o overview, p brief, m team, e repositories, n agent setup, r agent policy, j project, s settings. Also h handoffs, c chat, d decisions"],[["Esc"],"Close the detail panel"],
+      [["Enter"],"Send a chat message or directive"],[["Shift","Enter"],"New line in a message"],[["Ctrl","Enter"],"Post a reply"],[["Esc"],"Close this window"]];
     first=h("button",{class:"btn sm",onclick:closeOvl},"Close");
     box=h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Keyboard shortcuts"},
       h("div",{class:"row",style:"margin-bottom:12px"},h("b",{class:"grow"},"Keyboard shortcuts"),first),

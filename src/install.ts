@@ -302,10 +302,10 @@ if [ "$CODE" = 200 ] && have curl && have git && [ -z "$HH_NO_REPO" ] && git rev
       '"dry"') row would "repo" "would add $RURL to the project's repos (if it is not there yet)" ;;
       *'"added"'*) row ok "repo" "registered $RNAME with the project" ;;
       *'"updated"'*|*'"unchanged"'*) row ok "repo" "$RNAME is already in the project" ;;
-      *) row skip "repo" "could not register the git remote; add it in the dashboard or let your AI do it" ;;
+      *) row skip "repo" "could not register the git remote; add it in the dashboard or let your agent do it" ;;
     esac
   else
-    row skip "repo" "no git remote yet; your AI can add the repo later"
+    row skip "repo" "no git remote yet; your agent can add the repo later"
   fi
 fi
 
@@ -319,7 +319,7 @@ if have cursor || have cursor-agent || [ -d .cursor ]; then add_tool "Cursor"; f
 if have code || [ -d .vscode ]; then add_tool "VS Code"; fi
 printf '\nTools detected: %s\n' "$TOOLS"
 [ -n "$TOOLS" ] || echo "  (none found on PATH; that is fine)"
-echo "Any tool that reads AGENTS.md is connected, whether it is listed here or not."
+echo "Any agent that reads AGENTS.md is connected, whether it is listed here or not."
 
 if have git && git rev-parse --is-inside-work-tree >/dev/null 2>&1 </dev/null; then
   if [ -n "$(git rev-parse --show-prefix 2>/dev/null </dev/null)" ]; then
@@ -338,10 +338,10 @@ if [ -n "$DRY" ]; then
 fi
 if [ "$FAILED" = 0 ]; then
   if [ -n "$PERSONAL" ]; then
-    printf '\nDone (personal setup). Your AI follows the team rule once AGENTS.md has it: a teammate runs this without --personal and commits it.\n\n'
+    printf '\nDone (personal setup). Your agent follows the team rule once AGENTS.md has it: a teammate runs this without --personal and commits it.\n\n'
     return 0
   fi
-  printf '\nDone. Next: open your AI in this folder and start working.\nIt reads the team context on its own and writes a handoff before it finishes.\nCommit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.\n\n'
+  printf '\nDone. Next: open your agent in this folder and start working.\nIt reads the team context on its own and writes a handoff before it finishes.\nCommit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.\n\n'
   return 0
 fi
 printf '\nNot finished: fix the FAIL line above and run the same command again.\n\n'
@@ -587,8 +587,8 @@ __HOOK__
         $rres = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $rbody -Uri ($Origin + '/t/' + $Token + '/repos') -TimeoutSec 20
         $r0 = @($rres.repos)[0]
         if ($r0.result -eq 'added') { Row 'ok' 'repo' ('registered ' + $r0.name + ' with the project') } else { Row 'ok' 'repo' ($r0.name + ' is already in the project') }
-      } catch { Row 'skip' 'repo' 'could not register the git remote; add it in the dashboard or let your AI do it' } }
-    } else { Row 'skip' 'repo' 'no git remote yet; your AI can add the repo later' }
+      } catch { Row 'skip' 'repo' 'could not register the git remote; add it in the dashboard or let your agent do it' } }
+    } else { Row 'skip' 'repo' 'no git remote yet; your agent can add the repo later' }
   }
 
   $tools = @()
@@ -601,7 +601,7 @@ __HOOK__
   Write-Host ''
   Write-Host ('Tools detected: ' + ($tools -join ', '))
   if ($tools.Count -eq 0) { Write-Host '  (none found on PATH; that is fine)' }
-  Write-Host 'Any tool that reads AGENTS.md is connected, whether it is listed here or not.'
+  Write-Host 'Any agent that reads AGENTS.md is connected, whether it is listed here or not.'
 
   $gitRoot = $null
   $dir = $Root
@@ -611,7 +611,7 @@ __HOOK__
   }
   if (-not $gitRoot) { Write-Host 'Note: this folder is not a git repository. Everything still works; .gitignore is ready for when you run git init.' }
   else {
-    if ($gitRoot -ne $Root) { Write-Host 'Note: this is a subfolder of a git repository. The files were written here; run this from the repo root if that is where your AI starts.' }
+    if ($gitRoot -ne $Root) { Write-Host 'Note: this is a subfolder of a git repository. The files were written here; run this from the repo root if that is where your agent starts.' }
     if (Has 'git') {
       & cmd.exe /d /c 'git ls-files --error-unmatch .handoff.local >nul 2>nul'
       if ($LASTEXITCODE -eq 0) { Write-Host 'WARNING: .handoff.local is already tracked by git. Run: git rm --cached .handoff.local' -ForegroundColor Yellow }
@@ -621,9 +621,9 @@ __HOOK__
   Write-Host ''
   if ($DryRun) { Write-Host 'Dry run finished: nothing was written. Run it again without HH_DRY_RUN to apply it.' -ForegroundColor Cyan; Write-Host ''; return }
   if (-not $failed) {
-    Write-Host 'Done. Next: open your AI in this folder and start working.'
+    Write-Host 'Done. Next: open your agent in this folder and start working.'
     Write-Host 'It reads the team context on its own and writes a handoff before it finishes.'
-    if ($Personal) { Write-Host 'Personal setup: your AI follows the team rule once AGENTS.md has it (a teammate runs this without HH_PERSONAL and commits it).' }
+    if ($Personal) { Write-Host 'Personal setup: your agent follows the team rule once AGENTS.md has it (a teammate runs this without HH_PERSONAL and commits it).' }
     else { Write-Host 'Commit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.' }
     Write-Host ''
   } else {

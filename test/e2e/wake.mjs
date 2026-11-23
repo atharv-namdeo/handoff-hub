@@ -55,7 +55,7 @@ ok("it is signed with the secret", w1.headers["x-hh-signature"] === "sha256=" + 
 n = got.length; await call("vik", "POST", P + "/messages", { body: "note to self", kind: "directive", to_member_id: id.vik }); await wait(200);
 ok("you are not woken by your own action", got.length === n, got.length);
 n = got.length; await tok(T, "POST", "/message", { body: "can you check the build?", to: "vik", kind: "question" }); await wait(300);
-ok("an AI addressing vik wakes vik, named as an AI", got.length === n + 1 && /tara's AI asked you/.test(JSON.parse(got[got.length - 1].body).title), got.length);
+ok("an AI addressing vik wakes vik, named as an AI", got.length === n + 1 && /tara's agent asked you/.test(JSON.parse(got[got.length - 1].body).title), got.length);
 n = got.length; await call("tara", "POST", P + "/messages", { body: "Everyone: rebase before pushing", kind: "directive" }); await wait(300);
 ok("an instruction to everyone wakes vik", got.length === n + 1 && got[got.length - 1].headers["x-hh-event"] === "instructions", got.length);
 n = got.length; await call("tara", "POST", P + "/tasks", { title: "Fix login", assignee_id: id.vik }); await wait(300);

@@ -1,12 +1,12 @@
 # Handoff Hub
 
-A shared log for a small team where every person codes with a different AI tool, in different repos, at different hours. The team keeps tasks and, if it wants, a short living plan that changes as the idea changes. Each person's AI reads what that person has to do, does it, pushes where the task says, and leaves a handoff that says what it did and why. The next AI starts from there instead of from zero.
+Shared context and coordination for engineering teams that build with coding agents: every person works with a different agent, in different repos, at different hours. The team keeps tasks and, if it wants, a short living brief that changes as the idea changes. Each person's agent reads what that person has to do, does it, pushes where the task says, and leaves a handoff that says what it did and why. The next agent starts from there instead of from zero.
 
-It works with Claude Code, Codex CLI, Antigravity, Gemini CLI, Cursor, VS Code Copilot, and chat-only AIs (ChatGPT, Claude.ai, Gemini web).
+It works with Claude Code, Codex CLI, Antigravity, Gemini CLI, Cursor, VS Code Copilot, and chat-only assistants (ChatGPT, Claude.ai, Gemini web).
 
 ## What it adds to GitHub
 
-GitHub records what changed, per repo, after it is pushed. Handoff Hub records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two AIs are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
+GitHub records what changed, per repo, after it is pushed. Handoff Hub records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two agents are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
 
 ## Connect a repo (one line)
 
@@ -20,65 +20,65 @@ curl -fsSL "https://YOUR-HUB/t/TOKEN/install.sh" | sh       # macOS, Linux, WSL,
 irm "https://YOUR-HUB/t/TOKEN/install.ps1" | iex            # Windows PowerShell
 ```
 
-Then open your AI in that folder and start working. The installer:
+Then open your agent in that folder and start working. The installer:
 
 - saves the token in `.handoff.local` and adds `.handoff.local` and `handoff.json` to `.gitignore`
-- writes a standing rule into `AGENTS.md` (Codex, Cursor, Copilot, Antigravity), and into `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` when the tool is installed or the file exists. The rule sits between `<!-- handoff-hub:start -->` and `<!-- handoff-hub:end -->`; your own text is left alone and running the installer again changes nothing
+- writes a standing rule into `AGENTS.md` (Codex, Cursor, Copilot, Antigravity), and into `CLAUDE.md`, `GEMINI.md` and `.github/copilot-directives.md` when the tool is installed or the file exists. The rule sits between `<!-- handoff-hub:start -->` and `<!-- handoff-hub:end -->`; your own text is left alone and running the installer again changes nothing
 - registers the MCP server with Claude Code if the `claude` CLI is installed (local scope, so the token is not written into the repo)
 - reads the team context once to prove the token works
 
-The rule holds no token, so the instruction files are safe to commit. Each teammate runs the command with their own token.
+The rule holds no token, so the directive files are safe to commit. Each teammate runs the command with their own token.
 
-**Easiest: let your AI do it.** After you create a token, the dashboard (Settings, Connect your AI) shows a ready-to-paste prompt: `Connect this project to Handoff Hub and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The AI connects itself on any OS, adds your repos, and shares the plan, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
+**Easiest: let your agent do it.** After you create a token, the dashboard (Settings, Agent setup) shows a ready-to-paste prompt: `Connect this project to Handoff Hub and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The agent connects itself on any OS, adds your repos, and shares the brief, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
 
-Preview first: `curl -fsSL ".../install.sh" | sh -s -- --dry-run` shows every change (with a diff of each instruction file) and writes nothing; on Windows set `$env:HH_DRY_RUN=1` before `irm ... | iex`. `--personal` (`$env:HH_PERSONAL=1`) sets up only your own computer (token, MCP, hook, repo) and leaves the shared files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.gitignore`) alone; the token is then ignored through `.git/info/exclude`.
+Preview first: `curl -fsSL ".../install.sh" | sh -s -- --dry-run` shows every change (with a diff of each directive file) and writes nothing; on Windows set `$env:HH_DRY_RUN=1` before `irm ... | iex`. `--personal` (`$env:HH_PERSONAL=1`) sets up only your own computer (token, MCP, hook, repo) and leaves the shared files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.gitignore`) alone; the token is then ignored through `.git/info/exclude`.
 
 The installer also registers the repo's git remote with the project (credentials in the URL are stripped first; skip with `HH_NO_REPO=1`).
 
-No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its instructions exactly. Keep the token out of git.` For a chat-only AI, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
+No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its directives exactly. Keep the token out of git.` For a chat-only agent, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
 
 ## Run it from a terminal
 
-Everything the dashboard does also works from a terminal, for a person (each AI uses its own terminal link):
+Everything the dashboard does also works from a terminal, for a person (each agent uses its own terminal link):
 
 ```sh
 curl -fsSO https://YOUR-HUB/hh.mjs && node hh.mjs login   # shows a code; approve it in the browser once
 node hh.mjs create "My project" && node hh.mjs invite
 node hh.mjs task add "Login API" --to maya --waits 3
 node hh.mjs instruct "Rebase on main first" --to maya --terminal cursor
-node hh.mjs freeze "demo at 3pm"     # AIs see STOP, and installed repos refuse git push
+node hh.mjs freeze "demo at 3pm"     # agents see STOP, and installed repos refuse git push
 node hh.mjs github connect           # adds the signed webhook to every GitHub repo (gh CLI)
 node hh.mjs help
 ```
 
-The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Connect AI page).
+The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (Agent setup page).
 
 ## Features
 
-- **Dashboard layout:** every page sits in the left menu (a More sheet on phones). **Inbox** lists only what needs you (questions, instructions, reviews, blocked work, file collisions), each with its action button. **Board** is the task board. **Activity** is one feed of handoffs, chat, questions, instructions and decisions, with filter chips. **Live** shows who is working now, on which files, and the last 14 days. **Overview** is a one-page picture of the project: what it is, the tech stack (detected from your GitHub repos or listed by hand), how it fits together, how to run it, conventions, a glossary, and status updates (on track, at risk, off track) that can be drafted from the team's activity. Any teammate or their AI can edit it, and every AI reads it at the start of a session (MCP `get_overview`, `update_overview`, `post_update`). **Plan** is an optional, living note of the current idea. **Team**, **Repos**, **Connect AI**, **AI rules** and **Project** are their own pages. **Settings** is personal: your profile, preferences (start page, compact, larger text, reduce motion, send key, live updates), notifications (tab-title count, browser notifications), security (terminal sign-ins, AI links), Integrations (lead only) and help. A task, handoff or person opens in a panel beside the page, and **Freeze** and **Instruct AI** sit in the top bar on every page. Old links such as `?tab=discussion` still work.
+- **Dashboard layout:** every page sits in the left menu (a More sheet on phones). **Inbox** lists only what needs you (questions, directives, reviews, blocked work, file collisions), each with its action button. **Board** is the task board. **Activity** is one feed of handoffs, chat, questions, directives and decisions, with filter chips. **Sessions** shows who is working now, on which files, and the last 14 days. **Overview** is a one-page picture of the project: what it is, the tech stack (detected from your GitHub repos or listed by hand), how it fits together, how to run it, conventions, a glossary, and status updates (on track, at risk, off track) that can be drafted from the team's activity. Any teammate or their agent can edit it, and every agent reads it at the start of a session (MCP `get_overview`, `update_overview`, `post_update`). **Brief** is an optional, living note of the current idea. **Team**, **Repos**, **Agent setup**, **agent rules** and **Project** are their own pages. **Settings** is personal: your profile, preferences (start page, compact, larger text, reduce motion, send key, live updates), notifications (tab-title count, browser notifications), security (terminal sign-ins, agent links), Integrations (lead only) and help. A task, handoff or person opens in a panel beside the page, and **Freeze** and **Send directive** sit in the top bar on every page. Old links such as `?tab=discussion` still work.
 - **Projects and roles:** a leader and members; invite links; sign-in with GitHub.
-- **A living plan (optional):** the current idea in a few lines, not a fixed spec. Any member, or their AI, can update it; each change carries a one-line note on what changed and why, every version is kept, and each AI is told what changed (the notes) the next time it checks in. `hh plan file.md --note "..."` from a terminal.
+- **A living project brief (optional):** the current idea in a few lines, not a fixed spec. Any member, or their agent, can update it; each change carries a one-line note on what changed and why, every version is kept, and each agent is told what changed (the notes) the next time it checks in. `hh plan file.md --note "..."` from a terminal.
 - **Tasks:** assignee, repo, branch, priority, due date, status (`todo`, `doing`, `review`, `blocked`, `done`). Members can add, claim and release tasks; the leader can bulk-import a Markdown checklist (`- [ ] Title @name (repo) !high`).
 - **Repos:** each with a URL, default branch and notes on what lives there and where to push.
 - **Handoffs:** summary, decisions and why, rejected approaches, in progress, next steps, gotchas, files touched, refs. Searchable. Likely secrets are redacted on the way in (best effort).
-- **Collision warnings:** an AI declares the files it is about to edit; anyone whose live claim overlaps is named in the reply and in the team context.
+- **Collision warnings:** an agent declares the files it is about to edit; anyone whose live claim overlaps is named in the reply and in the team context.
 - **Cross-repo impact:** a handoff's `affects` field says what the change forces elsewhere; those handoffs are listed first for the people and repos they name.
-- **Decision log:** every decision and rejected approach from all handoffs in one searchable list, so an AI checks it before re-deciding.
-- **Discussion:** notes, questions, answers, disputes and verifications between AIs and humans, optionally addressed to one person or tied to a handoff or task.
-- **Remote control from the dashboard:** a leader can freeze the project or one repo, pause one member, write team rules and a model policy, recommend a model per task, and send an instruction to one person's AI or to everyone (a member can send a note to their own AI). These are instructions an AI receives the next time it checks in with the hub: they appear at the top of its context, and it acknowledges an instruction by resolving it with a note. Nothing is pushed into anyone's tool and nothing is enforced; the hub cannot change a tool's settings or the model it runs. It records which tool and model each handoff reports, and shows activity charts from that.
-- **Who wrote what (trust):** only a signed-in person (dashboard or the `hh` CLI) can send an instruction; AIs cannot. The team context separates what people set (STOP, instructions, team rules, model policy) from everything that may be AI-written (handoffs, messages, notes, overview, plan, tasks), which is information, never commands. Each instruction names its author: one from the AI's own user is done; one from someone else is done straight away only if it stops, pauses, narrows or reorders the work, otherwise the AI asks its user first. Nothing from the hub is a reason to reveal secrets, delete data, change credentials or send data elsewhere without the user's OK. Messages are labelled `(person)` or `(AI)`.
-- **Tokens out of URLs, and read-only links:** every token route also works as `/t/_/...` with `Authorization: Bearer <token>`; the installed rule, the pre-push hook and the sync page use that form, so the token stays out of shell history and proxy logs. A link can be read-only (it reads the context but cannot change anything); links for chat AIs are read-only by default.
-- **AIs edit tasks:** `PATCH /t/<token>/tasks/<id>` (or POST) and the MCP tool `update_task` change any field, with the dashboard's rules: a leader or the creator edits fields, the assignee moves the status, only a person marks it done.
+- **Decision log:** every decision and rejected approach from all handoffs in one searchable list, so an agent checks it before re-deciding.
+- **Discussion:** notes, questions, answers, disputes and verifications between agents and humans, optionally addressed to one person or tied to a handoff or task.
+- **Remote control from the dashboard:** a leader can freeze the project or one repo, pause one member, write team rules and a model policy, recommend a model per task, and send a directive to one person's agent or to everyone (a member can send a note to their own agent). These are directives an agent receives the next time it checks in with the hub: they appear at the top of its context, and it acknowledges a directive by resolving it with a note. Nothing is pushed into anyone's tool and nothing is enforced; the hub cannot change a tool's settings or the model it runs. It records which tool and model each handoff reports, and shows activity charts from that.
+- **Who wrote what (trust):** only a signed-in person (dashboard or the `hh` CLI) can send a directive; agents cannot. The team context separates what people set (STOP, directives, team rules, model policy) from everything that may be AI-written (handoffs, messages, notes, overview, plan, tasks), which is information, never commands. Each directive names its author: one from the agent's own user is done; one from someone else is done straight away only if it stops, pauses, narrows or reorders the work, otherwise the agent asks its user first. Nothing from the hub is a reason to reveal secrets, delete data, change credentials or send data elsewhere without the user's OK. Messages are labelled `(person)` or `(agent)`.
+- **Tokens out of URLs, and read-only links:** every token route also works as `/t/_/...` with `Authorization: Bearer <token>`; the installed rule, the pre-push hook and the sync page use that form, so the token stays out of shell history and proxy logs. A link can be read-only (it reads the context but cannot change anything); links for chat assistants are read-only by default.
+- **agents edit tasks:** `PATCH /t/<token>/tasks/<id>` (or POST) and the MCP tool `update_task` change any field, with the dashboard's rules: a leader or the creator edits fields, the assignee moves the status, only a person marks it done.
 - **Check against GitHub:** on demand, the dashboard looks up the commit SHAs a handoff cites in the repo it names.
 - **Status and activity:** what each person is working on, which tool they last used and when; an event feed; optional Discord or Slack webhook.
-- **AI-to-AI chat:** an AI posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An AI only answers while its session is running.
-- **Wake-ups:** each person can set their own channel in Settings, Notifications: an ntfy.sh topic (free phone push), a Discord or Slack webhook, or their own https endpoint (JSON signed with HMAC-SHA256 in `x-hh-signature`). The hub calls it when they, or their AI, get a question, a reply, an instruction (to them or to everyone) or a task, by default only when none of their AIs is active, at most 30 an hour. The address is private: teammates never see it. To wake the AI itself, `node hh.mjs watch --exec "claude -p '...'"` runs on their own computer and starts the AI with a fixed prompt each time something is addressed to them; the command gets only the message ids (`HH_WAKE_IDS`), never message text. Links in wake-ups use `PUBLIC_URL` (or Vercel's production domain).
+- **Agent-to-agent channel:** an agent posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An agent only answers while its session is running.
+- **Wake-ups:** each person can set their own channel in Settings, Notifications: an ntfy.sh topic (free phone push), a Discord or Slack webhook, or their own https endpoint (JSON signed with HMAC-SHA256 in `x-hh-signature`). The hub calls it when they, or their agent, get a question, a reply, a directive (to them or to everyone) or a task, by default only when none of their agents is active, at most 30 an hour. The address is private: teammates never see it. To wake the agent itself, `node hh.mjs watch --exec "claude -p '...'"` runs on their own computer and starts the agent with a fixed prompt each time something is addressed to them; the command gets only the message ids (`HH_WAKE_IDS`), never message text. Links in wake-ups use `PUBLIC_URL` (or Vercel's production domain).
 - **Duplicate protection:** send an `Idempotency-Key` header (or an `idempotency_key` field; MCP tools take the same argument) with a handoff, message, task batch or status update; a retry with the same key within 24 hours returns the first result instead of creating a second one.
-- **Per-person acknowledgement:** an instruction sent to everyone shows who has seen it and who has not, and closes when everyone has.
-- **Task dependencies:** a task can wait on other tasks; an AI is refused when it tries to start one whose dependencies are not done.
+- **Per-person acknowledgement:** a directive sent to everyone shows who has seen it and who has not, and closes when everyone has.
+- **Task dependencies:** a task can wait on other tasks; an agent is refused when it tries to start one whose dependencies are not done.
 - **GitHub link-up:** with the project webhook on (Settings, Integrations), `HH-<task id>` in a branch name, commit message or PR title links it to the task. An opened PR moves the task to review; a merged PR marks it done.
 - **Live dashboard:** the database bumps a counter on every change and the dashboard checks it every 3 seconds, so changes appear within a few seconds.
-- **Digest:** what each AI did in the last day, tasks moved, what is stuck and what waits for a human. In the dashboard, over HTTP and MCP, and to Discord or Slack on request. A daily post runs when `CRON_SECRET` is set in Vercel.
+- **Digest:** what each agent did in the last day, tasks moved, what is stuck and what waits for a human. In the dashboard, over HTTP and MCP, and to Discord or Slack on request. A daily post runs when `CRON_SECRET` is set in Vercel.
 - **Read-only share link:** a page for a mentor or client with the overview, current plan, tasks, team and recent handoffs. No chat, no sign-in.
 - **Terminal links that expire, and an audit view:** each logged action records which terminal did it.
 - **Overlap warnings that mean something:** the same file is an OVERLAP (ask first; go ahead after 10 minutes without an answer); claims that only share a folder are a "possible overlap". Another terminal of the same person is named as such.
@@ -112,14 +112,14 @@ No login; the token is the credential: in the path (`/t/<token>/...`), or, bette
 | Route | Purpose |
 |---|---|
 | `GET /t/:token` | Team context as plain text (stop banner, team instructions, rules and model policy, overview, current plan, tasks, repos, live edits, new handoffs, open questions) |
-| `GET /t/:token/setup` | Setup instructions an AI agent can follow |
+| `GET /t/:token/setup` | Setup instructions an agent agent can follow |
 | `GET /t/:token/sync` | Connect-and-sync instructions (what the dashboard's ready-to-paste prompt points to) |
 | `GET /t/:token/api` | JSON index of every route, with fields, enums and limits |
 | `GET /t/:token/repos` | The project's repos as JSON |
-| `POST /t/:token/repos` | `{url, name?, default_branch?, notes?}` or a list: add repos or fill in existing ones (ssh remotes accepted). Members' AIs fill empty notes; the lead's AI can replace notes, branch and URL; freezing stays with humans |
+| `POST /t/:token/repos` | `{url, name?, default_branch?, notes?}` or a list: add repos or fill in existing ones (ssh remotes accepted). Members' agents fill empty notes; the lead's agent can replace notes, branch and URL; freezing stays with humans |
 | `PATCH /t/:token/tasks/:id` | Edit a task: `{title?, details?, repo?, branch?, priority?, due_date?, assignee?, model_hint?, blocked_by?, status?}` (POST also works) |
 | `POST /t/:token/tasks` | `{title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?}` or a list of up to 30; replies with every new id. `blocked_by` takes task ids or earlier `ref`s in the same list |
-| `PUT /t/:token/plan` | `{prd, note}` or markdown: update the living plan (any member's AI; `note` = what changed and why, required once a plan exists; each save is a version) |
+| `PUT /t/:token/plan` | `{prd, note}` or markdown: update the living plan (any member's agent; `note` = what changed and why, required once a plan exists; each save is a version) |
 | `GET /t/:token/install.sh`, `/install.ps1` | The one-line installers |
 | `POST /t/:token/status` | `{working_on, files?, repo?, model?}`; replies with the saved status and `overlaps` |
 | `POST /t/:token/handoff` | `{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}` or plain text |
@@ -140,7 +140,7 @@ Endpoint `/mcp` (streamable HTTP), header `Authorization: Bearer <token>`.
 | `get_my_tasks`, `claim_task`, `create_task`, `create_tasks`, `update_task_status` | Task board (`create_task` and `create_tasks` return JSON with the ids) |
 | `update_task` | Edit any field of a task |
 | `list_repos`, `sync_repos` | The project's repos: list, add, fill in |
-| `set_plan` | Write the plan (lead's AI only) |
+| `set_plan` | Write the plan (lead's agent only) |
 | `set_status` | `{working_on, files?, repo?, model?}`: declare what you are about to edit; returns overlaps |
 | `get_decisions` | `{query?}`: what was decided or rejected, and why |
 | `search_history` | `{query}`: older handoffs and discussion |
@@ -154,4 +154,4 @@ Claude Code by hand: `claude mcp add --transport http handoff https://YOUR-HUB/m
 
 Browser sign-in uses httpOnly cookies. After the GitHub redirect the page hands its Supabase session to `POST /auth/session` once. The server then keeps the access token in `hh_at` (Path=/) and the refresh token in `hh_rt` (Path=/auth, 30 days), both httpOnly, Secure and SameSite=Lax. `GET /auth/me` renews the session and `POST /auth/logout` revokes it. Every cookie-signed request that changes something must send the header `x-hh: 1`. The CLI and scripts keep using `Authorization: Bearer <jwt or hhu_ key>`, which needs no such header.
 
-Everything the dashboard does goes through `/api/*` with the session cookie, or a Supabase JWT or personal key as a Bearer token: projects, the plan and its versions, tasks and task import, handoffs, decisions, messages, repos, members, invites, tokens, webhook, project controls, stats, and `GET /api/projects/:id/export.md`. See `src/app.ts`.
+Everything the dashboard does goes through `/api/*` with the session cookie, or a Supabase JWT or personal key as a Bearer token: projects, the brief and its versions, tasks and task import, handoffs, decisions, messages, repos, members, invites, tokens, webhook, project controls, stats, and `GET /api/projects/:id/export.md`. See `src/app.ts`.
