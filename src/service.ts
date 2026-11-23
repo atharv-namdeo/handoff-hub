@@ -1,7 +1,7 @@
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, reqCtx, isMissingMigration, type Member, type Handoff, type Task, type Project } from "./db.js";
 import { scrub } from "./scrub.js";
-import { sendWebhook, validWebhookUrl } from "./notify.js";
+import { sendWebhook, validWebhookUrl, wakeKind, sendWake } from "./notify.js";
 
 // One place for every size cap. The DB has matching check constraints for the lengths.
 export const LIMITS = {
@@ -237,6 +237,82 @@ export async function pushGuard(m: Member, remote: unknown): Promise<string> {
   const key = (u: unknown) => str(u).trim().replace(/^git@([^:]+):/, "https://$1/").replace(/^ssh:\/\/git@/, "https://").replace(/\.git$/i, "").replace(/\/+$/, "").toLowerCase();
   const r = given(remote) ? repos.find((x: any) => x.frozen && key(x.url) === key(remote)) : null;
   return r ? `STOP: the repo ${(r as any).name} is frozen.` : "ok";
+}
+
+// ---- wake-ups: reach a person when they or their AI are addressed and no session of theirs is running ----
+export const WAKE_EVENTS = ["direct", "instructions", "tasks"] as const;
+type WakeEvent = (typeof WAKE_EVENTS)[number];
+const WAKE_PER_HOUR = 30, WAKE_IDLE_MS = 3 * 60_000;
+/** Where links in a wake-up point: PUBLIC_URL, else the Vercel production domain. */
+export const appOrigin = () => (process.env.PUBLIC_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : "")).replace(/\/+$/, "") || null;
+const maskUrl = (u: string) => { try { const p = new URL(u); return `${p.host}${p.pathname.length > 12 ? p.pathname.slice(0, 12) + "…" : p.pathname}`; } catch { return "set"; } };
+const wakeEvents = (v: unknown) => { const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>; return Object.fromEntries(WAKE_EVENTS.map((k) => [k, o[k] !== false])) as Record<WakeEvent, boolean>; };
+
+/** The caller's own wake-up channel, with the URL masked (it is a secret). Null before migration 0009 or when unset. */
+export async function getWakeup(m: Member) {
+  const r = await sb.from("member_wakeups").select("url, kind, events, idle_only, last_sent_at, secret").eq("member_id", m.id).maybeSingle();
+  if (r.error) { if (isMissingMigration(r.error)) return { available: false, wakeup: null }; check(r); }
+  const w = r.data as any;
+  return { available: true, wakeup: w ? { url_hint: maskUrl(w.url), kind: w.kind, events: wakeEvents(w.events), idle_only: !!w.idle_only, last_sent_at: w.last_sent_at, has_secret: !!w.secret } : null };
+}
+/** Set (or with url "" remove) the caller's wake-up channel. A custom endpoint gets a signing secret, returned once. */
+export async function setWakeup(m: Member, b: { url?: unknown; events?: unknown; idle_only?: unknown }) {
+  if (b.url === "" || b.url === null) { check(await sb.from("member_wakeups").delete().eq("member_id", m.id)); return { ok: true, removed: true }; }
+  const cur = check(await sb.from("member_wakeups").select("url, kind, secret, events, idle_only").eq("member_id", m.id).maybeSingle()) as any;
+  const url = b.url === undefined ? cur?.url : typeof b.url === "string" ? b.url.trim() : null;
+  const kind = wakeKind(url);
+  if (!kind) throw bad("use a Discord or Slack webhook URL, an ntfy.sh topic (https://ntfy.sh/your-private-topic, at least 6 characters) or your own https endpoint on a public host name");
+  const secret = kind !== "webhook" ? null : cur?.secret && cur.url === url ? cur.secret : randomBytes(24).toString("base64url");
+  const row = { member_id: m.id, url, kind, secret, events: wakeEvents(b.events ?? cur?.events), idle_only: b.idle_only === undefined ? cur?.idle_only ?? true : !!b.idle_only, updated_at: new Date().toISOString() };
+  check(await sb.from("member_wakeups").upsert(row));
+  return { ok: true, kind, ...(secret && secret !== cur?.secret ? { secret } : {}) };
+}
+/** Send a test to the caller's own channel, ignoring the idle rule and the event choices. */
+export async function testWakeup(m: Member) {
+  const w = check(await sb.from("member_wakeups").select("url, secret").eq("member_id", m.id).maybeSingle()) as any;
+  if (!w) throw bad("set a wake-up channel first");
+  const p = await getProject(m.project_id), o = appOrigin();
+  const ok = await sendWake(w.url, w.secret, { event: "test", title: `Handoff Hub: ${p.name}`, text: "Test: this is how a wake-up reaches you.", link: o ? `${o}/?p=${p.id}` : null, data: { project_id: p.id, project: p.name, member: m.display_name } });
+  if (!ok) throw new HubError(502, "the channel did not accept it; check the URL");
+  return { ok: true };
+}
+
+/** Wake each target unless it is the actor, has not opted into that event, has an AI active right now (when idle_only),
+ *  or has had 30 wake-ups this hour. Never throws and never blocks the action that caused it for long. */
+async function wake(m: Member, targets: { memberId: string; event: WakeEvent; title: string; text: string; data?: Record<string, unknown> }[]) {
+  try {
+    const list = targets.filter((x) => x.memberId !== m.id);
+    if (!list.length) return;
+    const ids = [...new Set(list.map((x) => x.memberId))];
+    const r = await sb.from("member_wakeups").select("member_id, url, secret, events, idle_only, window_start, window_count").in("member_id", ids);
+    if (r.error) return; // before migration 0009: nothing to do
+    const cfgs = new Map((r.data as any[]).map((x) => [x.member_id as string, x]));
+    if (!cfgs.size) return;
+    const toks = check(await sb.from("api_tokens").select("member_id, last_used_at").in("member_id", [...cfgs.keys()]).is("revoked_at", null)) as any[];
+    const now = Date.now(), o = appOrigin(), p = await getProject(m.project_id);
+    await Promise.allSettled(list.map(async (x) => {
+      const w = cfgs.get(x.memberId); if (!w || !wakeEvents(w.events)[x.event]) return;
+      if (w.idle_only && toks.some((t) => t.member_id === x.memberId && t.last_used_at && now - Date.parse(t.last_used_at) < WAKE_IDLE_MS)) return;
+      const fresh = !w.window_start || now - Date.parse(w.window_start) > 3600_000, count = fresh ? 0 : w.window_count;
+      if (count >= WAKE_PER_HOUR) return;
+      await sb.from("member_wakeups").update({ window_start: fresh ? new Date(now).toISOString() : w.window_start, window_count: count + 1, last_sent_at: new Date(now).toISOString() }).eq("member_id", x.memberId);
+      await sendWake(w.url, w.secret, { event: x.event, title: `${p.name}: ${x.title}`, text: x.text, link: o ? `${o}/?p=${p.id}` : null,
+        data: { project_id: p.id, project: p.name, from: m.display_name, ...x.data } });
+    }));
+  } catch { /* wake-ups are best-effort */ }
+}
+
+/** For `hh watch`: what was addressed to the caller after message id `after`: messages and replies to them, instructions
+ *  to them or to everyone (including ones they typed for their own AI), newest last. */
+export async function wakeupsFor(m: Member, after: unknown) {
+  const a = Math.max(0, Number(after) || 0);
+  const rows = check(await sb.from("messages").select(M_COLS).eq("project_id", m.project_id).gt("id", a).order("id", { ascending: true }).limit(200)) as any[];
+  const nm = names(await listMembers(m.project_id));
+  const mine = rows.filter((x) => !x.resolved_at && (
+    (x.to_member_id === m.id && (x.member_id !== m.id || x.kind === "directive")) ||
+    (x.kind === "directive" && !x.to_member_id && !x.parent_id && x.member_id !== m.id && x.via === "human")));
+  const last = rows.length ? rows[rows.length - 1].id : a;
+  return { last_id: last, items: mine.map((x) => ({ id: x.id, kind: x.kind, from: nm.get(x.member_id) ?? FORMER, via: x.via, to_terminal: x.to_token_id ? true : false, task_id: x.task_id, body: clip(x.body, 500), created_at: x.created_at })) };
 }
 
 // ---- events + notifications ----
@@ -487,6 +563,11 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   const about = [handoffId ? `handoff #${handoffId}` : "", taskId ? `task #${taskId}` : "", parent ? `message #${parent.id}` : ""].filter(Boolean).join(", ");
   await logEvent(pid, m.id, "message", `message:${saved.id}`, `${verb}${about ? ` (re ${about})` : ""}${codeRef ? ` [${clip(codeRef, 60)}]` : ""}: ${clip(body, 180)}`,
     { notify: OPEN_KINDS.includes(kind) || kind === "directive", actor: m.display_name });
+  // Wake whoever this is addressed to (an instruction to everyone wakes everyone else).
+  const who = `${m.display_name}${via === "ai" ? "'s AI" : ""}`, what = ({ question: "asked you", directive: "sent an instruction", answer: "answered you", dispute: "disputed your work", issue: "raised an issue for you" } as Record<string, string>)[kind] ?? "wrote to you";
+  const data = { message_id: saved.id, kind, task_id: taskId };
+  if (to) await wake(m, [{ memberId: to, event: kind === "directive" ? "instructions" : "direct", title: `${who} ${what}`, text: clip(body, 300), data }]);
+  else if (kind === "directive") await wake(m, (await listMembers(pid)).map((x) => ({ memberId: x.id, event: "instructions" as const, title: `${who} sent an instruction to everyone`, text: clip(body, 300), data })));
   return { id: saved.id, redactions: c.count };
 }
 
@@ -732,6 +813,7 @@ export async function createTask(m: Member, input: TaskInput): Promise<{ id: num
   if (await taskCount(pid) >= LIMITS.tasksPerProject) throw deny("task limit reached");
   const t = check(await sb.from("tasks").insert(row).select("id").single()) as { id: number };
   await logEvent(pid, m.id, "task_created", `task:${t.id}`, `created task #${t.id}: ${title}${assignee ? ` (for ${assignee.display_name})` : ""}`);
+  if (assignee) await wake(m, [{ memberId: assignee.id, event: "tasks", title: `${m.display_name} gave you task #${t.id}`, text: title, data: { task_id: t.id } }]);
   return { id: t.id };
 }
 
@@ -867,6 +949,7 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
     { notify: patch.status === "blocked", actor: m.display_name });
   if ("assignee_id" in patch) await logEvent(pid, m.id, "task_assigned", `task:${task.id}`,
     !assignedTo ? `released task #${task.id}: ${title}` : assignedTo.id === m.id ? `claimed task #${task.id}: ${title}` : `assigned task #${task.id} to ${assignedTo.display_name}: ${title}`);
+  if (assignedTo && "assignee_id" in patch) await wake(m, [{ memberId: assignedTo.id, event: "tasks", title: `${m.display_name} gave you task #${task.id}`, text: title, data: { task_id: task.id } }]);
   return { ok: true, id: task.id, status };
 }
 

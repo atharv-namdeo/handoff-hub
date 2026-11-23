@@ -40,3 +40,50 @@ export async function sendWebhook(url: string | null | undefined, text: string):
     return false; // the URL is a secret: do not log it
   }
 }
+
+// ---- personal wake-ups ----
+// A person's own channel: Discord, Slack, ntfy.sh (phone push) or their own HTTPS endpoint (signed JSON, for automation
+// that starts their AI). The URL is user input that the server will call, so it is checked hard: https only, the default
+// port, no credentials, and for a custom endpoint a public-looking host name (no IP literals, no localhost or .local style
+// names). Redirects are refused, so a check cannot be bypassed by a redirect to an internal address.
+export type WakeKind = WebhookKind | "ntfy" | "webhook";
+const PRIVATE_HOST = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|test|invalid|example)$/i;
+export function wakeKind(u: unknown): WakeKind | null {
+  // End-to-end tests only (test/e2e/run.mjs sets it): lets wake-ups reach a local receiver. Never set this in production.
+  const testPrefix = process.env.HH_TEST_WAKE_PREFIX;
+  if (testPrefix && typeof u === "string" && u.startsWith(testPrefix)) return "webhook";
+  const k = webhookKind(u);
+  if (k) return k;
+  if (typeof u !== "string" || u.length > 500 || /[\s\\\u0000-\u001f\u007f]/.test(u)) return null;
+  let p: URL;
+  try { p = new URL(u); } catch { return null; }
+  if (p.protocol !== "https:" || p.username || p.password || p.port) return null;
+  const host = p.hostname.toLowerCase();
+  if (host === "ntfy.sh") return /^\/[A-Za-z0-9_-]{6,64}$/.test(p.pathname) && !p.search ? "ntfy" : null;
+  if (!host.includes(".") || PRIVATE_HOST.test(host) || /^[\d.]+$/.test(host) || host.includes(":") || host.startsWith("[")) return null;
+  return "webhook";
+}
+
+export type WakeMessage = { title: string; text: string; link: string | null; event: string; data: Record<string, unknown> };
+/** Never throws; gives up after 4 seconds. A custom endpoint gets JSON signed with HMAC-SHA256 in x-hh-signature. */
+export async function sendWake(url: string, secret: string | null, msg: WakeMessage): Promise<boolean> {
+  const kind = wakeKind(url);
+  if (!kind) return false;
+  if (kind === "discord" || kind === "slack") return sendWebhook(url, `**${msg.title}**\n${msg.text}${msg.link ? `\n${msg.link}` : ""}`);
+  try {
+    if (kind === "ntfy") {
+      const headers: Record<string, string> = { Title: msg.title.replace(/[^\x20-\x7e]/g, "").slice(0, 200), Tags: "bell" };
+      if (msg.link) headers.Click = msg.link;
+      const r = await fetch(url, { method: "POST", headers, body: msg.text.slice(0, 3000), signal: AbortSignal.timeout(4000), redirect: "error" });
+      return r.ok;
+    }
+    const { createHmac } = await import("node:crypto");
+    const body = JSON.stringify({ event: msg.event, title: msg.title, text: msg.text, link: msg.link, ...msg.data, sent_at: new Date().toISOString() });
+    const sig = secret ? "sha256=" + createHmac("sha256", secret).update(body).digest("hex") : "";
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-hh-event": msg.event, ...(sig ? { "x-hh-signature": sig } : {}) },
+      body, signal: AbortSignal.timeout(4000), redirect: "error" });
+    return r.ok;
+  } catch {
+    return false; // the URL is a secret: do not log it
+  }
+}

@@ -8,7 +8,7 @@ const SRC = String.raw`#!/usr/bin/env node
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const DEFAULT_ORIGIN = "__ORIGIN__";
 const CFG = path.join(os.homedir(), ".handoff-hub.json");
@@ -88,6 +88,10 @@ const HELP = [
   "  connect <label> [--expires days]   a link for one AI terminal; prints the one-line installer",
   "  repo add <name> <url>       github on|off|connect     share on|off",
   "  digest [--hours 24]         export [file]",
+  "  watch [--exec cmd] [--interval 20]   wait for messages, questions and instructions addressed to you; with --exec,",
+  "                              run cmd each time (in this folder), e.g. --exec \"claude -p 'You were addressed in Handoff Hub:",
+  "                              read the team context, deal with what is addressed to you, write a handoff, then stop.'\"",
+  "                              The command gets only HH_WAKE_IDS (message ids), never message text.",
   "  api <METHOD> <path> [json|-]   any dashboard API route, e.g. api GET /projects",
   "",
   "Options: --project <id> for one command. Env: HH_ORIGIN, HH_KEY, HH_PROJECT. Config: " + CFG,
@@ -213,6 +217,24 @@ async function main() {
         } catch (e) { out("FAIL " + repo + ": " + String(e.message).split("\n")[0] + " (is gh installed and signed in with admin rights on the repo?)"); }
       }
       return out(done + " repo(s) connected.");
+    }
+    case "watch": {
+      const exec = flag("exec"), every = Math.max(10, Number(flag("interval") || 20)), slot = "watch_" + pid();
+      let after = cfg[slot];
+      if (after == null) { const r0 = await api("GET", P() + "/wakeups?after=0"); after = r0.last_id; cfg[slot] = after; save(); } // start from now
+      console.log("Watching for anything addressed to you (every " + every + " s). Ctrl+C to stop." + (exec ? "\nOn each wake-up: " + exec : ""));
+      for (;;) {
+        let r;
+        try { r = await api("GET", P() + "/wakeups?after=" + after); } catch (e) { console.error("hh: " + (e && e.message ? e.message : e) + "; retrying"); await sleep(every * 1000); continue; }
+        for (const x of r.items) console.log(new Date(x.created_at).toLocaleTimeString() + "  #" + x.id + " " + x.kind + " from " + x.from + (x.via === "ai" ? " (AI)" : "") + ": " + x.body.replace(/\s+/g, " ").slice(0, 160));
+        after = r.last_id; cfg[slot] = after; save();
+        if (r.items.length && exec) {
+          console.log("Running: " + exec);
+          const res = spawnSync(exec, { shell: true, stdio: "inherit", env: Object.assign({}, process.env, { HH_WAKE_IDS: r.items.map((x) => x.id).join(",") }) });
+          console.log("Done (exit " + res.status + "). Watching again.");
+        }
+        await sleep(every * 1000);
+      }
     }
     case "digest": { const r = await api("GET", P() + "/digest" + (flag("hours") ? "?hours=" + Number(flag("hours")) : "")); return out(r.markdown); }
     case "export": {

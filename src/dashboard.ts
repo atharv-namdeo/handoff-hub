@@ -1008,6 +1008,7 @@ function setTab(t,v){
 setTab(qs.get("tab")||startTab(),qs.get("v"));
 applyPrefs();
 function resetProject(){
+  S.wk=undefined; S.wkSecret=null;
   S.revealed=null; S.confirm=null; S.sel=null; S.modal=null;
   S.ov={allEv:false,claim:false};
   S.dc={q:"",items:null,loading:false,err:null,seq:0};
@@ -1121,6 +1122,7 @@ function ensure(){
       .then(function(list){S.team.gh=Array.isArray(list)?list:[]},function(){S.team.gh=[]}).then(render);
   }
   if(S.tab==="live"&&!S.st.data&&!S.st.loading&&!S.st.err) stFetch();
+  if(S.tab==="settings"&&S.ss==="notify"&&S.wk===undefined){S.wk="loading";api("/projects/"+S.pid+"/wakeup").then(function(r){S.wk=r},function(){S.wk={available:false,failed:true}}).then(render)}
   if((S.tab==="connect"||(S.tab==="settings"&&S.ss==="security"))&&S.ukeys===null){S.ukeys="loading";api("/keys").then(function(r){S.ukeys=Array.isArray(r)?r:[]},function(){S.ukeys=[]}).then(render)}
   if(S.tab==="live"){
     if(!S.fl.data&&!S.fl.loading&&!S.fl.err) flFetch();
@@ -3050,6 +3052,37 @@ function settingsTab(d,L){
   var body=S.ss==="prefs"?setPrefs():S.ss==="notify"?setNotify(d,L):S.ss==="security"?setSecurity(d):S.ss==="integrations"?controlTab(d,L,"integrations"):S.ss==="help"?setHelp(d):setYou(d,L);
   return h("div",null,nav,body);
 }
+/* Personal wake-ups: reach this person on their own channel when they or their AI are addressed and nothing of theirs is running. */
+function wakeSection(){
+  var W=S.wk;
+  if(W===undefined||W==="loading") return h("section",{class:"panel"},h("p",{class:"mut",style:"margin:0"},"Loading…"));
+  if(!W.available) return h("section",{class:"panel"},h("p",{class:"mut",style:"margin:0"},W.failed?"Could not load your wake-up settings. Reload to try again.":"Wake-ups need database migration 0009_wakeups.sql. Ask whoever runs this hub to run it in Supabase."));
+  var w=W.wakeup;
+  function reload(){S.wk=undefined;ensure()}
+  function save(body,msg){act(function(){return api("/projects/"+S.pid+"/wakeup",{method:"PUT",body:body})},msg,function(r){if(r&&r.secret)S.wkSecret=r.secret;reload()})}
+  var url=h("input",{class:"field mono",maxlength:"500","data-k":"wk-url",autocomplete:"off",spellcheck:"false",placeholder:w?"Replace "+w.url_hint:"https://ntfy.sh/your-private-topic, or a Discord / Slack webhook URL"});
+  url.addEventListener("keydown",function(e){if(e.key==="Enter")saveUrl()});
+  function saveUrl(){var v=url.value.trim();if(!v){url.focus();return}save({url:v},"Wake-ups on")}
+  var KIND={ntfy:"ntfy (phone push)",discord:"Discord",slack:"Slack",webhook:"your endpoint"};
+  function ev(k){return function(v){var e={};["direct","instructions","tasks"].forEach(function(x){e[x]=w.events[x]});e[k]=v;save({events:e},"Saved")}}
+  var cmd="node hh.mjs watch --exec \"claude -p 'You were addressed in Handoff Hub: read the team context, deal with what is addressed to you, write a handoff, then stop.'\"";
+  return h("section",{class:"panel stack",style:"gap:12px"},
+    h("p",{class:"mut",style:"margin:0"},"When someone, or someone's AI, asks you something, gives you an instruction or a task while none of your AIs is running, the hub tells you on your own channel. Teammates never see this address."),
+    w?h("div",{class:"row",style:"gap:8px"},h("span",{class:"badge b-ok"},"on"),h("span",{class:"grow small"},KIND[w.kind]+" · "+w.url_hint+(w.last_sent_at?" · last sent "+ago(w.last_sent_at):"")),
+      h("button",{class:"btn sm","data-k":"wk-test",onclick:function(){act(function(){return api("/projects/"+S.pid+"/wakeup/test",{method:"POST"})},"Test sent")}},"Send a test"),
+      confirmBtn("wk-off","Turn off","Stop wake-ups?","Turn off",function(){save({url:""},"Wake-ups off")})):null,
+    h("div",{class:"row nowrap",style:"align-items:flex-end"},h("div",{class:"grow"},F(w?"Change the channel":"Where to reach you",url)),h("button",{class:"btn primary","data-k":"wk-save",onclick:saveUrl},w?"Change":"Turn on")),
+    h("div",{class:"hint",style:"margin-top:-4px"},"Easiest: install the free ntfy app on your phone, subscribe to a topic only you know (like hh-yourname-7f3k9), and paste https://ntfy.sh/that-topic here. A Discord or Slack webhook works too, or your own https endpoint (signed JSON, to start automation)."),
+    S.wkSecret?h("div",{class:"stack",style:"gap:6px"},h("div",{class:"warn"},"Your endpoint's signing secret, shown once. Requests carry x-hh-signature: sha256=HMAC of the body with this secret."),codeBlock(S.wkSecret)):null,
+    w?h("div",{class:"rows"},
+      sw("wk-direct","Questions and messages to me","Including replies to your questions, and messages to one of your terminals.",w.events.direct,ev("direct")),
+      sw("wk-instr","Instructions","To you, or to everyone on the team.",w.events.instructions,ev("instructions")),
+      sw("wk-tasks","Tasks given to me","When someone assigns you a task.",w.events.tasks,ev("tasks")),
+      sw("wk-idle","Only when none of my AIs is active","A running AI sees new messages by itself. Turn this off to be told every time.",w.idle_only,function(v){save({idle_only:v},"Saved")})):null,
+    h("div",null,h("b",null,"Wake your AI, not just you"),
+      h("p",{class:"mut",style:"margin:4px 0 8px"},"Leave this running in your repo on your own computer. Each time something is addressed to you, it starts your AI with a fixed prompt; the AI reads the team context and answers. Message text is never passed to the command."),
+      codeBlock(cmd)));
+}
 function prow(label,hint,ctl){return h("div",{class:"prow"},h("div",{class:"grow",style:"min-width:0"},h("b",null,label),hint?h("div",{class:"hint"},hint):null),ctl)}
 function sw(key,label,hint,on,fn){
   return prow(label,hint,h("button",{class:"sw",role:"switch","aria-checked":String(!!on),"aria-label":label,"data-k":"sw-"+key,onclick:function(){S.focusK="sw-"+key;fn(!on)}},h("i")));
@@ -3111,6 +3144,8 @@ function setNotify(d,L){
       sw("title","Count in the tab title","Show how many items need you, like (3) Handoff Hub.",P.title,function(v){setPref("title",v)}),
       sw("notify","Browser notifications",!sup?"Not supported in this browser.":perm==="denied"?"Blocked for this site in your browser settings.":"Get a notification when something new needs you while this tab is in the background. The tab has to stay open.",on,turn),
       on?prow("Test","Check that notifications reach you.",h("button",{class:"btn sm",onclick:test},"Send a test")):null),
+    h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Wake me up when I'm away"),
+    wakeSection(),
     h("h2",{class:"sh",style:"margin:10px 0 -4px"},"For the whole team"),
     h("section",{class:"panel rows"},
       prow("Discord or Slack channel",p.has_webhook?"On. New handoffs, questions and task changes are posted to your channel.":"Off. Post new handoffs, questions and task changes to a team channel.",

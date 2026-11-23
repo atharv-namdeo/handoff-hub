@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, STACK_KINDS, UPDATE_STATUS,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -522,6 +522,11 @@ app.post("/api/projects/:id/repos", member(async (m, c) => addRepo(m, await body
 app.patch("/api/projects/:id/repos/:rid", leader(async (m, c) => updateRepo(m, c.req.param("rid"), await body(c))));
 app.delete("/api/projects/:id/repos/:rid", leader((m, c) => deleteRepo(m, c.req.param("rid"))));
 
+// Wake-ups: the caller's own channel (the URL is a secret and is only ever returned masked), and the feed hh watch polls.
+app.get("/api/projects/:id/wakeup", member((m) => getWakeup(m)));
+app.put("/api/projects/:id/wakeup", member(async (m, c) => setWakeup(m, await body(c))));
+app.post("/api/projects/:id/wakeup/test", member((m) => testWakeup(m)));
+app.get("/api/projects/:id/wakeups", member((m, c) => wakeupsFor(m, c.req.query("after"))));
 app.patch("/api/projects/:id/members/:mid", member(async (m, c) => updateMember(m, c.req.param("mid"), await body(c))));
 app.delete("/api/projects/:id/members/:mid", member((m, c) => removeMember(m, c.req.param("mid"))));
 

@@ -20,10 +20,10 @@ let code = 1;
 try {
   start([here("shim.mjs")], { SHIM_PORT: String(SHIM) });
   await up(SHIM);
-  start([here("../../node_modules/tsx/dist/cli.mjs"), "src/index.ts"], { PORT: String(APP), SUPABASE_URL: "http://localhost:" + SHIM, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service" });
+  start([here("../../node_modules/tsx/dist/cli.mjs"), "src/index.ts"], { PORT: String(APP), SUPABASE_URL: "http://localhost:" + SHIM, SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "service", HH_TEST_WAKE_PREFIX: "http://127.0.0.1:8803/" });
   await up(APP);
   code = 0;
-  for (const f of ["team.mjs", "talk.mjs", "feat.mjs", "fix.mjs", "overview.mjs", "session.mjs", "sync.mjs", "trust.mjs"]) { console.log("\n== " + f); if (await run(f)) code = 1; }
+  for (const f of ["team.mjs", "talk.mjs", "feat.mjs", "fix.mjs", "overview.mjs", "session.mjs", "sync.mjs", "trust.mjs", "wake.mjs"]) { console.log("\n== " + f); if (await run(f)) code = 1; }
 } catch (e) { console.error(e.message); }
 for (const k of kids) k.kill();
 process.exit(code);
