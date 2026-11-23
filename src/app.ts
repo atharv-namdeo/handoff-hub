@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, STACK_KINDS, UPDATE_STATUS,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, once, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -172,6 +172,12 @@ async function tokenMember(c: Context, bucket: string, max = 60, write = false):
   return m;
 }
 const isResp = (x: unknown): x is Response => x instanceof Response;
+/** The Idempotency-Key header, or an idempotency_key field (removed from the body so it is never saved). */
+const idemKey = (c: Context, b: unknown) => {
+  const h = c.req.header("idempotency-key");
+  if (b && typeof b === "object" && !Array.isArray(b) && "idempotency_key" in (b as object)) { const k = (b as any).idempotency_key; delete (b as any).idempotency_key; return h ?? k; }
+  return h;
+};
 const originOf = (c: Context) => new URL(c.req.url).origin;
 const TEXT = { "content-type": "text/plain; charset=utf-8" };
 
@@ -218,8 +224,9 @@ app.post("/t/:token/handoff", async (c) => {
   const m = await tokenMember(c, "th", 30, true);
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "summary");
+  const key = idemKey(c, b);
   if (!b?.summary || typeof b.summary !== "string") return c.json({ error: "summary required (send JSON {summary,...} or plain text)" }, 400);
-  return c.json(await writeHandoff(m, b as { summary: string }));
+  return c.json(await once(m, key, "handoff", () => writeHandoff(m, b as { summary: string })));
 });
 
 app.post("/t/:token/message", async (c) => {
@@ -227,8 +234,9 @@ app.post("/t/:token/message", async (c) => {
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "body");
   if (!b?.body || typeof b.body !== "string") return c.json({ error: "body required (send JSON {body, kind?, to?, reply_to?, task_id?, handoff_id?} or plain text)" }, 400);
+  const key = idemKey(c, b);
   const { to_member_id: _a, to_token_id: _b, ...safe } = b; // an AI addresses by name; ids are for the dashboard
-  return c.json(await postMessage(m, safe as { body: string }, "ai"));
+  return c.json(await once(m, key, "message", () => postMessage(m, safe as { body: string }, "ai")));
 });
 
 app.get("/t/:token/messages", async (c) => {
@@ -300,7 +308,8 @@ app.post("/t/:token/update", async (c) => {
   if (isResp(m)) return m;
   const b = await jsonOrText(c, "title");
   if (!b) return c.json({ error: "send JSON {status: on_track|at_risk|off_track|done, title, body}" }, 400);
-  return c.json(await postUpdate(m, b, "ai"));
+  const key = idemKey(c, b);
+  return c.json(await once(m, key, "update", () => postUpdate(m, b, "ai")));
 });
 
 app.get("/t/:token/decisions", async (c) => {
@@ -337,7 +346,8 @@ app.post("/t/:token/tasks", async (c) => {
   if (isResp(m)) return m;
   const b = await c.req.json().catch(() => null);
   if (!b) return c.json({ error: "send JSON {title, details?, repo?, branch?, priority?, assignee?, due_date?, blocked_by?, ref?} or a list of them" }, 400);
-  return c.json(await createTasks(m, b));
+  const key = idemKey(c, b);
+  return c.json(await once(m, key, "tasks", () => createTasks(m, b)));
 });
 
 // Edit one task: any field, same permissions as the dashboard. POST works too, for tools that cannot send PATCH.

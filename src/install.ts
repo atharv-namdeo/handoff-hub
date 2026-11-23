@@ -135,7 +135,16 @@ END='__END__'
 have() { command -v "$1" >/dev/null 2>&1; }
 row() { printf '  %-5s %-33s %s\n' "$1" "$2" "$3"; }
 
+# --dry-run (or HH_DRY_RUN=1): show what would change, write nothing.
+# --personal (or HH_PERSONAL=1): set up only this computer; shared files (AGENTS.md, CLAUDE.md, GEMINI.md, .gitignore) are left alone.
+DRY=''; PERSONAL=''
+for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; --personal) PERSONAL=1 ;; esac; done
+[ -n "$HH_DRY_RUN" ] && DRY=1
+[ -n "$HH_PERSONAL" ] && PERSONAL=1
+
 printf '\nHandoff Hub: connecting this folder to "%s" as %s\n\n' "$PROJECT" "$MEMBER"
+[ -n "$DRY" ] && printf 'DRY RUN: nothing is written. This shows what would change.\n\n'
+[ -n "$PERSONAL" ] && printf 'Personal setup: shared files (AGENTS.md, CLAUDE.md, GEMINI.md, .gitignore) are left alone.\n\n'
 
 TMPD=$(mktemp -d 2>/dev/null) || TMPD=''
 if [ -z "$TMPD" ]; then
@@ -151,20 +160,32 @@ HANDOFF_HUB_BLOCK_EOF
 # 1. Token, kept out of git
 if [ -f .handoff.local ] && [ "$(tr -d '\r\n' < .handoff.local)" = "$TOKEN" ]; then
   row ok .handoff.local "token already saved"
+elif [ -n "$DRY" ]; then
+  row would .handoff.local "would save the token (never committed)"
 else
   ( umask 077; printf '%s\n' "$TOKEN" > .handoff.local ) 2>/dev/null || {
     echo "Handoff Hub: cannot write .handoff.local in $(pwd). Run this from your project folder." >&2; return 1; }
   row ok .handoff.local "token saved (never commit this file)"
 fi
 
+# Keep the token out of git: the shared .gitignore, or with --personal this clone's own .git/info/exclude.
+IG=.gitignore
+if [ -n "$PERSONAL" ] && command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1 </dev/null; then
+  IG=$(git rev-parse --git-path info/exclude 2>/dev/null </dev/null) || IG=.gitignore
+  [ -n "$DRY" ] || mkdir -p "$(dirname "$IG")" 2>/dev/null
+fi
 ADDED=''
 for L in .handoff.local handoff.json; do
-  if [ -f .gitignore ] && tr -d '\r' < .gitignore | grep -qxF -e "$L"; then continue; fi
-  if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then printf '\n' >> .gitignore; fi
-  printf '%s\n' "$L" >> .gitignore
+  if [ -f "$IG" ] && tr -d '\r' < "$IG" | grep -qxF -e "$L"; then continue; fi
+  if [ -z "$DRY" ]; then
+    if [ -s "$IG" ] && [ -n "$(tail -c 1 "$IG")" ]; then printf '\n' >> "$IG"; fi
+    printf '%s\n' "$L" >> "$IG"
+  fi
   ADDED="$ADDED $L"
 done
-if [ -n "$ADDED" ]; then row ok .gitignore "added:$ADDED"; else row ok .gitignore "already ignores the token"; fi
+if [ -z "$ADDED" ]; then row ok "$IG" "already ignores the token"
+elif [ -n "$DRY" ]; then row would "$IG" "would add:$ADDED"
+else row ok "$IG" "added:$ADDED"; fi
 
 # 2. Standing rule in the agent instruction files (replaced in place between the markers)
 upsert() {
@@ -194,24 +215,34 @@ upsert() {
       if (!done) { if (NR > 0 && last != "") print cr; for (i = 1; i <= n; i++) print blk[i] cr }
     }' "$src" > "$TMPD/out" || return 1
   [ -s "$TMPD/out" ] || return 1
-  if [ ! -f "$f" ]; then cat "$TMPD/out" > "$f" || return 1; row ok "$f" "created"
+  if [ ! -f "$f" ]; then
+    if [ -n "$DRY" ]; then row would "$f" "would be created with the Handoff Hub section"; else cat "$TMPD/out" > "$f" || return 1; row ok "$f" "created"; fi
   elif cmp -s "$TMPD/out" "$f"; then row ok "$f" "already up to date"
+  elif [ -n "$DRY" ]; then
+    row would "$f" "would be updated (only the Handoff Hub section; your text is untouched):"
+    if command -v diff >/dev/null 2>&1; then diff -u "$f" "$TMPD/out" 2>/dev/null | sed -n '3,40p' | sed 's/^/          /'; fi
   else cat "$TMPD/out" > "$f" || return 1; row ok "$f" "updated (your own text is untouched)"
   fi
 }
 
 FAILED=0
+if [ -n "$PERSONAL" ]; then
+  row skip "AGENTS.md, CLAUDE.md, ..." "personal setup: shared instruction files left alone"
+else
 upsert AGENTS.md || { row FAIL AGENTS.md "could not write"; FAILED=1; }
 if [ -f CLAUDE.md ] || have claude; then upsert CLAUDE.md || { row FAIL CLAUDE.md "could not write"; FAILED=1; }; fi
 if [ -f GEMINI.md ] || have gemini; then upsert GEMINI.md || { row FAIL GEMINI.md "could not write"; FAILED=1; }; fi
 if [ -f .github/copilot-instructions.md ]; then
   upsert .github/copilot-instructions.md || { row FAIL .github/copilot-instructions.md "could not write"; FAILED=1; }
 fi
+fi
 
 # 3. Git pre-push guard: blocks a push while the team has frozen the project or this repo
 if have git && git rev-parse --is-inside-work-tree >/dev/null 2>&1 </dev/null; then
   HOOK=$(git rev-parse --git-path hooks/pre-push 2>/dev/null </dev/null)
-  if [ -n "$HOOK" ] && { [ ! -f "$HOOK" ] || grep -q 'handoff-hub pre-push guard' "$HOOK" 2>/dev/null; }; then
+  if [ -n "$HOOK" ] && { [ ! -f "$HOOK" ] || grep -q 'handoff-hub pre-push guard' "$HOOK" 2>/dev/null; } && [ -n "$DRY" ]; then
+    row would "git pre-push guard" "would install $HOOK (stops pushes while the team has frozen the project)"
+  elif [ -n "$HOOK" ] && { [ ! -f "$HOOK" ] || grep -q 'handoff-hub pre-push guard' "$HOOK" 2>/dev/null; }; then
     mkdir -p "$(dirname "$HOOK")" 2>/dev/null
     cat > "$HOOK" <<'HANDOFF_HUB_HOOK_EOF'
 __HOOK__
@@ -224,7 +255,9 @@ HANDOFF_HUB_HOOK_EOF
 fi
 
 # 4. Claude Code: register the MCP server for this folder (local scope lives in your user config, not in the repo)
-if have claude && [ -z "$HH_NO_MCP" ]; then
+if have claude && [ -z "$HH_NO_MCP" ] && [ -n "$DRY" ]; then
+  row would "Claude Code MCP" "would register server \"handoff\" for this folder (your user config, not the repo)"
+elif have claude && [ -z "$HH_NO_MCP" ]; then
   claude mcp remove handoff -s local </dev/null >/dev/null 2>&1
   if claude mcp add --transport http handoff "$ORIGIN/mcp" --header "Authorization: Bearer $TOKEN" </dev/null >/dev/null 2>&1; then
     row ok "Claude Code MCP" "server \"handoff\" added to your Claude Code settings for this folder"
@@ -263,9 +296,10 @@ if [ "$CODE" = 200 ] && have curl && have git && [ -z "$HH_NO_REPO" ] && git rev
     [ -n "$RBR" ] || RBR=$(git rev-parse --abbrev-ref HEAD 2>/dev/null </dev/null)
     RBR=$(printf '%s' "$RBR" | tr -cd 'A-Za-z0-9._/-')
     { [ -z "$RBR" ] || [ "$RBR" = HEAD ]; } && RBR=main
-    RES=$(printf '{"url":"%s","default_branch":"%s"}' "$RURL" "$RBR" | curl -s --max-time 20 -X POST -H 'content-type: application/json' --data-binary @- "$ORIGIN/t/$TOKEN/repos" 2>/dev/null)
+    if [ -n "$DRY" ]; then RES='"dry"'; else RES=$(printf '{"url":"%s","default_branch":"%s"}' "$RURL" "$RBR" | curl -s --max-time 20 -X POST -H 'content-type: application/json' --data-binary @- "$ORIGIN/t/$TOKEN/repos" 2>/dev/null); fi
     RNAME=$(printf '%s' "$RES" | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
     case "$RES" in
+      '"dry"') row would "repo" "would add $RURL to the project's repos (if it is not there yet)" ;;
       *'"added"'*) row ok "repo" "registered $RNAME with the project" ;;
       *'"updated"'*|*'"unchanged"'*) row ok "repo" "$RNAME is already in the project" ;;
       *) row skip "repo" "could not register the git remote; add it in the dashboard or let your AI do it" ;;
@@ -298,14 +332,22 @@ else
   echo "Note: this folder is not a git repository. Everything still works; .gitignore is ready for when you run git init."
 fi
 
+if [ -n "$DRY" ]; then
+  printf '\nDry run finished: nothing was written. Run the same command without --dry-run to apply it.\n\n'
+  return 0
+fi
 if [ "$FAILED" = 0 ]; then
+  if [ -n "$PERSONAL" ]; then
+    printf '\nDone (personal setup). Your AI follows the team rule once AGENTS.md has it: a teammate runs this without --personal and commits it.\n\n'
+    return 0
+  fi
   printf '\nDone. Next: open your AI in this folder and start working.\nIt reads the team context on its own and writes a handoff before it finishes.\nCommit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.\n\n'
   return 0
 fi
 printf '\nNot finished: fix the FAIL line above and run the same command again.\n\n'
 return 1
 }
-hh_main
+hh_main "$@"
 `;
 
 // ---------- Windows PowerShell 5.1 (also runs on 7). No exit: under "irm | iex" it would close the window. ----------
@@ -331,10 +373,14 @@ __BLOCK__
   $Latin1 = [System.Text.Encoding]::GetEncoding(28591)
   $BlockLines = $Block.Replace($CR, '').Split([char]10)
   $failed = $false
+  # $env:HH_DRY_RUN = 1 shows what would change and writes nothing. $env:HH_PERSONAL = 1 sets up only this computer and
+  # leaves the shared files (AGENTS.md, CLAUDE.md, GEMINI.md, .gitignore) alone.
+  $DryRun = [bool]$env:HH_DRY_RUN
+  $Personal = [bool]$env:HH_PERSONAL
 
   function Row([string]$Status, [string]$Name, [string]$Text) {
     $color = 'Green'
-    if ($Status -eq 'FAIL') { $color = 'Red' } elseif ($Status -eq 'skip') { $color = 'Yellow' }
+    if ($Status -eq 'FAIL') { $color = 'Red' } elseif ($Status -eq 'skip') { $color = 'Yellow' } elseif ($Status -eq 'would') { $color = 'Cyan' }
     Write-Host ('  {0,-5} ' -f $Status) -ForegroundColor $color -NoNewline
     Write-Host ('{0,-33} {1}' -f $Name, $Text)
   }
@@ -404,8 +450,9 @@ __BLOCK__
       foreach ($b in $BlockLines) { $out.Add($b + $crs) }
     }
     $new = [string]::Join($LF, $out.ToArray()) + $LF
-    if (-not $exists) { Write-Doc $path $new $doc; Row 'ok' $Rel 'created' }
+    if (-not $exists) { if ($DryRun) { Row 'would' $Rel 'would be created with the Handoff Hub section' } else { Write-Doc $path $new $doc; Row 'ok' $Rel 'created' } }
     elseif ($new -ceq $doc.Text) { Row 'ok' $Rel 'already up to date' }
+    elseif ($DryRun) { Row 'would' $Rel 'would be updated (only the Handoff Hub section; your text is untouched)' }
     else { Write-Doc $path $new $doc; Row 'ok' $Rel 'updated (your own text is untouched)' }
   }
   function Try-Block([string]$Rel) {
@@ -415,6 +462,8 @@ __BLOCK__
   Write-Host ''
   Write-Host ('Handoff Hub: connecting this folder to "{0}" as {1}' -f $Project, $Member)
   Write-Host ''
+  if ($DryRun) { Write-Host 'DRY RUN: nothing is written. This shows what would change.' -ForegroundColor Cyan; Write-Host '' }
+  if ($Personal) { Write-Host 'Personal setup: shared files (AGENTS.md, CLAUDE.md, GEMINI.md, .gitignore) are left alone.'; Write-Host '' }
 
   try {
     # 1. Token, kept out of git
@@ -422,12 +471,22 @@ __BLOCK__
     $same = $false
     if (Test-Path -LiteralPath $tokPath -PathType Leaf) { $same = ([System.IO.File]::ReadAllText($tokPath).Trim() -ceq $Token) }
     if ($same) { Row 'ok' '.handoff.local' 'token already saved' }
+    elseif ($DryRun) { Row 'would' '.handoff.local' 'would save the token (never committed)' }
     else {
       [System.IO.File]::WriteAllText($tokPath, $Token + $LF, (New-Object System.Text.UTF8Encoding $false))
       Row 'ok' '.handoff.local' 'token saved (never commit this file)'
     }
 
     $giPath = Join-Path $Root '.gitignore'
+    $giName = '.gitignore'
+    if ($Personal -and (Has 'git')) {
+      $ex = (& git rev-parse --git-path info/exclude 2>$null)
+      if ($LASTEXITCODE -eq 0 -and $ex) {
+        if (-not [System.IO.Path]::IsPathRooted($ex)) { $ex = Join-Path $Root $ex }
+        $giPath = $ex; $giName = $ex
+        if (-not $DryRun) { $exd = Split-Path -Parent $ex; if (-not (Test-Path -LiteralPath $exd)) { New-Item -ItemType Directory -Path $exd | Out-Null } }
+      }
+    }
     $gi = New-Doc
     if (Test-Path -LiteralPath $giPath -PathType Leaf) { $gi = Read-Doc $giPath }
     $giText = $gi.Text
@@ -441,8 +500,9 @@ __BLOCK__
       $giText = $giText + $name + $nl
       $added += $name
     }
-    if ($added.Count -gt 0) { Write-Doc $giPath $giText $gi; Row 'ok' '.gitignore' ('added: ' + ($added -join ' ')) }
-    else { Row 'ok' '.gitignore' 'already ignores the token' }
+    if ($added.Count -eq 0) { Row 'ok' $giName 'already ignores the token' }
+    elseif ($DryRun) { Row 'would' $giName ('would add: ' + ($added -join ' ')) }
+    else { Write-Doc $giPath $giText $gi; Row 'ok' $giName ('added: ' + ($added -join ' ')) }
   } catch {
     Write-Host ('Handoff Hub: cannot write files in ' + $Root + '. Run this from your project folder.') -ForegroundColor Red
     return
@@ -451,11 +511,14 @@ __BLOCK__
   # 2. Standing rule in the agent instruction files (replaced in place between the markers)
   $hasClaude = Has 'claude'
   $hasGemini = Has 'gemini'
+  if ($Personal) { Row 'skip' 'AGENTS.md, CLAUDE.md, ...' 'personal setup: shared instruction files left alone' }
+  else {
   if (-not (Try-Block 'AGENTS.md')) { $failed = $true }
   if ($hasClaude -or (Test-Path -LiteralPath (Join-Path $Root 'CLAUDE.md') -PathType Leaf)) { if (-not (Try-Block 'CLAUDE.md')) { $failed = $true } }
   if ($hasGemini -or (Test-Path -LiteralPath (Join-Path $Root 'GEMINI.md') -PathType Leaf)) { if (-not (Try-Block 'GEMINI.md')) { $failed = $true } }
   if (Test-Path -LiteralPath (Join-Path $Root '.github\copilot-instructions.md') -PathType Leaf) {
     if (-not (Try-Block '.github\copilot-instructions.md')) { $failed = $true }
+  }
   }
 
   # 3. Git pre-push guard: blocks a push while the team has frozen the project or this repo
@@ -468,7 +531,8 @@ __HOOK__
 '@
       $ours = $true
       if (Test-Path -LiteralPath $hookPath -PathType Leaf) { $ours = ([System.IO.File]::ReadAllText($hookPath)).Contains('handoff-hub pre-push guard') }
-      if ($ours) {
+      if ($ours -and $DryRun) { Row 'would' 'git pre-push guard' ('would install ' + $hookPath + ' (stops pushes while the team has frozen the project)') }
+      elseif ($ours) {
         try {
           $hd = Split-Path -Parent $hookPath
           if (-not (Test-Path -LiteralPath $hd)) { New-Item -ItemType Directory -Path $hd | Out-Null }
@@ -480,7 +544,8 @@ __HOOK__
   }
 
   # 4. Claude Code: register the MCP server for this folder (local scope lives in your user config, not in the repo)
-  if ($hasClaude -and -not $env:HH_NO_MCP) {
+  if ($hasClaude -and -not $env:HH_NO_MCP -and $DryRun) { Row 'would' 'Claude Code MCP' 'would register server "handoff" for this folder (your user config, not the repo)' }
+  elseif ($hasClaude -and -not $env:HH_NO_MCP) {
     $claude = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Path
     $registered = $false
     try {
@@ -516,12 +581,13 @@ __HOOK__
       $rbr = (& git symbolic-ref --short refs/remotes/origin/HEAD 2>$null)
       if ($rbr) { $rbr = ([string]$rbr).Trim() -replace '^origin/', '' } else { $rbr = ([string](& git rev-parse --abbrev-ref HEAD 2>$null)).Trim() }
       if ((-not $rbr) -or ($rbr -eq 'HEAD')) { $rbr = 'main' }
-      try {
+      if ($DryRun) { Row 'would' 'repo' ('would add ' + $rurl + " to the project repos (if it is not there yet)") }
+      else { try {
         $rbody = @{ url = $rurl; default_branch = $rbr } | ConvertTo-Json -Compress
         $rres = Invoke-RestMethod -Method Post -ContentType 'application/json' -Body $rbody -Uri ($Origin + '/t/' + $Token + '/repos') -TimeoutSec 20
         $r0 = @($rres.repos)[0]
         if ($r0.result -eq 'added') { Row 'ok' 'repo' ('registered ' + $r0.name + ' with the project') } else { Row 'ok' 'repo' ($r0.name + ' is already in the project') }
-      } catch { Row 'skip' 'repo' 'could not register the git remote; add it in the dashboard or let your AI do it' }
+      } catch { Row 'skip' 'repo' 'could not register the git remote; add it in the dashboard or let your AI do it' } }
     } else { Row 'skip' 'repo' 'no git remote yet; your AI can add the repo later' }
   }
 
@@ -553,10 +619,12 @@ __HOOK__
   }
 
   Write-Host ''
+  if ($DryRun) { Write-Host 'Dry run finished: nothing was written. Run it again without HH_DRY_RUN to apply it.' -ForegroundColor Cyan; Write-Host ''; return }
   if (-not $failed) {
     Write-Host 'Done. Next: open your AI in this folder and start working.'
     Write-Host 'It reads the team context on its own and writes a handoff before it finishes.'
-    Write-Host 'Commit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.'
+    if ($Personal) { Write-Host 'Personal setup: your AI follows the team rule once AGENTS.md has it (a teammate runs this without HH_PERSONAL and commits it).' }
+    else { Write-Host 'Commit AGENTS.md (and CLAUDE.md / GEMINI.md / .gitignore if they changed) so teammates get the same rule. Never commit .handoff.local.' }
     Write-Host ''
   } else {
     Write-Host 'Not finished: fix the FAIL line above and run the same command again.'

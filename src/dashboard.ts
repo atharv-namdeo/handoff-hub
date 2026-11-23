@@ -2697,6 +2697,8 @@ function connectTab(d){
         seg("Operating system",[["win","Windows (PowerShell)"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()})),
       codeBlock(C.os==="win"?ps:sh),
       h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to the AI instruction files in the repo (AGENTS.md, CLAUDE.md, GEMINI.md), registers the MCP server with Claude Code if that is installed, and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends."),
+      h("p",{class:"faint small",style:"margin:0"},C.os==="win"?"Preview first: run $env:HH_DRY_RUN=1 before it to see every change without writing anything. $env:HH_PERSONAL=1 sets up only your computer and leaves shared files like AGENTS.md alone."
+        :"Preview first: add  -s -- --dry-run  after sh to see every change without writing anything. --personal sets up only your computer and leaves shared files like AGENTS.md alone."),
       h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done, hide the command")));
   }
   var paste=null;

@@ -75,5 +75,26 @@ t = await mcp(O, "list_repos", {}); ok("list_repos returns JSON", JSON.parse(t).
 t = await mcp(O, "set_plan", { prd: "# changed by MCP" }); ok("set_plan asks for a note when a plan exists", /what changed/.test(t), t);
 t = await mcp(O, "set_plan", { prd: "# changed by MCP", note: "MCP test" }); ok("set_plan with a note saves", JSON.parse(t).ok === true, t);
 
+// installer preview: --dry-run writes nothing; --personal leaves shared files alone
+{
+  const { execFileSync } = await import("node:child_process");
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hhdry-"));
+  const git = (...a) => execFileSync("git", a, { cwd: dir, stdio: "pipe" });
+  git("init", "-q"); git("remote", "add", "origin", "git@github.com:acme/preview-repo.git");
+  fs.writeFileSync(path.join(dir, "AGENTS.md"), "# Mine\nKeep.\n");
+  const script = await (await fetch(B + "/t/" + L + "/install.sh")).text();
+  fs.writeFileSync(path.join(dir, ".install.sh"), script);
+  const run = (...a) => execFileSync("sh", [".install.sh", ...a], { cwd: dir, env: { ...process.env, HH_NO_MCP: "1" }, encoding: "utf8" });
+  const out = run("--dry-run");
+  const files = fs.readdirSync(dir).sort().join(",");
+  ok("--dry-run shows what would change", /DRY RUN/.test(out) && /would AGENTS\.md/.test(out) && /would add \S*acme[/:]preview-repo/.test(out), out.split("\n").filter((l) => /^ +would +repo/.test(l)).join(" || ") || "(no repo line)");
+  ok("--dry-run writes nothing", files === ".git,.install.sh,AGENTS.md" && fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8") === "# Mine\nKeep.\n" && !fs.existsSync(path.join(dir, ".git/hooks/pre-push")), files);
+  ok("--dry-run registers no repo", !(await tok(L, "GET", "/repos")).t.includes("preview-repo"));
+  const out2 = run("--personal");
+  ok("--personal saves the token and leaves shared files alone", fs.existsSync(path.join(dir, ".handoff.local")) && !fs.existsSync(path.join(dir, ".gitignore")) && fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8") === "# Mine\nKeep.\n" && /personal setup/.test(out2), out2.slice(0, 400));
+  ok("--personal keeps the token out of git via .git/info/exclude", fs.readFileSync(path.join(dir, ".git/info/exclude"), "utf8").includes(".handoff.local"));
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

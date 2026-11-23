@@ -315,6 +315,38 @@ export async function wakeupsFor(m: Member, after: unknown) {
   return { last_id: last, items: mine.map((x) => ({ id: x.id, kind: x.kind, from: nm.get(x.member_id) ?? FORMER, via: x.via, to_terminal: x.to_token_id ? true : false, task_id: x.task_id, body: clip(x.body, 500), created_at: x.created_at })) };
 }
 
+// ---- duplicate protection ----
+const IDEM_RE = /^[A-Za-z0-9_.:-]{8,100}$/;
+/** Runs fn once per (member, key): a retry with the same key gets the first result back (for 24 hours) instead of
+ *  doing the work again. No key, or no table yet (before migration 0010): just runs fn. A failed fn frees the key. */
+export async function once<T>(m: Member, key: unknown, scope: string, fn: () => Promise<T>): Promise<T & { replayed?: true }> {
+  if (key == null || key === "") return fn() as Promise<T & { replayed?: true }>;
+  if (typeof key !== "string" || !IDEM_RE.test(key)) throw bad("idempotency key must be 8 to 100 letters, digits, or _ . : -");
+  const ins = await sb.from("idempotency_keys").insert({ member_id: m.id, key, scope });
+  if (ins.error) {
+    const code = (ins.error as { code?: string }).code;
+    if (isMissingMigration(ins.error)) return fn() as Promise<T & { replayed?: true }>;
+    if (code !== "23505") check(ins);
+    for (let i = 0; i < 6; i++) { // the first request may still be running
+      const row = check(await sb.from("idempotency_keys").select("scope, response, created_at").eq("member_id", m.id).eq("key", key).maybeSingle()) as any;
+      if (!row) return once(m, key, scope, fn); // it failed and freed the key: do it now
+      if (row.scope !== scope) throw bad(`that idempotency key was already used for ${row.scope}; use a new key for each new request`);
+      if (row.response != null) return { ...(row.response as T), replayed: true };
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new HubError(409, "the first request with this idempotency key is still running; retry in a few seconds");
+  }
+  try {
+    const out = await fn();
+    await sb.from("idempotency_keys").update({ response: out as unknown as object }).eq("member_id", m.id).eq("key", key);
+    if (Math.random() < 0.05) await sb.from("idempotency_keys").delete().lt("created_at", new Date(Date.now() - 24 * 3600_000).toISOString());
+    return out as T & { replayed?: true };
+  } catch (e) {
+    await sb.from("idempotency_keys").delete().eq("member_id", m.id).eq("key", key);
+    throw e;
+  }
+}
+
 // ---- events + notifications ----
 /** Appends to the project's activity log. With `notify`, also posts to the project's Discord/Slack webhook.
  *  Never throws: the mutation it describes has already happened. */

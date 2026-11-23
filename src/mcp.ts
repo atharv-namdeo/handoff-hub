@@ -5,7 +5,7 @@ import {
   HubError, KINDS, PRIORITIES, buildContext, writeHandoff, myTasksText, updateTaskStatus, createTask, claimTask,
   postMessage, readMessages, searchText, setStatus, statusText, decisionsText, resolveAddressed, controlNotice, digestMarkdown,
   STACK_KINDS, UPDATE_STATUS, overviewForAi, updateOverview, postUpdate,
-  listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi,
+  listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, once,
 } from "./service.js";
 
 export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, 0005_cli_and_fixes.sql, then 0006_overview.sql.";
@@ -27,6 +27,7 @@ const run = <A>(fn: (args: A) => Promise<string>) => async (args: A) => {
 const redacted = (n: number) => (n ? ` ${n} possible secret(s) were redacted.` : "");
 
 // Tools that change something. A read-only token gets a clear refusal from each of them.
+const IDEM_TOOLS = new Set(["write_handoff", "post_message", "create_task", "create_tasks", "post_update"]);
 const WRITE_TOOLS = new Set(["write_handoff", "update_task_status", "create_task", "create_tasks", "update_task", "sync_repos", "set_plan", "claim_task",
   "post_message", "set_status", "resolve_message", "update_overview", "post_update"]);
 
@@ -37,6 +38,21 @@ export function buildMcpServer(m: Member) {
     (s as any).registerTool = (name: string, cfg: any, handler: any) => reg(name, cfg, WRITE_TOOLS.has(name)
       ? async () => fail("This link is read-only: it can read the team context but not change anything. Ask your user for a full-access link (Connect AI in the dashboard).")
       : handler);
+  }
+  // Tools that create something take an optional idempotency_key: a retry with the same key returns the first result.
+  {
+    const reg = s.registerTool.bind(s) as (...a: any[]) => any;
+    class ToolFailed { constructor(public out: unknown) {} }
+    (s as any).registerTool = (name: string, cfg: any, handler: any) => !IDEM_TOOLS.has(name) ? reg(name, cfg, handler) : reg(name,
+      { ...cfg, inputSchema: { ...cfg.inputSchema, idempotency_key: z.string().optional().describe("Optional: a unique id for this call (8-100 letters, digits, _ . : -). Retrying with the same id returns the first result, so nothing is created twice") } },
+      async (args: any, extra: any) => {
+        const { idempotency_key, ...rest } = args ?? {};
+        if (!idempotency_key) return handler(rest, extra);
+        try {
+          const r: any = await once(m, idempotency_key, name, async () => { const out = await handler(rest, extra); if (out?.isError) throw new ToolFailed(out); return out; });
+          const { replayed: _r, ...res } = r; return res;
+        } catch (e) { if (e instanceof ToolFailed) return e.out; if (e instanceof HubError) return fail(e.message); throw e; }
+      });
   }
   // A freeze or pause set after this AI connected only reaches it on its next call, so task tools repeat it.
   const withNotice = async (t: string) => { const n = await controlNotice(m); return n ? `${n}\n\n${t}` : t; };
