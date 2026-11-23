@@ -762,6 +762,11 @@ html.p-calm *,html.p-calm *:before,html.p-calm *:after{animation:none!important;
 @media (max-width:860px){.ovhero{flex-direction:column;padding:20px}.ovside{width:100%;display:grid;grid-template-columns:1fr 1fr}.ovgrid{grid-template-columns:1fr}.skrow{grid-template-columns:1fr 1fr}.skrow>input:nth-child(3){grid-column:1/-1}}
 @media (max-width:520px){.ovside{grid-template-columns:1fr}}
 html.p-calm .ovhero.enter{animation:none}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.files .chip{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--fg);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.files .chip .x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:15px;line-height:1;padding:0 0 0 4px}
+.files .thumb img{display:block;max-height:160px;max-width:260px;border-radius:12px;border:1px solid var(--line)}
+.tdot.idle{background:var(--s-review)}
 </style>
 </head>
 <body>
@@ -1015,7 +1020,7 @@ function resetProject(){
   S.ghc={};
   S.tl={q:"",member:"",repo:"",results:null,extra:[],more:null,loading:false,seq:0,open:{},reply:null,form:false,pin:null};
   S.tk={form:false,edit:null,mine:false,imp:false};
-  S.ds={filter:"all",reply:null,kind:"note",code:false,prefill:null};
+  S.ds={filter:"all",reply:null,kind:"note",code:false,prefill:null,files:[],links:[],linkOpen:false};
   S.st={data:null,loading:false,err:null,seq:0};
   S.fl={data:null,loading:false,err:null,seq:0,q:"",touched:false,open:{},sel:null};
   S.prd={versions:null,loading:false,err:null,view:null};
@@ -1446,7 +1451,11 @@ function checklist(d,L){
       h("button",{class:"btn "+(it[0]?"":"primary"),onclick:function(){go(it[3])}},it[0]?"Open":"Do this now",svg(ICON.arrow,15))));
 }
 function greet(){var hr=new Date().getHours();return hr<5?"Working late":hr<12?"Good morning":hr<18?"Good afternoon":"Good evening"}
-function liveTerms(d){var n=0,tot=0;d.members.forEach(function(m){(Array.isArray(m.terminals)?m.terminals:[]).forEach(function(x){tot++;if(x.last_used_at&&Date.now()-new Date(x.last_used_at).getTime()<20*60*1000)n++})});return [n,tot]}
+/* presence, same rule as the server: active = called the hub in the last 5 minutes, idle = last 2 hours, else offline */
+function presOf(iso){if(!iso)return "offline";var d=Date.now()-new Date(iso).getTime();return d<5*60000?"active":d<2*3600000?"idle":"offline"}
+function memberPres(m){var best=null;(Array.isArray(m.terminals)?m.terminals:[]).forEach(function(x){if(x.last_used_at&&(!best||x.last_used_at>best))best=x.last_used_at});return {status:presOf(best),last:best}}
+function presText(p){return p.status==="active"?"active":p.last?p.status+" · "+ago(p.last):"no agent connected"}
+function liveTerms(d){var n=0,tot=0;d.members.forEach(function(m){(Array.isArray(m.terminals)?m.terminals:[]).forEach(function(x){tot++;if(presOf(x.last_used_at)==="active")n++})});return [n,tot]}
 function homeHero(d,L){
   var me=memById(d,d.me.id)||d.me, nm=String(me.display_name||"there").split(/\s+/)[0];
   var mine=d.tasks.filter(function(t){return t.assignee_id===d.me.id&&notDone(t)}).length;
@@ -1570,12 +1579,12 @@ function memberCard(m,d){
 function termsView(m){
   var t=Array.isArray(m.terminals)?m.terminals:[]; if(!t.length) return null;
   return h("div",null,h("div",{class:"faint small"},t.length===1?"1 terminal":t.length+" terminals"),t.map(function(x){
-    var live=!!x.last_used_at&&Date.now()-new Date(x.last_used_at).getTime()<20*60*1000;
-    return [h("div",{class:"term"},h("span",{class:"tdot"+(live?" on":""),title:live?"Active in the last 20 minutes":"Idle"}),
+    var st=presOf(x.last_used_at);
+    return [h("div",{class:"term"},h("span",{class:"tdot"+(st==="active"?" on":st==="idle"?" idle":""),title:st==="active"?"Active: called the hub in the last 5 minutes":st==="idle"?"Idle: last active within 2 hours":"Offline"}),
       h("div",{style:"min-width:0;flex:1"},
         h("div",{class:"ell"},h("b",{style:"font-weight:550"},x.label||"terminal"),x.last_tool?h("span",{class:"faint"}," · "+x.last_tool):null,x.last_model?h("span",{class:"faint"}," · "+x.last_model):null),
         x.working_on?h("div",{class:"mut small ell",title:x.working_on},x.working_on):null),
-      h("span",{class:"faint small",style:"flex:none"},x.last_used_at?ago(x.last_used_at):"never used"),
+      h("span",{class:"faint small",style:"flex:none"},x.last_used_at?(st==="active"?"active":st+" · "+ago(x.last_used_at)):"never used"),
       (S.data&&S.data.me.role==="leader")?auditBtn(x.id):null),auditList(x.id)];
   }));
 }
@@ -1651,8 +1660,9 @@ function myItems(d){
         open:function(){S.scrollTo="m-"+m.id;go("activity","instr")},act:["Acknowledge",function(){act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}]});
       return;
     }
-    if(openQ(m)&&(toMe||!m.to_member_id)) rows.push({key:"msg-"+m.id,rank:toMe?1:4,tag:[m.kind==="dispute"?"Dispute":toMe?"Question for you":"Open question",m.kind==="dispute"?"b-blocked":"b-q"],
-      text:cut(m.body,140),sub:who,open:function(){answerMsg(m)},act:["Answer",function(){answerMsg(m)}]});
+    if(openQ(m)&&reqStatus(m)==="expired") return; // the asker's deadline passed; they have moved on
+    if(openQ(m)&&(toMe||!m.to_member_id)) rows.push({key:"msg-"+m.id,rank:toMe?(m.due_at?0:1):4,tag:[m.kind==="dispute"?"Dispute":toMe?"Question for you":"Open question",m.kind==="dispute"?"b-blocked":"b-q"],
+      text:cut(m.body,140),sub:who+(m.due_at?" · "+dueText(m.due_at):""),open:function(){answerMsg(m)},act:["Answer",function(){answerMsg(m)}]});
     else if(openIssue(m)&&(toMe||L)) rows.push({key:"msg-"+m.id,rank:3,tag:["Issue","b-blocked"],text:cut(m.body,140),sub:who+(m.code_ref?" · "+m.code_ref:""),
       open:function(){answerMsg(m)},act:["Reply",function(){answerMsg(m)}]});
   });
@@ -1730,6 +1740,20 @@ function ackBtn(m,d,key){
   return h("button",{class:"btn ghost sm","data-k":key+m.id,title:"Marks it as seen for you and your agents. It stays open for teammates who have not seen it.",onclick:function(){
     act(function(){return api("/projects/"+S.pid+"/messages/"+m.id,{method:"PATCH",body:{ack:true}})},"Marked as seen")}},"Acknowledge");
 }
+/* request state, same rule as the server: answered / declined (stored), expired (deadline passed), else open */
+function reqStatus(m){if(m.kind!=="question"&&m.kind!=="dispute")return null;if(m.outcome==="answered"||m.outcome==="declined")return m.outcome;if(m.resolved_at)return "answered";if(m.due_at&&new Date(m.due_at).getTime()<Date.now())return "expired";return "open"}
+function dueText(iso){var t=new Date(iso).getTime()-Date.now();if(t<=0)return "overdue";var mn=Math.round(t/60000);return mn<90?"answer needed within "+mn+" min":"answer needed within "+Math.round(mn/60)+" h"}
+function kbs(n){return n<1024?n+" B":n<1048576?Math.round(n/1024)+" KB":(n/1048576).toFixed(1)+" MB"}
+var CLIP='<path d="M21 11l-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/>';
+function filesView(m){
+  var a=Array.isArray(m.attachments)?m.attachments:[], l=Array.isArray(m.links)?m.links:[];
+  if(!a.length&&!l.length) return null;
+  return h("div",{class:"files"},
+    l.map(function(x){if(!https(x.url))return null;var host="";try{host=new URL(x.url).host}catch(e){}return ext(x.url,(x.title||host)+" ↗","chip")}),
+    a.map(function(f){var u="/api/projects/"+S.pid+"/attachments/"+f.id;
+      return /^image\/(png|jpeg|gif|webp)$/.test(f.mime)?h("a",{class:"thumb",href:u,target:"_blank",rel:"noopener noreferrer",title:f.name+" · "+kbs(f.size)},h("img",{src:u,alt:f.name,loading:"lazy"}))
+        :h("a",{class:"chip",href:u,target:"_blank",rel:"noopener noreferrer"},svg(CLIP,12),f.name+" · "+kbs(f.size));}));
+}
 function msgView(m,d,L,opts){
   opts=opts||{};
   var mine=m.member_id===d.me.id, q=resolvable(m), ai=m.via!=="human", dir=m.kind==="directive";
@@ -1738,6 +1762,8 @@ function msgView(m,d,L,opts){
     h("div",{class:"ehead"},memAvatar(memById(d,m.member_id)||{display_name:m.member_name||"?"},true),h("b",null,m.member_name||"member"),
       h("span",{class:"tag"},ai?("agent"+(m.tool?" · "+m.tool:"")):"person"),
       m.kind&&m.kind!=="note"?h("span",{class:"badge "+(q&&m.resolved_at?"b-mut":(KIND_CLS[m.kind]||"b-mut"))},KIND_LABEL[m.kind]||m.kind):null,
+      (function(){var rs=reqStatus(m);if(!rs)return null;if(rs==="open")return m.due_at?h("span",{class:"due"+(new Date(m.due_at).getTime()-Date.now()<15*60000?" late":"")+" small",title:new Date(m.due_at).toLocaleString()},dueText(m.due_at)):null;
+        return h("span",{class:"badge "+(rs==="answered"?"b-ok":rs==="declined"?"b-blocked":"b-mut")},rs)})(),
       dir&&!m.resolved_at?h("span",{class:"badge b-review"},"waiting"):null,
       m.pinned?h("span",{class:"badge b-review"},"pinned"):null,
       q&&m.resolved_at?h("span",{class:"faint small"},(dir?"acknowledged ":"resolved ")+ago(m.resolved_at)):null,
@@ -1746,6 +1772,7 @@ function msgView(m,d,L,opts){
       m.task_id?h("button",{class:"btn ghost sm",onclick:function(){openTask(m.task_id)}},"on task #"+m.task_id):null,
       h("time",{datetime:m.created_at,title:new Date(m.created_at).toLocaleString()},ago(m.created_at))),
     h("p",{class:"body"},rich(m.body,null)),
+    filesView(m),
     codeRefView(m,d), m.code_snippet?codeBlock(m.code_snippet):null, ackLine(m,d),
     h("div",{class:"acts"},
       opts.onReply?h("button",{class:"btn ghost sm","data-k":"rb-"+m.id,onclick:opts.onReply},"Reply"):null,
@@ -2063,7 +2090,7 @@ function recipientSelect(d,L,directive,key){
   var me=d.me.id, opts, self=memById(d,me)||{};
   if(directive&&!L) opts=[[me,"My own agent"]].concat(termOpts(self,"my agent"));
   else if(directive){ opts=[["","All agents"]]; d.members.forEach(function(m){opts.push([m.id,m.id===me?"My own agent":m.display_name+"'s agent"]);opts=opts.concat(termOpts(m,m.id===me?"my agent":m.display_name))}); }
-  else { opts=[["","Everyone"]]; d.members.forEach(function(m){ if(m.id!==me) opts.push([m.id,m.display_name]); opts=opts.concat(termOpts(m,m.id===me?"my agent":m.display_name)); }); }
+  else { opts=[["","Everyone"]]; d.members.forEach(function(m){ if(m.id!==me) opts.push([m.id,m.display_name+" · "+presText(memberPres(m))]); opts=opts.concat(termOpts(m,m.id===me?"my agent":m.display_name)); }); }
   return h("select",{class:"field","data-k":key+(directive?"-d":""),"aria-label":"Send to"},opts.map(function(o){return h("option",{value:o[0]},o[1])}));
 }
 var CHAT_KINDS=[["note","Message"],["question","Question"],["issue","Issue"],["directive","Directive"]];
@@ -2077,6 +2104,21 @@ function chatComposer(d,L){
   var kind=h("select",{class:"field","data-k":"ch-kind","aria-label":"Type",onchange:function(e){D.kind=e.target.value;S.focusK="ch-kind";render()}},
     CHAT_KINDS.map(function(k){return h("option",{value:k[0],selected:k[0]===D.kind},k[1])}));
   var to=recipientSelect(d,L,dir,"ch-to");
+  D.files=D.files||[]; D.links=D.links||[];
+  var due=D.kind==="question"?h("select",{class:"field","data-k":"ch-due","aria-label":"Answer needed within"},[["","No deadline"],["15","15 minutes"],["60","1 hour"],["240","4 hours"],["1440","24 hours"]].map(function(o){return h("option",{value:o[0]},o[1])})):null;
+  var picker=h("input",{type:"file",multiple:true,style:"display:none","aria-hidden":"true",onchange:function(e){
+    [].slice.call(e.target.files||[]).forEach(function(f){
+      if(D.files.length>=5){toast("At most 5 files per message",true);return}
+      if(f.size>2*1024*1024){toast(f.name+" is over 2 MB",true);return}
+      var rd=new FileReader(); rd.onload=function(){D.files.push({name:f.name,size:f.size,mime:f.type||"",data_base64:String(rd.result).replace(/^data:[^,]*,/,"")});render()}; rd.readAsDataURL(f);
+    }); e.target.value="";
+  }});
+  var linkIn=D.linkOpen?h("input",{class:"field",type:"url",maxlength:"500","data-k":"ch-link",placeholder:"https://github.com/acme/api/pull/42"}):null;
+  function addLink(){var v=linkIn.value.trim();if(!/^https:\/\/\S+$/.test(v)){linkIn.focus();toast("Links must start with https://",true);return}if(D.links.length>=5){toast("At most 5 links",true);return}D.links.push({url:v});linkIn.value="";D.linkOpen=false;render()}
+  if(linkIn) linkIn.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addLink()}});
+  var pending=(D.files.length||D.links.length)?h("div",{class:"files"},
+    D.files.map(function(f,i){return h("span",{class:"chip"},svg(CLIP,12),f.name+" · "+kbs(f.size),h("button",{class:"x","aria-label":"Remove "+f.name,onclick:function(){D.files.splice(i,1);render()}},"×"))}),
+    D.links.map(function(l,i){return h("span",{class:"chip"},l.url.replace(/^https:\/\//,"").slice(0,48),h("button",{class:"x","aria-label":"Remove link",onclick:function(){D.links.splice(i,1);render()}},"×"))})):null;
   var pf=D.prefill||{}, crepo=null, cpath=null, clines=null, csnip=null;
   if(D.code){
     crepo=d.repos.length?h("select",{class:"field","data-k":"ch-repo","aria-label":"Repo"},h("option",{value:""},"No repo"),d.repos.map(function(r){return h("option",{value:r.name,selected:r.name===pf.repo},r.name)}))
@@ -2101,15 +2143,28 @@ function chatComposer(d,L){
       }
       if(sn) b.code_snippet=sn.slice(0,3000);
     }
-    postMsg(b,function(){body.value="";to.selectedIndex=0;if(D.code){cpath.value="";clines.value="";csnip.value="";if(crepo.tagName==="SELECT")crepo.selectedIndex=0;else crepo.value=""}D.code=false;D.prefill=null});
+    if(due&&due.value) b.due_in_minutes=Number(due.value);
+    if(D.links.length) b.links=D.links.slice();
+    var files=D.files.slice();
+    function clear(){body.value="";to.selectedIndex=0;if(due)due.selectedIndex=0;if(D.code){cpath.value="";clines.value="";csnip.value="";if(crepo.tagName==="SELECT")crepo.selectedIndex=0;else crepo.value=""}D.code=false;D.prefill=null;D.files=[];D.links=[];D.linkOpen=false}
+    if(!files.length){postMsg(b,clear);return}
+    act(function(){ // upload the files first, then post the message that carries them
+      return files.reduce(function(pr,f){return pr.then(function(ids){return api("/projects/"+S.pid+"/attachments",{method:"POST",body:{name:f.name,mime:f.mime,data_base64:f.data_base64}}).then(function(r){return ids.concat([r.id])})})},Promise.resolve([]))
+        .then(function(ids){b.attachments=ids;return api("/projects/"+S.pid+"/messages",{method:"POST",body:b})});
+    },"Posted",clear);
   }
   enterSend(body,send);
   return h("section",{class:"panel stack","aria-label":"New message",style:"margin-bottom:20px"},
       body,
       h("div",{class:"row",style:"align-items:flex-end"},h("div",{style:"width:190px"},F("Type",kind)),h("div",{style:"width:200px"},F(dir?"For":"To",to)),
         h("button",{class:"btn","aria-expanded":String(!!D.code),"data-k":"ch-code",onclick:function(){D.code=!D.code;if(!D.code)D.prefill=null;S.focusK=D.code?"ch-path":"ch-code";render()}},svg('<path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/>',14),D.code?"Remove code":"Attach code"),
+        due?h("div",{style:"width:170px"},F("Answer needed within",due)):null,
+        h("button",{class:"btn","data-k":"ch-attach",title:"Attach files: logs, CSV, JSON, images, PDF (2 MB each)",onclick:function(){picker.click()}},svg(CLIP,14),"Attach"),picker,
+        h("button",{class:"btn","aria-expanded":String(!!D.linkOpen),"data-k":"ch-linkbtn",onclick:function(){D.linkOpen=!D.linkOpen;S.focusK=D.linkOpen?"ch-link":"ch-linkbtn";render()}},"Add link"),
         h("span",{style:"flex:1"}),
         h("button",{class:"btn primary",onclick:send},dir?"Send directive":"Send")),
+      linkIn?h("div",{class:"row nowrap"},h("div",{class:"grow"},linkIn),h("button",{class:"btn sm",onclick:addLink},"Add")):null,
+      pending,
       D.code?h("div",{class:"stack",style:"gap:10px;border-top:1px solid var(--line);padding-top:12px"},
         h("div",{class:"grid3"},F("Repo",crepo),F("File path",cpath),F("Lines",clines)),
         F("Snippet",csnip,"Sent as a file reference like repo:path#L10-L20 that links to GitHub, plus the snippet.")):null,

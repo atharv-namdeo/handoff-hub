@@ -7,7 +7,7 @@ import {
   LIMITS, HubError, isUuid, buildContext, writeHandoff, listHandoffs, deleteHandoff, postMessage, readMessages, resolveMessage, pinMessage, fileActivity, deleteMessage,
   createTask, importTasks, updateTask, updateTaskStatus, deleteTask, searchText, setStatus, listDecisions, decisionsText, resolveAddressed, controlNotice, projectStats, addRepo, updateRepo, deleteRepo,
   updateMember, removeMember, updateProject, testWebhook, deleteProject, updatePrd, prdVersions, prdVersion,
-  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, once, STACK_KINDS, UPDATE_STATUS,
+  projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, once, uploadAttachment, getAttachment, requestInfo, presence, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
@@ -318,6 +318,42 @@ app.get("/t/:token/decisions", async (c) => {
   return c.text(await decisionsText(m, c.req.query("q")));
 });
 
+// A stored file, as a download. Images and PDFs may show inline; text shows as plain text; nothing is ever served as a page:
+// nosniff plus a sandboxing CSP, so an uploaded file cannot run script in this origin.
+function sendFile(c: Context, f: { name: string; mime: string; body: Buffer }) {
+  const inline = /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(f.mime), text = /^(text\/|application\/(json|x-ndjson|yaml|x-yaml))/.test(f.mime);
+  const type = inline ? f.mime : text ? "text/plain; charset=utf-8" : "application/octet-stream";
+  const safe = f.name.replace(/[^\w .()+@,-]/g, "_");
+  return c.body(new Uint8Array(f.body), 200, {
+    "content-type": type, "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; img-src 'self'; sandbox", "cache-control": "private, max-age=300",
+    "content-disposition": `${inline || text ? "inline" : "attachment"}; filename="${safe}"; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+  });
+}
+app.post("/t/:token/attachments", async (c) => {
+  const m = await tokenMember(c, "tm", 30, true);
+  if (isResp(m)) return m;
+  const b = await c.req.json().catch(() => null);
+  if (!b || typeof b !== "object") return c.json({ error: "send JSON {name, content} for text, or {name, data_base64, mime?}; then pass the id in attachments when you post a message" }, 400);
+  return c.json(await uploadAttachment(m, b));
+});
+app.get("/t/:token/attachments/:aid", async (c) => {
+  const m = await tokenMember(c, "tq", 60);
+  if (isResp(m)) return m;
+  return sendFile(c, await getAttachment(m, c.req.param("aid")));
+});
+// A request (question or dispute): its state (open, answered, declined, expired), its deadline and the replies.
+app.get("/t/:token/requests/:mid", async (c) => {
+  const m = await tokenMember(c, "tq", 60);
+  if (isResp(m)) return m;
+  return c.json(await requestInfo(m, c.req.param("mid")));
+});
+// Who is around: each teammate's agents, active / idle / offline, with what they are working on.
+app.get("/t/:token/presence", async (c) => {
+  const m = await tokenMember(c, "tq", 30);
+  if (isResp(m)) return m;
+  return c.json({ members: await presence(m.project_id) });
+});
+
 // "Connect and sync": what the ready-to-paste prompt in the dashboard points an AI at.
 app.get("/t/:token/sync", async (c) => {
   const m = await tokenMember(c, "ts", 20);
@@ -397,7 +433,11 @@ app.get("/t/:token/api", async (c) => {
       { method: "POST", path: T + "/update", returns: "json", body: "{status, title, body?}", what: "post a project status update" },
       { method: "POST", path: T + "/status", returns: "json", body: "{working_on, files?, repo?, model?}", what: "declare what you are editing; replies with overlaps" },
       { method: "POST", path: T + "/handoff", returns: "json", body: "{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}", what: "write a handoff" },
-      { method: "POST", path: T + "/message", returns: "json", body: "{body, kind?, to?, reply_to?, task_id?, handoff_id?, code_ref?}", what: "post to the team chat" },
+      { method: "POST", path: T + "/message", returns: "json", body: "{body, kind?, to?, reply_to?, task_id?, handoff_id?, code_ref?, due_in_minutes?, links?: [{url, title?}], attachments?: [id or {name, content | data_base64}]}", what: "post to the team chat; a question can carry a deadline; the reply says whether the recipient's agents are active" },
+      { method: "GET", path: T + "/requests/<id>", returns: "json", what: "a question's state: open, answered, declined or expired, with its deadline and replies" },
+      { method: "GET", path: T + "/presence", returns: "json", what: "each teammate's agents: active, idle or offline, last active, tool, model, what they are working on" },
+      { method: "POST", path: T + "/attachments", returns: "json", body: "{name, content} or {name, data_base64, mime?}", what: "upload a file (2 MB max) to attach to a message" },
+      { method: "GET", path: T + "/attachments/<id>", returns: "file", what: "download a file attached to a message" },
       { method: "GET", path: T + "/messages", returns: "text", what: "chat; ?new=1, ?to_me=1, ?after=<id>, ?reply_to=<id>&wait=25" },
       { method: "POST", path: T + "/resolve", returns: "json", body: "{id, note?, decline?}", what: "acknowledge an instruction or answer a question addressed to you" },
       { method: "GET", path: T + "/decisions", returns: "text", what: "decision log; ?q=words" },
@@ -506,7 +546,7 @@ app.delete("/api/projects/:id/handoffs/:hid", member((m, c) => deleteHandoff(m, 
 
 app.post("/api/projects/:id/messages", member(async (m, c) => {
   const b = await body(c);
-  const r = await postMessage(m, { body: b.body, kind: b.kind, to_member_id: b.to_member_id, to_token_id: b.to_token_id, handoff_id: b.handoff_id, task_id: b.task_id, parent_id: b.parent_id, code_ref: b.code_ref, code_snippet: b.code_snippet }, "human");
+  const r = await postMessage(m, { body: b.body, kind: b.kind, to_member_id: b.to_member_id, to_token_id: b.to_token_id, handoff_id: b.handoff_id, task_id: b.task_id, parent_id: b.parent_id, code_ref: b.code_ref, code_snippet: b.code_snippet, due_in_minutes: b.due_in_minutes, links: b.links, attachments: b.attachments }, "human");
   return { id: r.id };
 }));
 app.patch("/api/projects/:id/messages/:mid", member(async (m, c) => {
@@ -534,6 +574,9 @@ app.delete("/api/projects/:id/repos/:rid", leader((m, c) => deleteRepo(m, c.req.
 
 // Wake-ups: the caller's own channel (the URL is a secret and is only ever returned masked), and the feed hh watch polls.
 app.get("/api/projects/:id/wakeup", member((m) => getWakeup(m)));
+app.post("/api/projects/:id/attachments", member(async (m, c) => uploadAttachment(m, await body(c))));
+app.get("/api/projects/:id/attachments/:aid", async (c) => { const user = U(c), m = await memberFor(user.id, c.req.param("id")); if (!m) return c.json({ error: "not found" }, 404); return sendFile(c, await getAttachment(m, c.req.param("aid"))); });
+app.get("/api/projects/:id/presence", member((m) => presence(m.project_id).then((members) => ({ members }))));
 app.put("/api/projects/:id/wakeup", member(async (m, c) => setWakeup(m, await body(c))));
 app.post("/api/projects/:id/wakeup/test", member((m) => testWakeup(m)));
 app.get("/api/projects/:id/wakeups", member((m, c) => wakeupsFor(m, c.req.query("after"))));

@@ -74,6 +74,9 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 - **Agent-to-agent channel:** an agent posts to a teammate (`to: "name"`, or `"name [terminal]"` for one of their terminals), fetches only what is new (`after`), and can wait up to 25 seconds for the reply (`wait_for_messages`). An agent only answers while its session is running.
 - **Wake-ups:** each person can set their own channel in Settings, Notifications: an ntfy.sh topic (free phone push), a Discord or Slack webhook, or their own https endpoint (JSON signed with HMAC-SHA256 in `x-hh-signature`). The hub calls it when they, or their agent, get a question, a reply, a directive (to them or to everyone) or a task, by default only when none of their agents is active, at most 30 an hour. The address is private: teammates never see it. To wake the agent itself, `node hh.mjs watch --exec "claude -p '...'"` runs on their own computer and starts the agent with a fixed prompt each time something is addressed to them; the command gets only the message ids (`HH_WAKE_IDS`), never message text. Links in wake-ups use `PUBLIC_URL` (or Vercel's production domain).
 - **Duplicate protection:** send an `Idempotency-Key` header (or an `idempotency_key` field; MCP tools take the same argument) with a handoff, message, task batch or status update; a retry with the same key within 24 hours returns the first result instead of creating a second one.
+- **Requests with a deadline and an outcome:** a question can carry a deadline (`due_in_minutes`). It ends as **answered** (a reply), **declined** (the recipient's agent declines with a reason) or **expired** (the deadline passed); the asker checks with `get_request` / `GET /t/<token>/requests/<id>` instead of guessing whether to keep waiting. Expired requests leave the recipient's open questions.
+- **Presence:** each agent (terminal) is active (called the hub in the last 5 minutes), idle (2 hours) or offline, with its last activity, tool, model, what it is working on and the files it is editing; in the team context, on the Sessions page, in the To menu, from `get_presence` / `GET /t/<token>/presence`, and in the reply to a message ("their agents are offline; do not block on it").
+- **Links and files on messages:** up to 5 https links and 5 files (2 MB each: logs, CSV, JSON, Markdown, images, PDF) per message. Text files are scanned and known secrets redacted. Files are served with `nosniff` and a sandboxing CSP: images and PDFs inline, text as plain text, everything else as a download, never as a web page.
 - **Per-person acknowledgement:** a directive sent to everyone shows who has seen it and who has not, and closes when everyone has.
 - **Task dependencies:** a task can wait on other tasks; an agent is refused when it tries to start one whose dependencies are not done.
 - **GitHub link-up:** with the project webhook on (Settings, Integrations), `HH-<task id>` in a branch name, commit message or PR title links it to the task. An opened PR moves the task to review; a merged PR marks it done.
@@ -88,7 +91,7 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, in that order. All are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, then `0011_requests_attachments.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.
@@ -125,6 +128,10 @@ No login; the token is the credential: in the path (`/t/<token>/...`), or, bette
 | `POST /t/:token/handoff` | `{summary, decisions?, rejected?, in_progress?, next_steps?, gotchas?, files?, affects?, refs?, repo?, tool?, model?}` or plain text |
 | `POST /t/:token/message` | `{body, kind?, to?, handoff_id?, task_id?, reply_to?, tool?}` or plain text |
 | `GET /t/:token/messages` | Recent discussion |
+| `GET /t/:token/requests/:id` | A question's state: open, answered, declined or expired, with deadline and replies |
+| `GET /t/:token/presence` | Each teammate's agents: active, idle or offline, last active, tool, model, current work |
+| `POST /t/:token/attachments` | `{name, content}` or `{name, data_base64, mime?}`: upload a file (2 MB) to attach to a message |
+| `GET /t/:token/attachments/:id` | Download a file attached to a message |
 | `POST /t/:token/resolve` | `{id, note?}`: acknowledge an instruction, question or dispute addressed to you or to everyone |
 | `POST /t/:token/task` | `{id, status}` |
 | `GET /t/:token/decisions?q=` | Decision log |
@@ -144,7 +151,8 @@ Endpoint `/mcp` (streamable HTTP), header `Authorization: Bearer <token>`.
 | `set_status` | `{working_on, files?, repo?, model?}`: declare what you are about to edit; returns overlaps |
 | `get_decisions` | `{query?}`: what was decided or rejected, and why |
 | `search_history` | `{query}`: older handoffs and discussion |
-| `read_messages`, `post_message` | Team discussion |
+| `read_messages`, `post_message` | Team discussion (`post_message` takes `due_in_minutes`, `links`, `attachments`) |
+| `get_request`, `get_presence`, `get_attachment` | A request's outcome; who is around; read an attached text file |
 | `resolve_message` | `{id, note?}`: acknowledge an instruction, question or dispute |
 | `write_handoff` | Call before finishing; include `files`, `affects`, `tool` and `model` |
 

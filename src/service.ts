@@ -306,7 +306,7 @@ async function wake(m: Member, targets: { memberId: string; event: WakeEvent; ti
  *  to them or to everyone (including ones they typed for their own AI), newest last. */
 export async function wakeupsFor(m: Member, after: unknown) {
   const a = Math.max(0, Number(after) || 0);
-  const rows = check(await sb.from("messages").select(M_COLS).eq("project_id", m.project_id).gt("id", a).order("id", { ascending: true }).limit(200)) as any[];
+  const rows = check(await sb.from("messages").select(await msgCols()).eq("project_id", m.project_id).gt("id", a).order("id", { ascending: true }).limit(200)) as any[];
   const nm = names(await listMembers(m.project_id));
   const mine = rows.filter((x) => !x.resolved_at && (
     (x.to_member_id === m.id && (x.member_id !== m.id || x.kind === "directive")) ||
@@ -314,6 +314,128 @@ export async function wakeupsFor(m: Member, after: unknown) {
   const last = rows.length ? rows[rows.length - 1].id : a;
   return { last_id: last, items: mine.map((x) => ({ id: x.id, kind: x.kind, from: nm.get(x.member_id) ?? FORMER, via: x.via, to_terminal: x.to_token_id ? true : false, task_id: x.task_id, body: clip(x.body, 500), created_at: x.created_at })) };
 }
+
+// ---- v0.17: requests with a deadline, presence, links and attachments ----
+/** Message columns, plus due_at / outcome / links once migration 0011 has run (checked at most once a minute). */
+let v11 = { ok: false, at: 0 };
+async function hasV11() {
+  if (Date.now() - v11.at > 60_000) { const r = await sb.from("messages").select("due_at").limit(1); v11 = { ok: !r.error, at: Date.now() }; }
+  return v11.ok;
+}
+async function msgCols() { return (await hasV11()) ? M_COLS + ", due_at, outcome, links" : M_COLS; }
+const needV11 = async (what: string) => { if (!(await hasV11())) throw bad(`${what} need database migration 0011_requests_attachments.sql; ask whoever runs this hub to run it`); };
+
+/** A request's state: answered or declined (stored), expired (deadline passed with no answer), else open. */
+export function requestStatus(x: { kind?: string; resolved_at?: string | null; outcome?: string | null; due_at?: string | null }): "open" | "answered" | "declined" | "expired" | null {
+  if (!["question", "dispute"].includes(x.kind ?? "")) return null;
+  if (x.outcome === "answered" || x.outcome === "declined") return x.outcome;
+  if (x.resolved_at) return "answered";
+  if (x.due_at && Date.parse(x.due_at) < Date.now()) return "expired";
+  return "open";
+}
+function dueOfInput(input: { due_in_minutes?: unknown; due_at?: unknown }): string | null {
+  if (given(input.due_in_minutes)) {
+    const n = Number(input.due_in_minutes);
+    if (!Number.isFinite(n) || n < 1 || n > 7 * 24 * 60) throw bad("due_in_minutes must be between 1 and 10080 (7 days)");
+    return new Date(Date.now() + Math.round(n) * 60_000).toISOString();
+  }
+  if (given(input.due_at)) {
+    const t = Date.parse(String(input.due_at));
+    if (!Number.isFinite(t) || t < Date.now() - 60_000 || t > Date.now() + 7 * 24 * 3600_000) throw bad("due_at must be an ISO time within the next 7 days");
+    return new Date(t).toISOString();
+  }
+  return null;
+}
+function linksOf(v: unknown, c: ReturnType<typeof cleaner>): { url: string; title: string }[] {
+  if (v == null || v === "") return [];
+  const list = Array.isArray(v) ? v : [v];
+  if (list.length > 5) throw bad("at most 5 links per message");
+  return list.map((x) => {
+    const url = typeof x === "string" ? x.trim() : typeof (x as any)?.url === "string" ? (x as any).url.trim() : "";
+    let u: URL; try { u = new URL(url); } catch { throw bad(`not a link: ${oneLine(url, 80)}`); }
+    if (u.protocol !== "https:" || u.username || u.password || url.length > 500) throw bad(`links must be https:// without credentials: ${oneLine(url, 80)}`);
+    const title = typeof x === "object" && x ? c.line((x as any).title, 100) : "";
+    return { url: u.href, title };
+  });
+}
+
+// Presence: one entry per connected terminal (agent), from its last call to the hub.
+export type PresenceStatus = "active" | "idle" | "offline";
+export const presenceOf = (iso: string | null | undefined): PresenceStatus => !iso ? "offline" : Date.now() - Date.parse(iso) < 5 * 60_000 ? "active" : Date.now() - Date.parse(iso) < 2 * 3600_000 ? "idle" : "offline";
+export async function presence(projectId: string) {
+  const members = await listMembers(projectId);
+  const toks = members.length ? check(await sb.from("api_tokens").select("id, member_id, label, last_used_at, last_tool, last_model, working_on, working_files, working_repo")
+    .in("member_id", members.map((x) => x.id)).is("revoked_at", null)) as any[] : [];
+  let alerts = new Set<string>();
+  const w = await sb.from("member_wakeups").select("member_id").in("member_id", members.map((x) => x.id));
+  if (!w.error) alerts = new Set((w.data as any[]).map((x) => x.member_id as string));
+  return members.map((x) => {
+    const agents = toks.filter((t) => t.member_id === x.id).map((t) => ({
+      terminal: t.label as string, status: presenceOf(t.last_used_at), last_active: (t.last_used_at as string) ?? null, tool: t.last_tool ?? null, model: t.last_model ?? null,
+      working_on: t.working_on ?? null, files: String(t.working_files ?? "").split("\n").map((s: string) => s.trim()).filter(Boolean).slice(0, 10), repo: t.working_repo ?? null,
+    })).sort((a, b) => Date.parse(b.last_active ?? "0") - Date.parse(a.last_active ?? "0"));
+    const best = agents[0]?.status ?? "offline";
+    return { member: x.display_name, member_id: x.id, role: x.role, status: best as PresenceStatus, last_active: agents[0]?.last_active ?? null, away_alerts: alerts.has(x.id), agents };
+  });
+}
+const presenceLine = (p: { status: string; last_active: string | null }) => p.status === "active" ? `active ${ago(p.last_active)}` : p.last_active ? `${p.status}, last active ${ago(p.last_active)}` : "no agent connected";
+
+/** What the asker needs to know about a request: its state, the answers, and why it was declined. */
+export async function requestInfo(m: Member, id: unknown) {
+  const rid = toId(id);
+  const cols = await msgCols();
+  const row = rid && check(await sb.from("messages").select(cols).eq("id", rid).eq("project_id", m.project_id).maybeSingle()) as any;
+  if (!row) throw gone("message");
+  const kids = check(await sb.from("messages").select(cols).eq("project_id", m.project_id).eq("parent_id", row.id).order("id", { ascending: true }).limit(20)) as any[];
+  const nm = names(await listMembers(m.project_id));
+  const status = requestStatus(row);
+  const declined = kids.find((k) => /^Declined: /.test(k.body));
+  return { id: row.id, kind: row.kind, status: status ?? (row.resolved_at ? "resolved" : "open"), asked_by: nm.get(row.member_id) ?? FORMER, to: row.to_member_id ? nm.get(row.to_member_id) ?? FORMER : null,
+    body: row.body, due_at: row.due_at ?? null, created_at: row.created_at,
+    ...(status === "declined" && declined ? { decline_reason: declined.body.replace(/^Declined: /, "") } : {}),
+    replies: kids.map((k) => ({ id: k.id, from: nm.get(k.member_id) ?? FORMER, via: k.via, kind: k.kind, body: k.body, created_at: k.created_at })) };
+}
+
+// Attachments: small files on messages, stored as base64, served as downloads (images and PDFs inline), never as HTML.
+const ATTACH_MAX = 2 * 1024 * 1024, ATTACH_PER_PROJECT = 500;
+const TEXTY = /^(text\/(plain|markdown|csv|x-log)|application\/(json|x-ndjson|yaml|x-yaml))$/;
+const SAFE_MIME = /^(image\/(png|jpeg|gif|webp)|application\/pdf|text\/(plain|markdown|csv|x-log)|application\/(json|x-ndjson|yaml|x-yaml|zip|octet-stream))$/;
+const EXT_MIME: Record<string, string> = { txt: "text/plain", log: "text/x-log", md: "text/markdown", csv: "text/csv", json: "application/json", ndjson: "application/x-ndjson", yaml: "application/yaml", yml: "application/yaml",
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf", zip: "application/zip" };
+export async function uploadAttachment(m: Member, b: { name?: unknown; mime?: unknown; data_base64?: unknown; content?: unknown }) {
+  await needV11("files");
+  const name = oneLine(String(b.name ?? "").split(/[\\/]/).pop(), 120).replace(/[^\w .()+@,-]/g, "_");
+  if (!name) throw bad("name required, e.g. build.log");
+  const ext = (name.split(".").pop() ?? "").toLowerCase();
+  let mime = typeof b.mime === "string" && SAFE_MIME.test(b.mime.toLowerCase()) ? b.mime.toLowerCase() : EXT_MIME[ext] ?? "application/octet-stream";
+  let buf: Buffer;
+  if (typeof b.content === "string") { buf = Buffer.from(b.content, "utf8"); if (mime === "application/octet-stream") mime = "text/plain"; }
+  else if (typeof b.data_base64 === "string") buf = Buffer.from(b.data_base64.replace(/^data:[^,]*,/, ""), "base64");
+  else throw bad("send the file as data_base64 (or content for text)");
+  if (!buf.length) throw bad("the file is empty");
+  if (buf.length > ATTACH_MAX) throw bad("files are limited to 2 MB");
+  let redactions = 0;
+  if (TEXTY.test(mime)) { const s = scrub(buf.toString("utf8")); redactions = s.count; buf = Buffer.from(s.text, "utf8"); }
+  if (await countOf(sb.from("attachments").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= ATTACH_PER_PROJECT)
+    throw deny(`limit: ${ATTACH_PER_PROJECT} files per project; delete old messages with files`);
+  const row = check(await sb.from("attachments").insert({ project_id: m.project_id, member_id: m.id, name, mime, size: buf.length, data: buf.toString("base64"), redactions }).select("id").single()) as any;
+  return { id: row.id as string, name, mime, size: buf.length, redactions };
+}
+/** The file, for download. Any member of the project (or their agent) may read it. */
+export async function getAttachment(m: Member, id: unknown) {
+  if (!isUuid(id)) throw gone("file");
+  const r = check(await sb.from("attachments").select("name, mime, size, data").eq("id", id).eq("project_id", m.project_id).maybeSingle()) as any;
+  if (!r) throw gone("file");
+  return { name: r.name as string, mime: r.mime as string, body: Buffer.from(r.data as string, "base64") };
+}
+/** Adds attachment metadata (no data) to each message. */
+async function withAttachments<T extends { id: number }>(rows: T[]): Promise<(T & { attachments?: { id: string; name: string; mime: string; size: number }[] })[]> {
+  if (!rows.length || !(await hasV11())) return rows;
+  const at = check(await sb.from("attachments").select("id, message_id, name, mime, size").in("message_id", rows.map((x) => x.id))) as any[];
+  if (!at.length) return rows;
+  return rows.map((x) => { const a = at.filter((f) => f.message_id === x.id).map(({ message_id: _m, ...f }) => f); return a.length ? { ...x, attachments: a } : x; });
+}
+const kb = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 
 // ---- duplicate protection ----
 const IDEM_RE = /^[A-Za-z0-9_.:-]{8,100}$/;
@@ -488,6 +610,10 @@ export type MessageInput = {
   handoff_id?: unknown; task_id?: unknown; parent_id?: unknown; reply_to?: unknown; tool?: unknown;
   /** A pointer into the code: "repo:path/to/file.ts#L10-L20" (repo and lines optional), plus an optional pasted excerpt. */
   code_ref?: unknown; code_snippet?: unknown;
+  /** A question with a deadline: answer needed within this many minutes (or by due_at, an ISO time). */
+  due_in_minutes?: unknown; due_at?: unknown;
+  /** Up to 5 https links ({url, title?} or plain strings), and up to 5 files: ids from an upload, or inline {name, content | data_base64, mime?}. */
+  links?: unknown; attachments?: unknown;
 };
 export type Message = {
   id: number; kind: string; body: string; member_id: string | null; member_name: string; to_member_id: string | null; to_name: string | null;
@@ -506,7 +632,8 @@ const given = (v: unknown) => v !== undefined && v !== null && v !== "";
 /** Shared by POST /api/.../messages (via 'human'), POST /t/:token/message and MCP post_message (via 'ai').
  *  Every referenced id must belong to the sender's project, otherwise the call is rejected.
  *  An `answer` that replies to an open question marks that question resolved. */
-export async function postMessage(m: Member, input: MessageInput, via: Via = "ai"): Promise<{ id: number; redactions: number }> {
+export type Recipient = { name: string; status: PresenceStatus; last_active: string | null; away_alerts: boolean; note: string };
+export async function postMessage(m: Member, input: MessageInput, via: Via = "ai"): Promise<{ id: number; redactions: number; recipient?: Recipient; due_at?: string; attachments?: { id: string; name: string; size: number; redactions: number }[] }> {
   const pid = m.project_id;
   const c = cleaner();
   const body = c.text(input.body, LIMITS.messageBody);
@@ -585,11 +712,30 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
 
   if (await countOf(sb.from("messages").select("id", { count: "exact", head: true }).eq("project_id", pid)) >= LIMITS.messagesPerProject)
     throw deny("message limit reached for this project; delete old discussion");
+  // v0.17 extras: a deadline on a question, links, files (need migration 0011).
+  const dueAt = dueOfInput(input);
+  if (dueAt && !["question", "dispute"].includes(kind)) throw bad("a deadline only goes on a question (kind question) or a dispute");
+  const links = linksOf(input.links, c);
+  const files = input.attachments == null || input.attachments === "" ? [] : Array.isArray(input.attachments) ? input.attachments : [input.attachments];
+  if (files.length > 5) throw bad("at most 5 files per message");
+  if (dueAt || links.length || files.length) await needV11(dueAt ? "deadlines" : links.length ? "links" : "files");
+  const ids: string[] = [], up: { id: string; name: string; size: number; redactions: number }[] = [];
+  for (const f of files) {
+    if (typeof f === "string") { if (!isUuid(f)) throw bad("attachments: an id from an upload, or {name, content | data_base64}"); ids.push(f); continue; }
+    const r = await uploadAttachment(m, f as any); ids.push(r.id); up.push({ id: r.id, name: r.name, size: r.size, redactions: r.redactions });
+  }
+  if (ids.length) {
+    const mine = check(await sb.from("attachments").select("id, name, size, redactions").eq("project_id", pid).eq("member_id", m.id).is("message_id", null).in("id", ids)) as any[];
+    if (mine.length !== new Set(ids).size) throw bad("attachments: each id must be a file you uploaded to this project and not yet attached");
+    for (const r of mine) if (!up.some((u) => u.id === r.id)) up.push({ id: r.id, name: r.name, size: r.size, redactions: r.redactions });
+  }
   const saved = check(await sb.from("messages").insert({
     project_id: pid, member_id: m.id, kind, body, to_member_id: to, to_token_id: to ? toToken : null, from_token_id: m.token_id ?? null, handoff_id: handoffId, task_id: taskId, parent_id: parent?.id ?? null, via, tool, code_ref: codeRef, code_snippet: codeSnippet,
+    ...(dueAt ? { due_at: dueAt } : {}), ...(links.length ? { links } : {}),
   }).select("id").single()) as { id: number };
+  if (ids.length) check(await sb.from("attachments").update({ message_id: saved.id }).eq("project_id", pid).in("id", ids));
   if (kind === "answer" && parent?.kind === "question" && !parent.resolved_at)
-    await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", parent.id).eq("project_id", pid);
+    await sb.from("messages").update({ resolved_at: new Date().toISOString(), ...((await hasV11()) ? { outcome: "answered" } : {}) }).eq("id", parent.id).eq("project_id", pid);
   await touchTool(m, tool);
   const verb = ({ note: "posted a note", question: "asked", answer: "answered", dispute: "disputed", verify: "verified", directive: "sent a directive", issue: "raised an issue" } as Record<string, string>)[kind];
   const about = [handoffId ? `handoff #${handoffId}` : "", taskId ? `task #${taskId}` : "", parent ? `message #${parent.id}` : ""].filter(Boolean).join(", ");
@@ -600,11 +746,18 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   const data = { message_id: saved.id, kind, task_id: taskId };
   if (to) await wake(m, [{ memberId: to, event: kind === "directive" ? "instructions" : "direct", title: `${who} ${what}`, text: clip(body, 300), data }]);
   else if (kind === "directive") await wake(m, (await listMembers(pid)).map((x) => ({ memberId: x.id, event: "instructions" as const, title: `${who} sent a directive to everyone`, text: clip(body, 300), data })));
-  return { id: saved.id, redactions: c.count };
+  let recipient: Recipient | undefined;
+  if (to && to !== m.id) {
+    const p = (await presence(pid)).find((x) => x.member_id === to);
+    if (p) recipient = { name: p.member, status: p.status, last_active: p.last_active, away_alerts: p.away_alerts,
+      note: p.status === "active" ? `${p.member}'s agent is active now; a reply may come soon.`
+        : `${p.member}'s agents are ${p.status}${p.last_active ? ` (last active ${ago(p.last_active)})` : ""}; ${p.away_alerts ? "they were alerted and may reply later" : "they have no away alerts, so expect a reply only when they next start a session"}. Do not block on it.` };
+  }
+  return { id: saved.id, redactions: c.count, ...(recipient ? { recipient } : {}), ...(dueAt ? { due_at: dueAt } : {}), ...(up.length ? { attachments: up } : {}) };
 }
 
 export async function listMessages(projectId: string, o: { limit?: unknown } = {}, nameMap?: Map<string, string>): Promise<Message[]> {
-  const rows = check(await sb.from("messages").select(M_COLS).eq("project_id", projectId)
+  const rows = check(await sb.from("messages").select(await msgCols()).eq("project_id", projectId)
     .order("id", { ascending: false }).limit(Math.min(toId(o.limit) ?? 100, 200))) as any[];
   const nm = nameMap ?? names(await listMembers(projectId));
   return addTerminals(rows.map((r) => withNames(r, nm)));
@@ -612,21 +765,28 @@ export async function listMessages(projectId: string, o: { limit?: unknown } = {
 /** Fills to_terminal (the label of the addressed terminal) on the few messages that name one. */
 async function addTerminals<T extends Message>(msgs: T[]): Promise<T[]> {
   const ids = [...new Set(msgs.map((x) => x.to_token_id).filter(Boolean) as string[])];
-  if (!ids.length) return msgs;
-  const lb = new Map((check(await sb.from("api_tokens").select("id, label").in("id", ids)) as any[]).map((r) => [r.id as string, r.label as string]));
-  for (const x of msgs) if (x.to_token_id) x.to_terminal = lb.get(x.to_token_id) ?? null;
-  return msgs;
+  if (ids.length) {
+    const lb = new Map((check(await sb.from("api_tokens").select("id, label").in("id", ids)) as any[]).map((r) => [r.id as string, r.label as string]));
+    for (const x of msgs) if (x.to_token_id) x.to_terminal = lb.get(x.to_token_id) ?? null;
+  }
+  return withAttachments(msgs) as Promise<T[]>; // file names and sizes, never their content
 }
 /** False when a message names one terminal and the caller is a different terminal of the same person. */
 const forTerminal = (x: { to_token_id?: string | null }, m: Member) => !x.to_token_id || !m.token_id || x.to_token_id === m.token_id;
 const withNames = (r: any, nm: Map<string, string>): Message =>
   ({ ...r, member_name: (r.member_id && nm.get(r.member_id)) || FORMER, to_name: r.to_member_id ? nm.get(r.to_member_id) ?? null : null });
 
+/** "in 25 min" / "in 3 h" / "overdue" for a deadline. */
+function until(iso: string) { const d = Date.parse(iso) - Date.now(); if (d <= 0) return "now (overdue)"; const mn = Math.round(d / 60_000); return mn < 90 ? `within ${mn} min` : `within ${Math.round(mn / 60)} h`; }
 export function renderMessage(x: Message, max = 4000) {
   const re = [x.parent_id ? `reply to #${x.parent_id}` : "", x.task_id ? `task #${x.task_id}` : "", x.handoff_id ? `handoff #${x.handoff_id}` : ""].filter(Boolean).join(", ");
-  const open = OPEN_KINDS.includes(x.kind) && !x.resolved_at ? " OPEN" : "";
+  const y = x as Message & { due_at?: string | null; outcome?: string | null; links?: { url: string; title: string }[]; attachments?: { id: string; name: string; size: number }[] };
+  const st = requestStatus(y);
+  const open = st ? (st === "open" ? ` OPEN${y.due_at ? `, answer needed ${until(y.due_at)}` : ""}` : ` ${st.toUpperCase()}`) : OPEN_KINDS.includes(x.kind) && !x.resolved_at ? " OPEN" : "";
   const code = x.code_ref ? ` [code: ${x.code_ref}]` : "";
-  const snip = x.code_snippet ? `\n  excerpt: ${clip(x.code_snippet, Math.min(max, 800))}` : "";
+  const snip = (x.code_snippet ? `\n  excerpt: ${clip(x.code_snippet, Math.min(max, 800))}` : "")
+    + (y.links?.length ? `\n  links: ${y.links.map((l) => l.title ? `${l.title} <${l.url}>` : l.url).join(", ")}` : "")
+    + (y.attachments?.length ? `\n  files: ${y.attachments.map((f) => `${f.name} (${kb(f.size)}): GET /t/_/attachments/${f.id}`).join(", ")}` : "");
   return `- #${x.id} [${x.kind}${open}${x.pinned ? " PINNED" : ""}] ${x.member_name}${x.via === "human" ? " (person)" : " (AI)"}${x.to_name ? ` -> ${x.to_name}${x.to_terminal ? ` [${x.to_terminal}]` : ""}` : ""}${re ? ` (${re})` : ""}${code}, ${ago(x.created_at)}: ${clip(x.body, max)}${snip}`;
 }
 
@@ -637,7 +797,7 @@ const MAX_WAIT_S = 25;
 /** Messages newer than `after`, oldest first, never the caller's own. replyTo keeps only replies to that message;
  *  toMe keeps only what is addressed to this person (and, when it names a terminal, to this terminal). */
 async function messagesAfter(m: Member, after: number, o: { toMe: boolean; replyTo: number | null }, limit: number): Promise<Message[]> {
-  let q = sb.from("messages").select(M_COLS).eq("project_id", m.project_id).gt("id", after);
+  let q = sb.from("messages").select(await msgCols()).eq("project_id", m.project_id).gt("id", after);
   if (o.replyTo) q = q.eq("parent_id", o.replyTo);
   else if (o.toMe) q = q.eq("to_member_id", m.id);
   const rows = (check(await q.order("id", { ascending: true }).limit(limit)) as any[])
@@ -694,7 +854,7 @@ export async function readMessages(m: Member, o: ReadOpts | unknown = {}): Promi
 export async function resolveMessage(m: Member, messageId: unknown, resolved: unknown) {
   const id = toId(messageId);
   if (!id || typeof resolved !== "boolean") throw bad("send {resolved: true|false}");
-  const r = check(await sb.from("messages").update({ resolved_at: resolved ? new Date().toISOString() : null })
+  const r = check(await sb.from("messages").update({ resolved_at: resolved ? new Date().toISOString() : null, ...((await hasV11()) ? { outcome: resolved ? "answered" : null } : {}) })
     .eq("id", id).eq("project_id", m.project_id).select("id")) as any[];
   if (!r.length) throw gone("message");
   return { ok: true };
@@ -723,15 +883,17 @@ export async function resolveAddressed(m: Member, messageId: unknown, note?: unk
   if (row.to_member_id && row.to_member_id !== m.id) throw deny("that item is addressed to someone else");
   const declined = truthy(decline), text = typeof note === "string" ? note.trim() : "";
   if (declined && !text) throw bad("say why in note when you decline");
-  if (declined && row.kind !== "directive") throw bad("only an instruction can be declined; answer a question with a message instead");
+  if (declined && !["directive", "question", "dispute"].includes(row.kind)) throw bad("only a directive, question or dispute can be declined");
+  if (declined && row.member_id === m.id) throw bad("you cannot decline your own request; resolve it instead");
   if (row.kind === "directive" && !row.to_member_id) {
     if (!row.resolved_at) await recordAck(m, row, text || null, declined);
     if (declined) await logEvent(m.project_id, m.id, "message", `message:${row.id}`, `declined directive #${row.id}: ${clip(text, 180)}`, { notify: true, actor: m.display_name });
     return { ok: true, id: row.id, note_id: null, acknowledged: true, declined };
   }
   let noteId: number | null = null;
-  if (text) noteId = (await postMessage(m, { body: declined ? `Declined: ${text}` : text, kind: declined ? "dispute" : "answer", parent_id: row.id }, "ai")).id;
-  if (!row.resolved_at) check(await sb.from("messages").update({ resolved_at: new Date().toISOString() }).eq("id", row.id).eq("project_id", m.project_id));
+  if (text) noteId = (await postMessage(m, { body: declined ? `Declined: ${text}` : text, kind: declined ? (row.kind === "directive" ? "dispute" : "note") : "answer", parent_id: row.id }, "ai")).id; // a declined directive stays open for its sender
+  const outcome = ["question", "dispute"].includes(row.kind) && (await hasV11()) ? { outcome: declined ? "declined" : "answered" } : {};
+  check(await sb.from("messages").update({ resolved_at: row.resolved_at ?? new Date().toISOString(), ...outcome }).eq("id", row.id).eq("project_id", m.project_id));
   return { ok: true, id: row.id, note_id: noteId, declined };
 }
 
@@ -1016,7 +1178,7 @@ export async function myTasksText(m: Member): Promise<string> {
 export async function searchHistory(projectId: string, query: unknown, limit = 8): Promise<{ words: string[]; handoffs: Handoff[]; messages: Message[] }> {
   const words = sanitizeQuery(query);
   if (!words.length) return { words, handoffs: [], messages: [] };
-  let mq: any = sb.from("messages").select(M_COLS).eq("project_id", projectId);
+  let mq: any = sb.from("messages").select(await msgCols()).eq("project_id", projectId);
   for (const w of words) mq = mq.ilike("body", `%${w}%`);
   const [nm, hs, ms] = await Promise.all([
     listMembers(projectId).then(names),
@@ -1522,7 +1684,7 @@ export async function projectSnapshot(m: Member) {
   const nm = names(members);
   const [tasks, handoffs, repos, messages, pinnedRows, tokenRows, events, updates] = await Promise.all([
     listTasks(pid, nm), listHandoffs(pid, { limit: 50 }, nm), listRepos(pid), listMessages(pid, { limit: 100 }, nm),
-    sb.from("messages").select(M_COLS).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => check(r) as any[]),
+    sb.from("messages").select(await msgCols()).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => withAttachments(check(r) as any[])),
     sb.from("api_tokens").select("id, member_id, label, last_used_at, last_tool, last_model, working_on, working_files, working_repo, working_since, expires_at").in("member_id", members.map((x) => x.id)).is("revoked_at", null).order("created_at").then((r) => check(r) as any[]),
     sb.from("events").select(E_COLS).eq("project_id", pid).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
     listUpdates(pid, nm),
@@ -1650,7 +1812,7 @@ export async function exportMarkdown(m: Member): Promise<{ name: string; markdow
   const [p, members] = await Promise.all([getProject(pid), listMembers(pid)]);
   const nm = names(members);
   const [tasks, repos, hs, ms] = await Promise.all([
-    listTasks(pid, nm), listRepos(pid), allRows("handoffs", pid, "*", LIMITS.handoffsPerProject), allRows("messages", pid, M_COLS, LIMITS.messagesPerProject),
+    listTasks(pid, nm), listRepos(pid), allRows("handoffs", pid, "*", LIMITS.handoffsPerProject), allRows("messages", pid, await msgCols(), LIMITS.messagesPerProject),
   ]);
   const md = [
     `# ${p.name}`, `Exported ${new Date().toISOString()} from Handoff Hub. Plan v${p.prd_version}.`,
@@ -1687,18 +1849,21 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
   const nm = names(members);
   const [tasks, hs, recent, openRows, pinnedRows] = await Promise.all([
     listTasks(pid, nm), listHandoffs(pid, { limit: 12 }, nm), listMessages(pid, { limit: 40 }, nm),
-    sb.from("messages").select(M_COLS).eq("project_id", pid).in("kind", [...OPEN_KINDS, "directive"]).is("resolved_at", null)
-      .order("id", { ascending: false }).limit(60).then((r) => check(r) as any[]),
-    sb.from("messages").select(M_COLS).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => check(r) as any[]),
+    sb.from("messages").select(await msgCols()).eq("project_id", pid).in("kind", [...OPEN_KINDS, "directive"]).is("resolved_at", null)
+      .order("id", { ascending: false }).limit(60).then((r) => withAttachments(check(r) as any[])),
+    sb.from("messages").select(await msgCols()).eq("project_id", pid).eq("pinned", true).order("id", { ascending: false }).limit(LIMITS.pinsPerProject).then((r) => withAttachments(check(r) as any[])),
   ]);
   const pinned = pinnedRows.map((r) => withNames(r, nm));
+  const pres = await presence(pid).catch(() => [] as Awaited<ReturnType<typeof presence>>);
 
   const mine = tasks.filter((t) => t.assignee_id === m.id && t.status !== "done");
   const others = tasks.filter((t) => t.assignee_id !== m.id && t.status !== "done");
   const doneCount = tasks.length - mine.length - others.length;
   const OTHERS_MAX = opts.brief ? 10 : 40;
 
-  const openQs = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind !== "directive" && x.member_id !== m.id && (!x.to_member_id || x.to_member_id === m.id) && forTerminal(x, m)).slice(0, 8);
+  // Expired requests are left out (the asker has moved on); those with a deadline come first, soonest first.
+  const openQs = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind !== "directive" && x.member_id !== m.id && (!x.to_member_id || x.to_member_id === m.id) && forTerminal(x, m) && requestStatus(x as any) !== "expired")
+    .sort((a: any, b: any) => (a.due_at ? Date.parse(a.due_at) : Infinity) - (b.due_at ? Date.parse(b.due_at) : Infinity)).slice(0, 8);
   // Unlike questions, a directive I wrote myself still counts: that is the "note to my own AI" case.
   // Only instructions a signed-in person typed count; one an AI wrote (allowed before v0.12) is shown as discussion instead.
   const directivesAll = openRows.map((r) => withNames(r, nm)).filter((x) => x.kind === "directive" && x.via === "human" && (!x.to_member_id || x.to_member_id === m.id) && forTerminal(x, m));
@@ -1800,7 +1965,13 @@ export async function buildContext(m: Member, opts: { markRead?: boolean; origin
     others.length ? others.slice(0, OTHERS_MAX).map((x) => taskShort(x) + abandonedNote(x, members)).join("\n") + (others.length > OTHERS_MAX ? `\n(+${others.length - OTHERS_MAX} more)` : "") : "(none)",
     "", "## Team",
     ...(m.token_label ? [`You are this person's terminal "${clip(m.token_label, 40)}". They may run other AIs in other terminals at the same time; their handoffs and status appear under the same name.`] : []),
-    members.map((x) => `- ${x.display_name} (${x.role})${x.id === m.id ? " (you)" : ""}: ${x.working_on ? `working on "${x.working_on}"` : "no status"}; last seen ${ago(x.last_seen_at)}${x.last_tool ? ` via ${x.last_tool}` : ""}`).join("\n"),
+    members.map((x) => {
+      const p = pres.find((y) => y.member_id === x.id);
+      const agents = (p?.agents ?? []).map((a) => `  - agent "${clip(a.terminal, 40)}"${a.tool || a.model ? ` (${[a.tool, a.model].filter(Boolean).join(", ")})` : ""}: ${presenceLine(a)}${a.working_on ? `; working on "${clip(a.working_on, 120)}"` : ""}${a.files.length ? `; editing ${a.files.slice(0, 4).join(", ")}${a.repo ? ` in ${a.repo}` : ""}` : ""}`);
+      return `- ${x.display_name} (${x.role})${x.id === m.id ? " (you)" : ""}: ${x.working_on ? `working on "${x.working_on}"` : "no status"}; ${p ? (p.status === "active" ? "an agent is active now" : `agents ${p.status}${p.last_active ? `, last active ${ago(p.last_active)}` : ""}`) : `last seen ${ago(x.last_seen_at)}`}${p && p.status !== "active" ? (p.away_alerts ? "; away alerts on" : "; no away alerts") : ""}`
+        + (agents.length ? "\n" + agents.join("\n") : "");
+    }).join("\n"),
+    "(active: called the hub in the last 5 minutes; idle: in the last 2 hours; offline: longer. An offline teammate answers only when they start a session, so do not block on them.)",
     "", `## Being edited right now (${claims.length})`,
     claims.length ? claims.join("\n") : "(no teammate has claimed files)",
     ...(impacts.length ? ["", `## Changes that may require work from you (${impacts.length})`,
@@ -1907,7 +2078,7 @@ export async function digestMarkdown(projectId: string, hoursRaw?: unknown): Pro
     listTasks(projectId, nm),
     sb.from("handoffs").select("id, member_id, tool, model, repo, summary, created_at").eq("project_id", projectId).gte("created_at", since).order("id").limit(100).then((r) => check(r) as any[]),
     sb.from("events").select("text, member_id, created_at").eq("project_id", projectId).eq("type", "task_status").gte("created_at", since).order("id").limit(100).then((r) => check(r) as any[]),
-    sb.from("messages").select(M_COLS).eq("project_id", projectId).in("kind", [...OPEN_KINDS, "directive"]).is("resolved_at", null).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
+    sb.from("messages").select(await msgCols()).eq("project_id", projectId).in("kind", [...OPEN_KINDS, "directive"]).is("resolved_at", null).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
   ]);
   const open = openRows.map((r) => withNames(r, nm));
   const stuck = tasks.filter((t) => t.status === "blocked" || (t.status !== "done" && t.waiting_on?.length));
