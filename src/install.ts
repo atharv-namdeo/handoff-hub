@@ -381,8 +381,9 @@ __BLOCK__
   function Row([string]$Status, [string]$Name, [string]$Text) {
     $color = 'Green'
     if ($Status -eq 'FAIL') { $color = 'Red' } elseif ($Status -eq 'skip') { $color = 'Yellow' } elseif ($Status -eq 'would') { $color = 'Cyan' }
-    Write-Host ('  {0,-5} ' -f $Status) -ForegroundColor $color -NoNewline
-    Write-Host ('{0,-33} {1}' -f $Name, $Text)
+    # One write per line: two writes (status, then the rest) show up on separate lines when the output is captured.
+    $line = '  {0,-5} {1,-33} {2}' -f $Status, $Name, $Text
+    if ($Status -eq 'ok') { Write-Host $line } else { Write-Host $line -ForegroundColor $color }
   }
   function Has([string]$Name) {
     return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
