@@ -8,6 +8,25 @@ It works with Claude Code, Codex CLI, Antigravity, Gemini CLI, Cursor, VS Code C
 
 GitHub records what changed, per repo, after it is pushed. Handoff Hub records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two agents are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
 
+## Start without the dashboard
+
+Tell your terminal agent (Claude Code, Codex, ...) in the repo:
+
+```
+Set up Handoff Hub for this repository: read https://YOUR-HUB/start and follow it.
+```
+
+`/start` needs no token. The agent downloads the CLI and runs `node hh.mjs start "Project name" --tool claude-code` (with `--dry-run` first): it signs you in (it shows you a link and a code; you approve once in the browser), creates the project (or uses your only one), makes a link for itself without printing it, runs the installer in the folder and then follows `/t/_/sync` to share repos, overview and tasks. You can run the same command yourself.
+
+## Several agents at once
+
+```sh
+node hh.mjs crew --max 3 --dry-run     # plan: one agent per ready to-do task
+node hh.mjs crew --max 3               # or --tasks 12,14; --exec "codex exec {prompt}"
+```
+
+Each agent gets its own git worktree (`<repo>-crew-<task>`), branch (`HH-<task>-<slug>`) and link (`crew-<task>`), so each shows up separately on the hub. They run concurrently and their output is prefixed with their label. The prompt holds only the task number and the other agents' labels, never text a teammate typed. Every agent's context has a **Live now** section listing the other agents active in the last 5 minutes (teammates' and your own other terminals) with what they are on and the files they claimed, so they stay out of each other's files and message each other instead of guessing.
+
 ## Connect a repo (one line)
 
 Open the dashboard, pick the project, create a token, and copy the command it shows. Run it in the repo root:
@@ -44,6 +63,7 @@ Everything the dashboard does also works from a terminal, for a person (each age
 ```sh
 curl -fsSO https://YOUR-HUB/hh.mjs && node hh.mjs login   # shows a code; approve it in the browser once
 node hh.mjs create "My project" && node hh.mjs invite
+node hh.mjs connect --tool claude-code # connect this folder: makes a link and runs the installer (--personal, --dry-run; --print to only show it)
 node hh.mjs task add "Login API" --to maya --waits 3
 node hh.mjs instruct "Rebase on main first" --to maya --terminal cursor
 node hh.mjs freeze "demo at 3pm"     # agents see STOP, and installed repos refuse git push

@@ -877,6 +877,13 @@ function copy(text){
   (navigator.clipboard?navigator.clipboard.writeText(text):Promise.reject()).then(function(){toast("Copied")},function(){toast("Copy failed, select the text manually",true)});
 }
 function codeBlock(text){return h("div",{class:"code"},h("pre",null,text),h("button",{class:"btn",onclick:function(){copy(text)}},"Copy"));}
+function askAgentPanel(compact){
+  var p="Set up Handoff Hub for this repository: read "+location.origin+"/start and follow it.";
+  return h("div",{class:"panel stack",style:"gap:8px;max-width:640px"+(compact?"":";margin-top:18px")},
+    h("b",null,"Or skip the dashboard: ask your agent"),
+    h("p",{class:"mut",style:"margin:0"},"Paste this into Claude Code, Codex or any terminal agent in your repo. It signs you in (you approve one code here), creates the project and connects itself. No token to copy."),
+    codeBlock(p));
+}
 
 /* ---------- small shared helpers ---------- */
 function ls(k,v){
@@ -1323,7 +1330,8 @@ function newProjectView(){
     h("p",{class:"mut",style:"margin:6px 0 20px"},"A project is one shared workspace: repos, tasks, a discussion, a handoff log and a living brief for everyone you invite."),
     h("div",{class:"panel stack",style:"max-width:460px"},F("Project name",name),
       h("div",{class:"row"},h("button",{class:"btn primary",onclick:create},"Create project"),
-        h("button",{class:"btn ghost",onclick:function(){S.newProj=false;render()}},"Cancel"))));
+        h("button",{class:"btn ghost",onclick:function(){S.newProj=false;render()}},"Cancel"))),
+    askAgentPanel());
 }
 
 function homeView(){
@@ -1335,7 +1343,8 @@ function homeView(){
         h("b",{class:"ell"},p.name),h("span",{class:"faint small"},p.role==="leader"?"You lead this project":"Member"),
         h("span",{class:"popen"},"Open",svg(ICON.arrow,14)));
     }),h("button",{class:"pcard pnew",onclick:function(){S.newProj=true;render()}},h("span",{class:"pmark lg","aria-hidden":"true"},svg(ICON.plus,18)),h("b",null,"New project"),h("span",{class:"faint small"},"A shared space for your team and its agents"))):
-    h("div",{class:"empty",style:"margin-top:16px"},h("b",null,"No projects yet"),"Create one, or open an invite link a teammate sent you.",h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){S.newProj=true;render()}},"Create a project"))));
+    h("div",{class:"empty",style:"margin-top:16px"},h("b",null,"No projects yet"),"Create one, or open an invite link a teammate sent you.",h("div",{style:"margin-top:14px"},h("button",{class:"btn primary",onclick:function(){S.newProj=true;render()}},"Create a project"))),
+    (S.projects&&S.projects.length)?null:askAgentPanel());
 }
 
 function projectView(){
@@ -2787,6 +2796,10 @@ function connectTab(d){
       codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
       h("p",{class:"faint small",style:"margin:6px 0 10px"},"Then: node hh.mjs projects, use <id>, status, task add, instruct, freeze, digest, github connect. node hh.mjs help lists everything."),
       ukeysList()),
+    h("section",{"aria-label":"Several agents at once"},h("h2",{class:"sh",style:"margin-top:0"},"Several agents at once"),
+      h("p",{class:"mut",style:"margin:0 0 8px"},"Run one agent per ready task, all at the same time. Each works in its own git worktree and branch (HH-<task>-...), has its own identity on the hub, sees the others under Live now in its context, and messages them instead of guessing. Preview first:"),
+      codeBlock("node hh.mjs crew --max 3 --dry-run"),
+      h("p",{class:"faint small",style:"margin:6px 0 0"},"Then run it without --dry-run. Pick tasks with --tasks 12,14; use another agent with --exec \"codex exec {prompt}\". Agents in other terminals or on teammates' computers coordinate the same way.")),
     h("section",{"aria-label":"Your tokens"},h("h2",{class:"sh",style:"margin-top:0"},"Your tokens"),
       tokensList()),
     adv);

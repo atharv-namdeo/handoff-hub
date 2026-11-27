@@ -8,7 +8,7 @@ const SRC = String.raw`#!/usr/bin/env node
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync, spawn } from "node:child_process";
 
 const DEFAULT_ORIGIN = "__ORIGIN__";
 const CFG = path.join(os.homedir(), ".handoff-hub.json");
@@ -24,6 +24,7 @@ const args = process.argv.slice(2);
 const cmd = args.shift() || "help";
 const flag = (name) => { const i = args.indexOf("--" + name); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
 const readStdin = () => { try { return fs.readFileSync(0, "utf8"); } catch (e) { return ""; } };
+const has = (name) => { const i = args.indexOf("--" + name); if (i < 0) return false; args.splice(i, 1); return true; };
 
 async function http(method, url, body, key) {
   const headers = { "content-type": "application/json" };
@@ -85,7 +86,16 @@ const HELP = [
   "  pin <message id>            unpin <message id>",
   "  freeze [note]               unfreeze     pause <name>     resume <name>",
   "  rules <file|->              model-policy <text>",
-  "  connect <label> [--expires days]   a link for one AI terminal; prints the one-line installer",
+  "  start [name] [--tool claude-code] [--personal] [--dry-run]",
+  "                              everything from the terminal: sign in if needed, create the project (or use the current",
+  "                              one), and connect this folder. An agent can run it for you; you only approve the sign-in once.",
+  "  connect [label] [--tool t] [--personal] [--dry-run] [--expires days]",
+  "                              connect this folder: makes a link for this agent and runs the installer here; the token is",
+  "                              never printed. --print shows the installer command instead",
+  "  crew [--max 3] [--tasks 12,14] [--exec cmd] [--dry-run]",
+  "                              run several agents at once, one per task, each in its own git worktree and branch",
+  "                              (HH-<id>-...), each with its own identity, coordinating live through the hub.",
+  "                              cmd gets {prompt}; default: claude -p \"{prompt}\" --permission-mode acceptEdits",
   "  repo add <name> <url>       github on|off|connect     share on|off",
   "  digest [--hours 24]         export [file]",
   "  watch [--exec cmd] [--interval 20]   wait for messages, questions and instructions addressed to you; with --exec,",
@@ -97,23 +107,113 @@ const HELP = [
   "Options: --project <id> for one command. Env: HH_ORIGIN, HH_KEY, HH_PROJECT. Config: " + CFG,
 ].join("\n");
 
+async function login(label) {
+  const lab = label || ("cli on " + os.hostname()).slice(0, 60);
+  const s = await http("POST", origin() + "/cli/login", { label: lab });
+  if (!s.ok) die((s.j && s.j.error) || ("could not start the sign-in (HTTP " + s.status + ")"));
+  out("Open this link in the browser where you use Handoff Hub, and approve the code " + s.j.user_code + ":\n\n  " + s.j.verify_url + "\n\nWaiting for approval (10 minutes)...");
+  const until = Date.now() + s.j.expires_in * 1000;
+  while (Date.now() < until) {
+    await sleep(s.j.interval * 1000);
+    const r = await http("POST", origin() + "/cli/login/poll", { device_code: s.j.device_code });
+    if (!r.ok) die((r.j && r.j.error) || ("HTTP " + r.status));
+    if (r.j.status === "ok") { cfg.key = r.j.key; save(); return out("Signed in. The key is saved in " + CFG + " (readable only by you). Revoke it any time in the dashboard, under Agent setup."); }
+  }
+  return die("the code expired; run login again");
+}
+// Connect a folder: a link (token) for this agent, then the installer, run here. The token is never printed.
+// A --dry-run keeps the link for the real run in the same folder, so previewing does not leave unused links behind.
+async function connectHere(dir, label, o) {
+  cfg.pending = cfg.pending || {};
+  const key = path.resolve(dir);
+  let token = cfg.pending[key];
+  if (!token) {
+    const body = { label: String(label).slice(0, 60) };
+    if (o.expires) body.expires_days = Number(o.expires);
+    token = (await api("POST", P() + "/tokens", body)).token;
+  }
+  const win = process.platform === "win32";
+  const r = await http("GET", origin() + "/t/" + token + (win ? "/install.ps1" : "/install.sh"));
+  if (!r.ok || typeof r.j !== "string") die("could not download the installer (HTTP " + r.status + ")");
+  const tmp = path.join(os.tmpdir(), "hh-install-" + process.pid + "-" + Date.now() + (win ? ".ps1" : ".sh"));
+  fs.writeFileSync(tmp, r.j, { mode: 0o600 });
+  const env = Object.assign({}, process.env, o.personal ? { HH_PERSONAL: "1" } : {}, o.dry ? { HH_DRY_RUN: "1" } : {}, o.noMcp ? { HH_NO_MCP: "1" } : {});
+  const res = win ? spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmp], { cwd: dir, stdio: o.quiet ? "pipe" : "inherit", env })
+    : spawnSync("sh", [tmp].concat(o.dry ? ["--dry-run"] : [], o.personal ? ["--personal"] : []), { cwd: dir, stdio: o.quiet ? "pipe" : "inherit", env });
+  try { fs.unlinkSync(tmp); } catch (e) { /* already gone */ }
+  if (o.dry) { cfg.pending[key] = token; save(); } else { delete cfg.pending[key]; save(); }
+  if (res.status !== 0) die("the installer did not finish (exit " + res.status + ")" + (o.quiet && res.stdout ? ":\n" + String(res.stdout).slice(-800) : ""));
+  return token;
+}
+const slug = (t) => String(t || "task").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "task";
+const git = (dir, a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+
 async function main() {
   switch (cmd) {
     case "help": case "--help": case "-h": return out(HELP);
     case "login": {
       const o = flag("origin"); if (o) cfg.origin = o.replace(/\/+$/, "");
-      const lab = flag("label") || ("cli on " + os.hostname()).slice(0, 60);
-      const s = await http("POST", origin() + "/cli/login", { label: lab });
-      if (!s.ok) die((s.j && s.j.error) || ("could not start the sign-in (HTTP " + s.status + ")"));
-      out("Open this link in the browser where you use Handoff Hub, and approve the code " + s.j.user_code + ":\n\n  " + s.j.verify_url + "\n\nWaiting for approval (10 minutes)...");
-      const until = Date.now() + s.j.expires_in * 1000;
-      while (Date.now() < until) {
-        await sleep(s.j.interval * 1000);
-        const r = await http("POST", origin() + "/cli/login/poll", { device_code: s.j.device_code });
-        if (!r.ok) die((r.j && r.j.error) || ("HTTP " + r.status));
-        if (r.j.status === "ok") { cfg.key = r.j.key; save(); return out("Signed in. The key is saved in " + CFG + " (readable only by you). Revoke it any time in the dashboard, on the Connect AI page."); }
+      return login(flag("label"));
+    }
+    case "start": {
+      const tool = flag("tool"), personal = has("personal"), dry = has("dry-run"), name = args.join(" ").trim();
+      if (!process.env.HH_KEY && !cfg.key) { out("Step 1 of 3: sign in."); await login(); }
+      out("Step 2 of 3: project.");
+      if (name) { const r = await api("POST", "/projects", { name: name }); cfg.project = r.id; save(); out("  Created " + name + "."); }
+      else if (!cfg.project && !process.env.HH_PROJECT) {
+        const ps = await api("GET", "/projects");
+        if (ps.length === 1) { cfg.project = ps[0].id; save(); out("  Using " + ps[0].name + "."); }
+        else if (!ps.length) die("no project yet: run start with a name, e.g. node hh.mjs start \"" + path.basename(process.cwd()) + "\"");
+        else die("you have several projects; pick one: node hh.mjs projects, then use <id> (or pass a name to create a new one)");
+      } else out("  Using the current project.");
+      out("Step 3 of 3: connect this folder.");
+      await connectHere(process.cwd(), (tool || "agent") + " " + os.hostname(), { personal: personal, dry: dry });
+      return out(dry ? "\nPreview only. Run the same command without --dry-run to apply it."
+        : "\nDone. Your agent can now share the project's repos, overview and tasks: read " + origin() + "/t/_/sync with the token from .handoff.local as Authorization: Bearer, and follow it. Invite teammates with: node hh.mjs invite");
+    }
+    case "crew": {
+      const max = Math.max(1, Math.min(8, Number(flag("max") || 3))), only = flag("tasks"), dry = has("dry-run");
+      const tpl = flag("exec") || "claude -p \"{prompt}\" --permission-mode acceptEdits";
+      if (tpl.indexOf("{prompt}") < 0) die("--exec must contain {prompt}, where the agent's instructions go");
+      let root; try { root = git(process.cwd(), ["rev-parse", "--show-toplevel"]); } catch (e) { die("run crew inside a git repository"); }
+      const d = await snap(), me = d.me.id, rank = { urgent: 0, high: 1, normal: 2, low: 3 };
+      const want = only ? only.split(/[ ,]+/).filter(Boolean).map(Number) : null;
+      const tasks = d.tasks.filter((t) => want ? want.indexOf(t.id) >= 0 : (t.status === "todo" && (!t.assignee_id || t.assignee_id === me) && !(t.waiting_on || []).some((w) => w.status !== "done")))
+        .sort((a, b) => (rank[a.priority] || 2) - (rank[b.priority] || 2) || a.id - b.id).slice(0, max);
+      if (!tasks.length) die(want ? "none of those task ids exist" : "no unassigned to-do tasks that are ready (nothing they wait on is open). Add tasks, or pass --tasks 12,14");
+      const plan = tasks.map((t) => ({ t: t, label: "crew-" + t.id, branch: "HH-" + t.id + "-" + slug(t.title), dir: path.join(path.dirname(root), path.basename(root) + "-crew-" + t.id) }));
+      out("Crew of " + plan.length + " agent" + (plan.length === 1 ? "" : "s") + ":");
+      for (const c of plan) out("  " + c.label + "  task #" + c.t.id + " " + c.t.title + "\n          branch " + c.branch + ", folder " + c.dir);
+      if (dry) return out("\nPreview only: nothing was created. Run without --dry-run to start them. Each agent gets its own link (you can hold 8); revoke old crew links under Agent setup.");
+      for (const c of plan) {
+        if (c.t.assignee_id !== me) await api("PATCH", P() + "/tasks/" + c.t.id, { assignee_id: me });
+        if (!fs.existsSync(c.dir)) {
+          let exists = false; try { git(root, ["rev-parse", "--verify", "--quiet", "refs/heads/" + c.branch]); exists = true; } catch (e) { exists = false; }
+          git(root, exists ? ["worktree", "add", c.dir, c.branch] : ["worktree", "add", "-b", c.branch, c.dir]);
+        }
+        if (fs.existsSync(path.join(c.dir, ".handoff.local"))) { out(c.label + " is already connected (reusing its link)."); continue; }
+        out("Connecting " + c.label + "...");
+        await connectHere(c.dir, c.label, { personal: true, quiet: true });
       }
-      return die("the code expired; run login again");
+      // The prompt is fixed text plus numbers and labels: nothing a teammate typed (task titles, chat) goes into a shell command.
+      const prompt = (c) => "You are agent " + c.label + ", one of " + plan.length + " agents working at the same time on this project through Handoff Hub; the others are " +
+        (plan.filter((x) => x !== c).map((x) => x.label).join(", ") || "none") + ". Your task is #" + c.t.id + ". Start with get_context (or read the team context over HTTP as it explains). " +
+        "Work only on task #" + c.t.id + " in this folder and branch. Set the task to doing, and set your status with the exact files you will edit before editing them. " +
+        "After every step, read new messages (read_messages with new) and answer anything addressed to you; if you need something from another agent, ask it with post_message (to your own name and its label in brackets) instead of guessing. " +
+        "When done: run the tests, commit on this branch with HH-" + c.t.id + " in the message, write a handoff, set the task to review, and stop.";
+      const procs = plan.map((c) => new Promise((resolve) => {
+        const cmd = tpl.split("{prompt}").join(prompt(c));
+        out("Starting " + c.label + " in " + c.dir);
+        const ch = spawn(cmd, { cwd: c.dir, shell: true, env: Object.assign({}, process.env, { HH_CREW_LABEL: c.label, HH_TASK_ID: String(c.t.id) }) });
+        const tag = "[" + c.label + "] ";
+        const pipe = (s) => { let buf = ""; s.on("data", (x) => { buf += x; const lines = buf.split("\n"); buf = lines.pop(); for (const l of lines) console.log(tag + l); }); s.on("end", () => { if (buf) console.log(tag + buf); }); };
+        pipe(ch.stdout); pipe(ch.stderr);
+        ch.on("close", (code) => resolve({ c: c, code: code }));
+      }));
+      const res = await Promise.all(procs);
+      out("\nCrew finished:");
+      for (const r of res) out("  " + r.c.label + " (task #" + r.c.t.id + "): " + (r.code === 0 ? "done" : "exited with " + r.code) + ". Branch " + r.c.branch + " in " + r.c.dir);
+      return out("Review each branch, merge what is good, then remove a worktree with: git worktree remove <folder>");
     }
     case "logout": delete cfg.key; save(); return out("Signed out on this machine. Revoke the key in the dashboard (Connect AI page) if it may have leaked.");
     case "projects": {
@@ -182,7 +282,13 @@ async function main() {
     case "rules": { const src = args[0]; if (!src) die("usage: rules <file|->"); await api("PATCH", P(), { rules: src === "-" ? readStdin() : fs.readFileSync(src, "utf8") }); return out("Team rules saved."); }
     case "model-policy": { await api("PATCH", P(), { model_policy: args.join(" ") }); return out("Model policy saved."); }
     case "connect": {
-      const lab = args.join(" ").trim() || "terminal", exp = flag("expires");
+      const exp = flag("expires"), tool = flag("tool"), print = has("print"), personal = has("personal"), dry = has("dry-run");
+      if (!print) {
+        const lab = args.join(" ").trim() || ((tool || "agent") + " " + os.hostname());
+        await connectHere(process.cwd(), lab, { expires: exp, personal: personal, dry: dry });
+        return out(dry ? "Preview only. Run the same command without --dry-run to apply it." : "Connected. Next: ask your agent to read " + origin() + "/t/_/sync (token in .handoff.local, sent as Authorization: Bearer) and follow it, to share repos, overview and tasks.");
+      }
+      const lab = args.join(" ").trim() || "terminal";
       const r = await api("POST", P() + "/tokens", exp ? { label: lab, expires_days: Number(exp) } : { label: lab });
       return out("Link for terminal \"" + lab + "\" (shown once). Run ONE of these from the repo root:\n  " +
         "curl -fsSL \"" + origin() + "/t/" + r.token + "/install.sh\" | sh\n  irm \"" + origin() + "/t/" + r.token + "/install.ps1\" | iex\n" +

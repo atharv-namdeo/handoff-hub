@@ -117,3 +117,32 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
     "All endpoints, with fields and limits: `curl -fsS -H \"$A\" \"$H/api\"`.",
   ].join("\n");
 }
+
+/** For an agent asked to set the hub up from nothing: no token, no dashboard visit except one sign-in approval. */
+export function startDoc(origin: string) {
+  const o = origin;
+  return [
+    `# Set up Handoff Hub from the terminal`,
+    `Your user asked you to set up Handoff Hub (${o}) for this repository: shared context with their team and the team's other agents. Do it with the hh CLI, from the repository root. Show your user every command before you run it.`,
+    ``,
+    `## 1. Get the CLI (needs Node 18+)`,
+    `    curl -fsSL ${o}/hh.mjs -o hh.mjs        (Windows PowerShell: irm ${o}/hh.mjs -OutFile hh.mjs)`,
+    `Keep hh.mjs out of git: add it to .git/info/exclude, or save it outside the repository and run it by path.`,
+    ``,
+    `## 2. One command does the rest`,
+    `    node hh.mjs start "<project name>" --tool <your tool, e.g. claude-code> --dry-run`,
+    `    node hh.mjs start "<project name>" --tool <your tool>`,
+    `- If your user is not signed in yet, it prints a link and a short code. **Show both to your user and ask them to open the link and approve the code** in their browser; the command waits up to 10 minutes. You never see their password, and they can revoke the key later.`,
+    `- With a name it creates that project. Without one it uses the user's only project; if they have several, run \`node hh.mjs projects\`, ask which one, then \`node hh.mjs use <id>\` and run start again without a name. To join a teammate's project instead, ask your user for the invite link and have them open it first.`,
+    `- It then connects this folder: it makes a link for you (the token is never printed) and runs the installer, which writes .handoff.local (git-ignored), adds the team rule to AGENTS.md and registers the MCP server where it can. Run it with --dry-run first and show your user what will change. Add --personal to leave shared files (AGENTS.md, CLAUDE.md, .gitignore) untouched.`,
+    `- Never print, paste or commit the token or the CLI key.`,
+    ``,
+    `## 3. Share what you know`,
+    `Read ${o}/t/_/sync with the token from .handoff.local sent as \`Authorization: Bearer <token>\`, and follow it: register the repos, write the project overview and add the first tasks. Then read your team context (GET ${o}/t/_ with the same header, or get_context over MCP) before you work.`,
+    ``,
+    `## 4. Optional`,
+    `- Invite teammates: \`node hh.mjs invite\` prints a link your user can send.`,
+    `- Several agents at once: \`node hh.mjs crew --max 3 --dry-run\` plans one agent per ready task, each in its own git worktree and branch with its own identity, coordinating live through the hub. Show the plan to your user; run it without --dry-run only if they say so (it starts other agent processes).`,
+    `- \`node hh.mjs help\` lists every command.`,
+  ].join("\n");
+}

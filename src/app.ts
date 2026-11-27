@@ -15,7 +15,7 @@ import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, l
 import { cliSource } from "./cli.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
-import { setupDoc, syncDoc } from "./setup.js";
+import { setupDoc, syncDoc, startDoc } from "./setup.js";
 import { installSh, installPs1 } from "./install.js";
 
 export const app = new Hono();
@@ -101,6 +101,7 @@ app.post("/auth/logout", async (c) => {
 app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
 app.get("/", (c) => c.html(dashboardHtml));
+app.get("/start", (c) => c.text(startDoc(originOf(c)), 200, { "cache-control": "no-cache" }));
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
 
 // ---- Terminal sign-in for people (device login) and the CLI ----
