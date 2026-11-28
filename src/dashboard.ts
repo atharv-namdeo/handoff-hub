@@ -99,13 +99,14 @@ select.field{padding-right:6px}
 .redact{color:var(--s-review);font-size:12px}
 
 /* tasks */
-.board{display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:12px;overflow-x:auto;padding-bottom:6px}
+.board{display:grid;grid-template-columns:var(--cols,repeat(5,minmax(190px,1fr)));gap:12px;overflow-x:auto;padding-bottom:6px;align-items:start}
 .col h3{font-size:12.5px;font-weight:600;margin:0 0 8px;display:flex;align-items:center;gap:7px;color:var(--mut)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--s-todo);flex:none}
-.col .cards{display:flex;flex-direction:column;gap:8px;min-height:40px}
+.col .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));align-items:start;gap:8px;min-height:40px}
+.col.empty0 .cards{grid-template-columns:1fr}
 .task{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 11px}
 .task .tt{font-weight:550;margin:2px 0 4px;word-break:break-word}
-.task .dd{font-size:13px;color:var(--mut);margin:0 0 8px;white-space:pre-wrap;word-break:break-word}
+.task .dd{font-size:13px;color:var(--mut);margin:0 0 8px;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
 .task .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--mut)}
 .task .ctl{display:flex;gap:6px;margin-top:9px;flex-wrap:wrap}
 .emptycol{font-size:12.5px;color:var(--faint);padding:6px 2px}
@@ -314,6 +315,7 @@ textarea.field{padding:11px 13px}
 .navlink[aria-current=true]{background:linear-gradient(180deg,#202024,#1a1a1d);color:var(--fg);box-shadow:var(--sh-1);border:0}
 .me{border-top:0;margin-top:10px;padding:8px 8px 8px 10px;background:rgba(255,255,255,.025);border:1px solid var(--line);border-radius:18px}
 .main{padding:40px clamp(18px,4.5vw,64px) 96px;max-width:1200px}
+.main.wide{max-width:none}
 .pagehead{gap:14px;margin-bottom:6px}
 .pagehead h1{font-size:30px;font-weight:500;letter-spacing:-.035em;line-height:1.15}
 .chip,.tag{font-family:var(--mono);font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut)}
@@ -592,7 +594,7 @@ kbd{border-radius:6px;background:var(--raise);border-color:var(--line2)}
 .inbox .irow>.linebtn{flex:1;min-width:0}
 .inbox .irow>.btn{flex:none}
 .hcard{box-shadow:var(--sh-2),inset 3px 0 0 var(--s-done)}
-.task .tt.lnk{display:block;text-align:left;width:100%;border:0;background:none;padding:0;font:inherit;font-weight:550;color:var(--fg);cursor:pointer;text-decoration:none;word-break:break-word}
+.task .tt.lnk{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;text-align:left;width:100%;border:0;background:none;padding:0;font:inherit;font-weight:550;color:var(--fg);cursor:pointer;text-decoration:none;word-break:break-word}
 .task .tt.lnk:hover{text-decoration:underline;text-decoration-color:rgba(255,255,255,.3)}
 button.lnk{border:0;background:none;padding:0;font:inherit;cursor:pointer;text-decoration:underline;word-break:normal}
 .lnk.nm{font-weight:550;text-decoration:none}
@@ -2051,7 +2053,7 @@ function tasksTab(d,L){
   var board=h("div",{class:"board","data-sc":"board"},STATUS.map(function(s){
     var items=tasks.filter(function(t){return t.status===s});
     var dot=h("span",{class:"dot"}); dot.style.background="var(--s-"+s+")";
-    var col=h("section",{class:"col","aria-label":STATUS_LABEL[s]},h("h3",null,dot,STATUS_LABEL[s],h("span",{class:"faint"},items.length)),
+    var col=h("section",{class:"col"+(items.length?"":" empty0"),"aria-label":STATUS_LABEL[s]},h("h3",null,dot,STATUS_LABEL[s],h("span",{class:"faint"},items.length)),
       h("div",{class:"cards"},items.length?items.map(function(t){return taskCard(t,d,L)}):h("div",{class:"emptycol"},"Nothing here")));
     col.addEventListener("dragover",function(e){if(S.drag==null)return;e.preventDefault();col.classList.add("over")});
     col.addEventListener("dragleave",function(e){if(!col.contains(e.relatedTarget))col.classList.remove("over")});
@@ -2063,6 +2065,10 @@ function tasksTab(d,L){
     });
     return col;
   }));
+  // Columns share the width by how full they are: an empty one stays narrow (still a drop target), a full one gets room
+  // for its cards side by side, so a long To do list spreads across the page instead of down it.
+  board.style.setProperty("--cols",STATUS.map(function(s){var n=tasks.filter(function(t){return t.status===s}).length;
+    return n?"minmax(240px,"+Math.min(4,Math.max(1,Math.ceil(n/3)))+"fr)":"minmax(120px,.4fr)"}).join(" "));
   var formOpen=S.tk.form||editing||S.tk.imp;
   return h("div",null,
     h("div",{class:"toolbar"},
@@ -3515,7 +3521,7 @@ function render(){
   var banner=S.banner?h("div",{class:"banner",role:"alert"},h("span",{style:"flex:1;min-width:200px"},S.banner),
     h("button",{class:"btn sm",onclick:function(){load().then(render)}},"Try again")):null;
   var inProj=!!(S.data&&!S.newProj&&!S.device), dw=inProj?drawer():null;
-  root.replaceChildren.apply(root,[h("div",{class:"app"+(dw?" has-drawer":"")+(inProj?" in-proj":"")},sidebar(),h("main",{class:"main"},banner,content))].concat(dw||[],inProj?[tabbar(S.data)]:[]));
+  root.replaceChildren.apply(root,[h("div",{class:"app"+(dw?" has-drawer":"")+(inProj?" in-proj":"")},sidebar(),h("main",{class:"main"+(inProj&&S.tab==="tasks"?" wide":"")},banner,content))].concat(dw||[],inProj?[tabbar(S.data)]:[]));
   fieldsIn(root).forEach(function(e){
     var k=e.getAttribute("data-k"); if(!k||!(k in drafts)) return;
     if(e.tagName==="SELECT"){ for(var i=0;i<e.options.length;i++) if(e.options[i].value===drafts[k]){e.selectedIndex=i;break} }
