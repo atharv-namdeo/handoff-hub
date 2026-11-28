@@ -518,7 +518,14 @@ app.put("/api/profile", async (c) => {
     patch.github_login = b.show_github ? githubLogin(c) : null;
   }
   if (!Object.keys(patch).length) return c.json({ error: "nothing to update" }, 400);
+  // Activity lines keep names as text ("maya joined the project"): swap the old name for the new one there too.
+  const before = patch.display_name !== undefined && mine.length ? check(await sb.from("members").select("display_name").eq("user_id", uid)) as any[] : [];
   if (mine.length) check(await sb.from("members").update(patch).eq("user_id", uid));
+  for (const old of [...new Set(before.map((x) => x.display_name as string))].filter((o) => o && o !== patch.display_name)) {
+    const esc = old.replace(/[%_\\]/g, (ch) => "\\" + ch);
+    const rows = check(await sb.from("events").select("id, text").in("project_id", mine.map((x) => x.project_id)).like("text", "%" + esc + "%").limit(1000)) as any[];
+    for (const e of rows) await sb.from("events").update({ text: String(e.text).split(old).join(String(patch.display_name)) }).eq("id", e.id);
+  }
   return c.json({ ok: true, projects: mine.length });
 });
 app.get("/api/keys", async (c) => c.json(await listUserKeys(U(c).id)));

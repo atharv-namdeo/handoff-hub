@@ -15,6 +15,9 @@ const seen = async (pid) => (await call(V, "GET", "/api/projects/" + pid)).j.mem
 let me = await seen(p1);
 ok("by default teammates see the GitHub username", me.display_name === U && me.github_login === U, JSON.stringify(me));
 
+const lead = (await seen(p1)).id;
+await call(U, "POST", "/api/projects/" + p1 + "/tasks", { title: "Wire telemetry", assignee_id: lead });
+ok("(activity names the person before the rename)", (await call(V, "GET", "/api/projects/" + p1)).t.includes("(for " + U + ")"));
 let r = await call(U, "PUT", "/api/profile", { display_name: "Nova", show_github: false });
 ok("save a name and hide GitHub", r.s === 200 && r.j.projects === 2, r.t);
 me = await seen(p1);
