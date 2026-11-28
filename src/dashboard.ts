@@ -3169,20 +3169,27 @@ function pick(key,label,hint,opts,cur,fn){
 function setYou(d,L){
   var u=S.session.user||{}, um=u.user_metadata||{}, me=memById(d,d.me.id)||d.me;
   var inp=h("input",{class:"field",maxlength:"60","data-k":"st-name",value:me.display_name||""});
+  // The name and GitHub choice apply to all of this person's projects (and the ones they create or join later).
   function save(){var v=inp.value.trim();if(!v){inp.focus();return}
-    act(function(){return api("/projects/"+S.pid+"/members/"+d.me.id,{method:"PATCH",body:{display_name:v}})},"Name changed",function(){inp.value=inp.defaultValue})}
+    act(function(){return api("/profile",{method:"PUT",body:{display_name:v}})},"Name changed in all your projects",function(){inp.value=inp.defaultValue})}
   inp.addEventListener("keydown",function(e){if(e.key==="Enter")save()});
+  var showGh=!!me.github_login;
+  var gh=h("input",{type:"checkbox","data-k":"st-gh",checked:showGh?"":null,onchange:function(e){var on=e.target.checked;
+    act(function(){return api("/profile",{method:"PUT",body:{show_github:on}})},on?"Teammates can see your GitHub account":"Your GitHub account is hidden from teammates")}});
   var mine=d.tasks.filter(function(t){return t.assignee_id===d.me.id&&notDone(t)}).length, links=(S.tokens||[]).length, need=myItems(d).length;
   function stat(n,label,fn){return h("button",{class:"sstat",onclick:fn},h("b",null,String(n)),h("span",{class:"mut small"},label))}
   return h("div",{class:"stack"},
     h("section",{class:"panel"},h("div",{class:"row",style:"gap:14px"},avatar(um.user_name||um.name||"you",false,https(um.avatar_url)),
       h("div",{class:"grow",style:"min-width:0"},h("b",{class:"ell",style:"display:block"},um.name||um.user_name||u.email||"You"),
-        h("div",{class:"faint small ell"},[um.user_name?"@"+um.user_name:null,u.email].filter(Boolean).join(" · ")||"Signed in with GitHub")),
+        h("div",{class:"faint small ell"},([um.user_name?"@"+um.user_name:null,u.email].filter(Boolean).join(" · ")||"Signed in with GitHub")+" · only you see this")),
       h("span",{class:"tag"},L?"lead":"member"),
       h("button",{class:"btn",onclick:signOut},svg(ICON.logout,14),"Sign out"))),
     h("section",{class:"panel stack"},
-      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Your name in this project",inp)),h("button",{class:"btn",onclick:save},"Save")),
-      h("div",{class:"hint",style:"margin-top:-6px"},"Teammates and their agents see this name on your tasks, handoffs and messages.")),
+      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow"},F("Your name (in all your projects)",inp)),h("button",{class:"btn",onclick:save},"Save")),
+      h("div",{class:"hint",style:"margin-top:-6px"},"Teammates and their agents see this name on your tasks, handoffs and messages, in all your projects. It does not have to be your real name or GitHub username."),
+      h("label",{class:"row nowrap",style:"gap:10px;align-items:flex-start;cursor:pointer"},gh,
+        h("span",null,h("b",{style:"display:block"},"Show my GitHub account to teammates"),
+          h("span",{class:"mut small"},showGh?"Teammates see your GitHub username and photo next to your name. Turn off to show only the name above.":"Hidden: teammates see only the name above, with initials instead of your photo.")))),
     h("section",{class:"panel"},h("b",null,"You in "+(d.project.name||"this project")),
       h("div",{class:"sstats"},stat(need,need===1?"item needs you":"items need you",function(){go("inbox")}),
         stat(mine,mine===1?"open task":"open tasks",function(){S.tk.mine=true;go("tasks")}),

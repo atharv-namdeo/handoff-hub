@@ -475,6 +475,13 @@ const body = (c: Context) => c.req.json().then((b) => (b && typeof b === "object
 const githubLogin = (c: Context) => { const v = U(c).user_metadata?.user_name; return typeof v === "string" && /^[A-Za-z0-9-]{1,39}$/.test(v) ? v : null; };
 const displayName = (c: Context, given: unknown, fallback: string) =>
   String(given ?? U(c).user_metadata?.user_name ?? fallback).replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60) || fallback;
+// How this person appears to teammates: the name and GitHub choice from their latest project, so a name they picked (or
+// a hidden GitHub account) carries over to the next project they create or join. New users start with their GitHub login.
+async function identityFor(c: Context, given: unknown, fallback: string) {
+  const last = check(await sb.from("members").select("display_name, github_login").eq("user_id", U(c).id).order("created_at", { ascending: false }).limit(1)) as any[];
+  if (!last.length) return { display_name: displayName(c, given, fallback), github_login: githubLogin(c) };
+  return { display_name: given !== undefined && given !== null && String(given).trim() ? displayName(c, given, fallback) : last[0].display_name, github_login: last[0].github_login ? githubLogin(c) : null };
+}
 
 // Shorthand for the common shape: check membership, then hand the Member to one service function.
 const route = (needLeader: boolean, fn: (m: Member, c: Context) => Promise<unknown>) => async (c: Context) => {
@@ -486,6 +493,34 @@ const member = (fn: (m: Member, c: Context) => Promise<unknown>) => route(false,
 const leader = (fn: (m: Member, c: Context) => Promise<unknown>) => route(true, fn);
 
 app.post("/api/device", async (c) => { const b = await body(c); return c.json(await approveDeviceLogin(U(c).id, b.user_code, b.approve)); });
+// Your profile across every project: the name teammates see and whether they see your GitHub account (username and photo).
+app.get("/api/profile", async (c) => {
+  const rows = check(await sb.from("members").select("display_name, github_login").eq("user_id", U(c).id).order("created_at", { ascending: false })) as any[];
+  return c.json({ display_name: rows[0]?.display_name ?? displayName(c, undefined, "me"), show_github: rows.length ? rows.some((r) => !!r.github_login) : true, projects: rows.length, github_login: githubLogin(c) });
+});
+app.put("/api/profile", async (c) => {
+  const b = await body(c), uid = U(c).id;
+  const mine = check(await sb.from("members").select("id, project_id").eq("user_id", uid)) as any[];
+  const patch: Record<string, unknown> = {};
+  if (b.display_name !== undefined) {
+    const n = String(b.display_name ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60);
+    if (!n) return c.json({ error: "the name cannot be empty" }, 400);
+    // Names address people (to: "name"), so one teammate per name in each project.
+    if (mine.length) {
+      const others = check(await sb.from("members").select("display_name, github_login, project_id").in("project_id", mine.map((x) => x.project_id)).neq("user_id", uid)) as any[];
+      const clash = others.find((o) => o.display_name.toLowerCase() === n.toLowerCase() || (o.github_login ?? "").toLowerCase() === n.toLowerCase());
+      if (clash) return c.json({ error: "a teammate in one of your projects already uses that name; pick another" }, 409);
+    }
+    patch.display_name = n;
+  }
+  if (b.show_github !== undefined) {
+    if (typeof b.show_github !== "boolean") return c.json({ error: "show_github must be true or false" }, 400);
+    patch.github_login = b.show_github ? githubLogin(c) : null;
+  }
+  if (!Object.keys(patch).length) return c.json({ error: "nothing to update" }, 400);
+  if (mine.length) check(await sb.from("members").update(patch).eq("user_id", uid));
+  return c.json({ ok: true, projects: mine.length });
+});
 app.get("/api/keys", async (c) => c.json(await listUserKeys(U(c).id)));
 app.post("/api/keys", async (c) => c.json(await createUserKey(U(c).id, (await body(c)).label)));
 app.delete("/api/keys/:kid", async (c) => c.json(await revokeUserKey(U(c).id, c.req.param("kid"))));
@@ -502,7 +537,7 @@ app.post("/api/projects", async (c) => {
   if (await countOf(sb.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", U(c).id)) >= LIMITS.projectsPerUser)
     return c.json({ error: `limit: ${LIMITS.projectsPerUser} projects per user on the free plan` }, 403);
   const p = check(await sb.from("projects").insert({ name, owner_id: U(c).id }).select("id").single()) as { id: string };
-  check(await sb.from("members").insert({ project_id: p.id, user_id: U(c).id, display_name: displayName(c, b.display_name, "me"), role: "leader", github_login: githubLogin(c) }));
+  check(await sb.from("members").insert({ project_id: p.id, user_id: U(c).id, ...(await identityFor(c, b.display_name, "me")), role: "leader" }));
   return c.json({ id: p.id });
 });
 
@@ -602,8 +637,8 @@ app.post("/api/join", async (c) => {
   if (existing) return c.json({ id: inv.project_id });
   if (await countOf(sb.from("members").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id)) >= LIMITS.membersPerProject)
     return c.json({ error: "project is full" }, 403);
-  const display = displayName(c, b.display_name, "member");
-  const row = check(await sb.from("members").insert({ project_id: inv.project_id, user_id: U(c).id, display_name: display, role: "member", github_login: githubLogin(c) }).select("id").single()) as { id: string };
+  const who = await identityFor(c, b.display_name, "member"), display = who.display_name;
+  const row = check(await sb.from("members").insert({ project_id: inv.project_id, user_id: U(c).id, ...who, role: "member" }).select("id").single()) as { id: string };
   await logEvent(inv.project_id, row.id, "member_joined", `member:${row.id}`, `${display} joined the project`);
   return c.json({ id: inv.project_id });
 });

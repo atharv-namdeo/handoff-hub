@@ -92,6 +92,7 @@ const HELP = [
   "  connect [label] [--tool t] [--personal] [--dry-run] [--expires days]",
   "                              connect this folder: makes a link for this agent and runs the installer here; the token is",
   "                              never printed. --print shows the installer command instead",
+  "  profile [--name n] [--hide-github|--show-github]   how teammates see you, in all your projects",
   "  disconnect [--dry-run]      remove Handoff Hub from this folder (rule sections, Claude Code MCP server, hook, token file)",
   "  crew [--max 3] [--tasks 12,14] [--exec cmd] [--dry-run]",
   "                              run several agents at once, one per task, each in its own git worktree and branch",
@@ -176,6 +177,13 @@ async function main() {
       await connectHere(process.cwd(), (tool || "agent") + " " + os.hostname(), { personal: personal, dry: dry });
       return out(dry ? "\nPreview only. Run the same command without --dry-run to apply it."
         : "\nDone. Your agent can now share the project's repos, overview and tasks: read " + origin() + "/t/_/sync with the token from .handoff.local as Authorization: Bearer, and follow it. Invite teammates with: node hh.mjs invite");
+    }
+    case "profile": {
+      // How teammates see you, in all your projects: --name "Nova" and --hide-github / --show-github (username and photo).
+      const name = flag("name"), hide = has("hide-github"), show = has("show-github");
+      if (name || hide || show) { const b = {}; if (name) b.display_name = name; if (hide || show) b.show_github = show; const r = await api("PUT", "/profile", b); out("Saved for your " + r.projects + " project" + (r.projects === 1 ? "" : "s") + "."); }
+      const p = await api("GET", "/profile");
+      return out("Teammates see you as: " + p.display_name + "\nYour GitHub account: " + (p.show_github ? "shown (username and photo)" : "hidden") + "\nChange: node hh.mjs profile --name \"New name\" --hide-github");
     }
     case "disconnect": {
       // Removes Handoff Hub from this folder: the rule sections, the Claude Code MCP server for it, the hook and the token file.
