@@ -42,8 +42,9 @@ irm "https://YOUR-HUB/t/TOKEN/install.ps1" | iex            # Windows PowerShell
 Then open your agent in that folder and start working. The installer:
 
 - saves the token in `.handoff.local` and adds `.handoff.local` and `handoff.json` to `.gitignore`
-- writes a standing rule into `AGENTS.md` (Codex, Cursor, Copilot, Antigravity), and into `CLAUDE.md`, `GEMINI.md` and `.github/copilot-directives.md` when the tool is installed or the file exists. The rule sits between `<!-- handoff-hub:start -->` and `<!-- handoff-hub:end -->`; your own text is left alone and running the installer again changes nothing
-- registers the MCP server with Claude Code if the `claude` CLI is installed (local scope, so the token is not written into the repo)
+- writes a standing rule into `AGENTS.md` (Codex, Cursor, Copilot, Antigravity), and into `GEMINI.md` and `.github/copilot-instructions.md` when the tool is installed or the file exists. The rule applies only on a computer where the repo has `.handoff.local` (a teammate who never connected is not affected), and says what may be sent: summaries, file paths and the repo URL, to this hub only, never code, logs or secrets.
+- never changes `CLAUDE.md` (and removes the section older versions put there): Claude Code gets the rules from the `handoff` MCP server's instructions, registered for this folder only (`claude mcp add -s local`), so they reach Claude in this project and nowhere else. Without the `claude` CLI or with `HH_NO_MCP=1`, they go in `CLAUDE.local.md` (this project, this computer, git-ignored)
+- refuses to run in your home folder or a drive root, where the files would reach every project below it (`HH_FORCE=1` overrides). The rule sits between `<!-- handoff-hub:start -->` and `<!-- handoff-hub:end -->`; your own text is left alone and running the installer again changes nothing
 - reads the team context once to prove the token works
 
 The rule holds no token, so the directive files are safe to commit. Each teammate runs the command with their own token.
@@ -51,6 +52,8 @@ The rule holds no token, so the directive files are safe to commit. Each teammat
 **Easiest: let your agent do it.** After you create a token, the dashboard (Settings, Agent setup) shows a ready-to-paste prompt: `Connect this project to Handoff Hub and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The agent connects itself on any OS, adds your repos, and shares the brief, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
 
 Preview first: `curl -fsSL ".../install.sh" | sh -s -- --dry-run` shows every change (with a diff of each directive file) and writes nothing; on Windows set `$env:HH_DRY_RUN=1` before `irm ... | iex`. `--personal` (`$env:HH_PERSONAL=1`) sets up only your own computer (token, MCP, hook, repo) and leaves the shared files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.gitignore`) alone; the token is then ignored through `.git/info/exclude`.
+
+**Undo it:** `curl -fsSL https://YOUR-HUB/uninstall.sh | sh` (Windows: `irm https://YOUR-HUB/uninstall.ps1 | iex`, or `node hh.mjs disconnect`) from the repo root removes the section from every instruction file (keeping your own text), the MCP server for that folder, the pre-push hook and `.handoff.local`. Add `--dry-run` to preview. Then revoke the link in the dashboard.
 
 The installer also registers the repo's git remote with the project (credentials in the URL are stripped first; skip with `HH_NO_REPO=1`).
 

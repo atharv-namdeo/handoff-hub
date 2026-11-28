@@ -16,7 +16,7 @@ import { cliSource } from "./cli.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc, syncDoc, startDoc } from "./setup.js";
-import { installSh, installPs1 } from "./install.js";
+import { installSh, installPs1, uninstallSh, uninstallPs1 } from "./install.js";
 
 export const app = new Hono();
 
@@ -101,6 +101,8 @@ app.post("/auth/logout", async (c) => {
 app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
 app.get("/", (c) => c.html(dashboardHtml));
+app.get("/uninstall.sh", (c) => c.body(uninstallSh(), 200, { "content-type": "text/plain; charset=utf-8" }));
+app.get("/uninstall.ps1", (c) => c.body(uninstallPs1(), 200, { "content-type": "text/plain; charset=utf-8" }));
 app.get("/start", (c) => c.text(startDoc(originOf(c)), 200, { "cache-control": "no-cache" }));
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
 
@@ -152,7 +154,7 @@ app.all("/mcp", async (c) => {
   if (limited("mcp:" + (raw ?? c.req.header("x-forwarded-for") ?? "anon"), 120)) return c.json({ error: "rate limited" }, 429);
   const m = await memberByToken(raw);
   if (!m) return c.json({ error: "unauthorized" }, 401);
-  const server = buildMcpServer(m);
+  const server = buildMcpServer(m, originOf(c));
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(c.req.raw);

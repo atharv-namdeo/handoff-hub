@@ -20,7 +20,7 @@ export function setupDoc(origin: string, token: string, m: Member, projectName: 
     `- Windows PowerShell: \`${cmd.ps1}\``,
     `- macOS, Linux, WSL, Git Bash: \`${cmd.sh}\``,
     "",
-    "It saves the token to `.handoff.local` (gitignored), writes the standing rule into `AGENTS.md` (and `CLAUDE.md`, `GEMINI.md`, Copilot instructions where they apply), adds a git pre-push check that stops pushes while the team has frozen the project, registers the MCP server with Claude Code if it is installed, and checks the connection. If it prints `FAIL`, show that line to the user.",
+    "It saves the token to `.handoff.local` (gitignored), writes the standing rule into `AGENTS.md` (and `GEMINI.md`, Copilot instructions where they apply; the rule only applies where `.handoff.local` exists), adds a git pre-push check that stops pushes while the team has frozen the project, registers the MCP server with Claude Code for this folder only (it carries the rules, so `CLAUDE.md` is not changed), and checks the connection. Undo it any time with the uninstaller (`${origin}/uninstall.sh` or `/uninstall.ps1`). If it prints `FAIL`, show that line to the user.",
     "",
     `Cannot run commands? Read ${origin}/t/${token}/setup?manual=1 instead. Chat-only assistant? Read ${origin}/t/${token}/setup?chat=1.`,
   ].join("\n");
@@ -42,11 +42,11 @@ export function setupDoc(origin: string, token: string, m: Member, projectName: 
     token,
     "",
     "b. Add two lines to `.gitignore` if they are missing (create the file if needed): `.handoff.local` and `handoff.json`.",
-    "c. Put the block below, markers included, into `AGENTS.md` (create it if missing; Codex, Cursor, Copilot and Antigravity read it). Do the same in `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` if they exist. If a file already has the two `handoff-hub` marker lines, replace everything between them; otherwise append the block at the end. Do not change anything else in those files. Commit `AGENTS.md` and `.gitignore` (never `.handoff.local`).",
+    "c. Put the block below, markers included, into `AGENTS.md` (create it if missing; Codex, Cursor, Copilot and Antigravity read it). Do the same in `GEMINI.md` and `.github/copilot-instructions.md` if they exist. Do NOT put it in `CLAUDE.md` (if `CLAUDE.md` already has the block, remove it): Claude Code gets the rules from the MCP server in step d, registered for this folder only; without MCP, put the block in `CLAUDE.local.md` and add that file to `.git/info/exclude`. If a file already has the two `handoff-hub` marker lines, replace everything between them; otherwise append the block at the end. Do not change anything else in those files. Commit `AGENTS.md` and `.gitignore` (never `.handoff.local`).",
     "",
     ruleBlock(origin),
     "",
-    `d. Optional, if your tool supports remote HTTP MCP servers: add one named \`handoff\` with URL \`${origin}/mcp\` and header \`Authorization: Bearer <token>\`. Put it in user-level or local settings only. Never write the token into a file that gets committed (\`.mcp.json\`, \`.cursor/mcp.json\`, \`.vscode/mcp.json\`).`,
+    `d. Optional, if your tool supports remote HTTP MCP servers: add one named \`handoff\` with URL \`${origin}/mcp\` and header \`Authorization: Bearer <token>\`. Register it for this project folder only (Claude Code: \`claude mcp add -s local --transport http handoff ...\`), never user-wide. Never write the token into a file that gets committed (\`.mcp.json\`, \`.cursor/mcp.json\`, \`.vscode/mcp.json\`).`,
     "e. Verify: follow rule 1 of the block now (read the team context) and reply with three lines: what the project is (overview or plan), this person's tasks, and the newest handoff. An `invalid link` error means the token is wrong or revoked.",
   ].join("\n");
 }

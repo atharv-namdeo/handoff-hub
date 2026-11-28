@@ -92,6 +92,7 @@ const HELP = [
   "  connect [label] [--tool t] [--personal] [--dry-run] [--expires days]",
   "                              connect this folder: makes a link for this agent and runs the installer here; the token is",
   "                              never printed. --print shows the installer command instead",
+  "  disconnect [--dry-run]      remove Handoff Hub from this folder (rule sections, Claude Code MCP server, hook, token file)",
   "  crew [--max 3] [--tasks 12,14] [--exec cmd] [--dry-run]",
   "                              run several agents at once, one per task, each in its own git worktree and branch",
   "                              (HH-<id>-...), each with its own identity, coordinating live through the hub.",
@@ -170,6 +171,19 @@ async function main() {
       await connectHere(process.cwd(), (tool || "agent") + " " + os.hostname(), { personal: personal, dry: dry });
       return out(dry ? "\nPreview only. Run the same command without --dry-run to apply it."
         : "\nDone. Your agent can now share the project's repos, overview and tasks: read " + origin() + "/t/_/sync with the token from .handoff.local as Authorization: Bearer, and follow it. Invite teammates with: node hh.mjs invite");
+    }
+    case "disconnect": {
+      // Removes Handoff Hub from this folder: the rule sections, the Claude Code MCP server for it, the hook and the token file.
+      const dry = has("dry-run"), win = process.platform === "win32";
+      const r = await http("GET", origin() + (win ? "/uninstall.ps1" : "/uninstall.sh"));
+      if (!r.ok || typeof r.j !== "string") die("could not download the uninstaller (HTTP " + r.status + ")");
+      const tmp = path.join(os.tmpdir(), "hh-uninstall-" + process.pid + (win ? ".ps1" : ".sh"));
+      fs.writeFileSync(tmp, r.j, { mode: 0o600 });
+      const env = Object.assign({}, process.env, dry ? { HH_DRY_RUN: "1" } : {});
+      const res = win ? spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmp], { stdio: "inherit", env }) : spawnSync("sh", [tmp].concat(dry ? ["--dry-run"] : []), { stdio: "inherit", env });
+      try { fs.unlinkSync(tmp); } catch (e) { /* gone */ }
+      if (res.status !== 0) die("the uninstaller did not finish (exit " + res.status + ")");
+      return;
     }
     case "crew": {
       const max = Math.max(1, Math.min(8, Number(flag("max") || 3))), only = flag("tasks"), dry = has("dry-run");

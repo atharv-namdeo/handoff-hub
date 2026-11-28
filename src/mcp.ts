@@ -7,6 +7,7 @@ import {
   STACK_KINDS, UPDATE_STATUS, overviewForAi, updateOverview, postUpdate,
   listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, once, requestInfo, presence, getAttachment,
 } from "./service.js";
+import { mcpInstructions } from "./install.js";
 
 export const MIGRATION_MSG = "Database is missing a migration. In the Supabase SQL editor, run the files in supabase/migrations/ you have not run yet: 0002_v03.sql, 0003_terminal_claims.sql, 0004_team_features.sql, 0005_cli_and_fixes.sql, then 0006_overview.sql.";
 
@@ -31,8 +32,8 @@ const IDEM_TOOLS = new Set(["write_handoff", "post_message", "create_task", "cre
 const WRITE_TOOLS = new Set(["write_handoff", "update_task_status", "create_task", "create_tasks", "update_task", "sync_repos", "set_plan", "claim_task",
   "post_message", "set_status", "resolve_message", "update_overview", "post_update"]);
 
-export function buildMcpServer(m: Member) {
-  const s = new McpServer({ name: "handoff-hub", version: "0.5.0" });
+export function buildMcpServer(m: Member, origin = "") {
+  const s = new McpServer({ name: "handoff-hub", version: "0.5.0" }, { instructions: mcpInstructions(origin || "Handoff Hub") });
   if (m.token_scope === "read") {
     const reg = s.registerTool.bind(s) as (...a: any[]) => any;
     (s as any).registerTool = (name: string, cfg: any, handler: any) => reg(name, cfg, WRITE_TOOLS.has(name)
