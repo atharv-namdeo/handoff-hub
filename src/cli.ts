@@ -160,7 +160,12 @@ async function main() {
       const tool = flag("tool"), personal = has("personal"), dry = has("dry-run"), name = args.join(" ").trim();
       if (!process.env.HH_KEY && !cfg.key) { out("Step 1 of 3: sign in."); await login(); }
       out("Step 2 of 3: project.");
-      if (name) { const r = await api("POST", "/projects", { name: name }); cfg.project = r.id; save(); out("  Created " + name + "."); }
+      if (name) {
+        // Same name as one of your projects: use it (so a --dry-run and the real run end up in one project).
+        const same = (await api("GET", "/projects")).find((x) => String(x.name).trim().toLowerCase() === name.toLowerCase());
+        if (same) { cfg.project = same.id; save(); out("  Using your existing project " + same.name + "."); }
+        else { const r = await api("POST", "/projects", { name: name }); cfg.project = r.id; save(); out("  Created " + name + (dry ? " (the real run will use it, not make another)." : ".")); }
+      }
       else if (!cfg.project && !process.env.HH_PROJECT) {
         const ps = await api("GET", "/projects");
         if (ps.length === 1) { cfg.project = ps[0].id; save(); out("  Using " + ps[0].name + "."); }
