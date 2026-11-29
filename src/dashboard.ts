@@ -991,7 +991,7 @@ var PAGE=50;
 var TOOLS=[["claude-code","Claude Code"],["codex","Codex CLI"],["gemini-cli","Gemini CLI"],["antigravity","Antigravity"],["cursor","Cursor"],["copilot","VS Code Copilot"],["chat","ChatGPT / Claude.ai / Gemini (web)"]];
 /* Personal preferences, kept in this browser. */
 var PREF_DEF={start:"inbox",compact:false,big:false,calm:false,send:"enter",live:true,title:true,notify:false};
-var P=(function(){var o={};try{o=JSON.parse(ls("hh_prefs")||"{}")||{}}catch(e){o={}}for(var k in PREF_DEF)if(typeof o[k]!==typeof PREF_DEF[k])o[k]=PREF_DEF[k];return o})();
+var P=(function(){var o={};try{o=JSON.parse(ls("hh_prefs")||"{}")}catch(e){o={}}if(!o||typeof o!=="object"||Array.isArray(o))o={};for(var k in PREF_DEF)if(typeof o[k]!==typeof PREF_DEF[k])o[k]=PREF_DEF[k];return o})();
 function applyPrefs(){var c=document.documentElement.classList;c.toggle("p-compact",P.compact);c.toggle("p-big",P.big);c.toggle("p-calm",P.calm);if(S&&S.data)noteInbox()}
 function setPref(k,v){P[k]=v;ls("hh_prefs",JSON.stringify(P));applyPrefs();render()}
 function startTab(){return P.start==="last"?(ls("hh_tab")||"inbox"):P.start}

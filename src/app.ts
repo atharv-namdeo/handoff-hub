@@ -20,6 +20,24 @@ import { installSh, installPs1, uninstallSh, uninstallPs1 } from "./install.js";
 
 export const app = new Hono();
 
+// Security headers on every response. A route that sets its own (attachments set a stricter CSP) keeps it.
+// Private data is never cached: API and token routes answer no-store. (A full script-src CSP is not set here:
+// the dashboard is inline by design, so that needs a nonce/bundling change and a live test.)
+app.use("*", async (c, next) => {
+  await next();
+  try {
+    const set = (k: string, v: string) => { if (!c.res.headers.has(k)) c.res.headers.set(k, v); };
+    set("x-content-type-options", "nosniff");
+    set("x-frame-options", "DENY");
+    set("referrer-policy", "no-referrer");
+    set("permissions-policy", "camera=(), microphone=(), geolocation=()");
+    set("strict-transport-security", "max-age=31536000; includeSubDomains");
+    set("content-security-policy", "frame-ancestors 'none'");
+    const path = new URL(c.req.url).pathname;
+    if (path.startsWith("/api/") || path.startsWith("/t/") || path === "/mcp" || path.startsWith("/auth/")) set("cache-control", "private, no-store");
+  } catch { /* a response with immutable headers is left as it is */ }
+});
+
 // Size caps live in LIMITS (service.ts), next to the functions that enforce them.
 
 // Best-effort limiter (per serverless instance). Real protection comes from DB size caps; swap for Upstash later.
@@ -174,6 +192,8 @@ async function tokenMember(c: Context, bucket: string, max = 60, write = false):
   if (write && m.token_scope === "read") return c.json({ error: "this link is read-only: it can read the team context but not change anything. Make a full-access link in Connect AI to write." }, 403);
   return m;
 }
+/** The real token of a /t/:token route: the path value, or the Bearer header when the path says "_". */
+const pathToken = (c: Context): string => { const p = c.req.param("token") ?? ""; return p === "_" ? (bearer(c) ?? p) : p; };
 const isResp = (x: unknown): x is Response => x instanceof Response;
 /** The Idempotency-Key header, or an idempotency_key field (removed from the body so it is never saved). */
 const idemKey = (c: Context, b: unknown) => {
@@ -206,7 +226,7 @@ app.get("/t/:token/setup", async (c) => {
   const m = await tokenMember(c, "ts", 20);
   if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.text(setupDoc(originOf(c), c.req.param("token"), m, p.name, c.req.query("manual") ? "manual" : c.req.query("chat") ? "chat" : "short"));
+  return c.text(setupDoc(originOf(c), pathToken(c), m, p.name, c.req.query("manual") ? "manual" : c.req.query("chat") ? "chat" : "short"));
 });
 
 // One-line installers: `curl ... | sh` and `irm ... | iex`.
@@ -214,13 +234,13 @@ app.get("/t/:token/install.sh", async (c) => {
   const m = await tokenMember(c, "ts", 20);
   if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.body(installSh(originOf(c), c.req.param("token"), p.name, m.display_name), 200, TEXT);
+  return c.body(installSh(originOf(c), pathToken(c), p.name, m.display_name), 200, TEXT);
 });
 app.get("/t/:token/install.ps1", async (c) => {
   const m = await tokenMember(c, "ts", 20);
   if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.body(installPs1(originOf(c), c.req.param("token"), p.name, m.display_name), 200, TEXT);
+  return c.body(installPs1(originOf(c), pathToken(c), p.name, m.display_name), 200, TEXT);
 });
 
 app.post("/t/:token/handoff", async (c) => {
@@ -362,7 +382,7 @@ app.get("/t/:token/sync", async (c) => {
   const m = await tokenMember(c, "ts", 20);
   if (isResp(m)) return m;
   const p = await getProject(m.project_id);
-  return c.text(syncDoc(originOf(c), c.req.param("token"), m, p.name, !String(p.prd ?? "").trim()));
+  return c.text(syncDoc(originOf(c), pathToken(c), m, p.name, !String(p.prd ?? "").trim()));
 });
 
 // Repos: an AI lists them, or adds / fills them in (one object or a list). Git remotes in ssh form are accepted.

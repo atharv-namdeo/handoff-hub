@@ -58,10 +58,29 @@ export function wakeKind(u: unknown): WakeKind | null {
   let p: URL;
   try { p = new URL(u); } catch { return null; }
   if (p.protocol !== "https:" || p.username || p.password || p.port) return null;
-  const host = p.hostname.toLowerCase();
+  const host = p.hostname.toLowerCase().replace(/\.+$/, ""); // "localhost." is localhost
   if (host === "ntfy.sh") return /^\/[A-Za-z0-9_-]{6,64}$/.test(p.pathname) && !p.search ? "ntfy" : null;
   if (!host.includes(".") || PRIVATE_HOST.test(host) || /^[\d.]+$/.test(host) || host.includes(":") || host.startsWith("[")) return null;
   return "webhook";
+}
+
+function privateIp(ip: string): boolean {
+  const v = ip.toLowerCase();
+  if (v.startsWith("::ffff:")) return privateIp(v.slice(7));
+  if (v.includes(":")) return v === "::" || v === "::1" || /^f[cd]/.test(v) || /^fe[89ab]/.test(v);
+  const n = v.split(".").map(Number);
+  if (n.length !== 4 || n.some((x) => !Number.isInteger(x) || x < 0 || x > 255)) return true;
+  const [a, b] = n;
+  return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
+    || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
+}
+/** A custom endpoint must resolve only to public addresses (a public name pointing at 127.0.0.1 or 169.254.169.254 is refused). */
+async function resolvesPublic(url: string): Promise<boolean> {
+  try {
+    const { lookup } = await import("node:dns/promises");
+    const addrs = await lookup(new URL(url).hostname.replace(/\.+$/, ""), { all: true });
+    return addrs.length > 0 && addrs.every((a) => !privateIp(a.address));
+  } catch { return false; }
 }
 
 export type WakeMessage = { title: string; text: string; link: string | null; event: string; data: Record<string, unknown> };
@@ -77,6 +96,8 @@ export async function sendWake(url: string, secret: string | null, msg: WakeMess
       const r = await fetch(url, { method: "POST", headers, body: msg.text.slice(0, 3000), signal: AbortSignal.timeout(4000), redirect: "error" });
       return r.ok;
     }
+    const testPrefix = process.env.HH_TEST_WAKE_PREFIX; // e2e only: a local receiver is allowed
+    if (!(testPrefix && url.startsWith(testPrefix)) && !(await resolvesPublic(url))) return false;
     const { createHmac } = await import("node:crypto");
     const body = JSON.stringify({ event: msg.event, title: msg.title, text: msg.text, link: msg.link, ...msg.data, sent_at: new Date().toISOString() });
     const sig = secret ? "sha256=" + createHmac("sha256", secret).update(body).digest("hex") : "";
