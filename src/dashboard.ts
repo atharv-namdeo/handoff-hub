@@ -771,7 +771,7 @@ html.p-calm .ovhero.enter{animation:none}
 .tdot.idle{background:var(--s-review)}
 
 /* ===== Compact workspace look: lighter graphite, tighter corners, smaller type, open pages as tabs ===== */
-:root{--bg:#17181b;--panel:#1d1e22;--panel2:#202125;--sunk:#141518;--raise:#25262b;
+:root{--bg:#111214;--panel:#191a1d;--panel2:#1b1c20;--sunk:#0d0e10;--raise:#222327;
   --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);--fg:#e8e8ea;--mut:#a1a2a8;--faint:#6c6d74;
   --r-sm:5px;--r:6px;--r-lg:8px;--r-xl:10px;
   --sh-1:none;--sh-2:0 1px 2px rgba(0,0,0,.25);--sh-3:0 12px 32px -12px rgba(0,0,0,.6)}
@@ -814,7 +814,7 @@ textarea.field{padding:8px 10px}
   .navlink[aria-current=true]{background:var(--raise);box-shadow:none}
   .me{border-radius:6px;padding:6px 8px}
   .main{padding:0 22px 64px;max-width:none}
-  .main>div>.topbar,.main .topbar{margin:0 -22px 16px;padding:7px 22px;border-bottom:1px solid var(--line);background:rgba(20,21,24,.6)}
+  .main>div>.topbar,.main .topbar{margin:0 -22px 16px;padding:7px 22px;border-bottom:1px solid var(--line);background:rgba(13,14,16,.6)}
   /* open pages as tabs along the top */
   .ptabs{display:flex;align-items:flex-end;gap:1px;margin:0 -22px;padding:6px 10px 0;background:var(--sunk);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;overflow-x:auto;scrollbar-width:none}
   .ptab{display:flex;align-items:center;gap:7px;height:30px;padding:0 8px 0 12px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:none;color:var(--mut);font-size:12.5px;cursor:pointer;white-space:nowrap;position:relative;top:1px}
