@@ -769,6 +769,101 @@ html.p-calm .ovhero.enter{animation:none}
 .files .chip .x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:15px;line-height:1;padding:0 0 0 4px}
 .files .thumb img{display:block;max-height:160px;max-width:260px;border-radius:12px;border:1px solid var(--line)}
 .tdot.idle{background:var(--s-review)}
+
+/* ===== Compact workspace look: lighter graphite, tighter corners, smaller type, open pages as tabs ===== */
+:root{--bg:#17181b;--panel:#1d1e22;--panel2:#202125;--sunk:#141518;--raise:#25262b;
+  --line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);--fg:#e8e8ea;--mut:#a1a2a8;--faint:#6c6d74;
+  --r-sm:5px;--r:6px;--r-lg:8px;--r-xl:10px;
+  --sh-1:none;--sh-2:0 1px 2px rgba(0,0,0,.25);--sh-3:0 12px 32px -12px rgba(0,0,0,.6)}
+body{font-size:13.5px;line-height:1.5;background:var(--bg) radial-gradient(rgba(255,255,255,.035) 1px,transparent 1px) 0 0/18px 18px}
+.btn{height:28px;padding:0 10px;border-radius:5px;font-size:12.5px}
+.btn.sm{height:24px;padding:0 8px;font-size:12px}
+.btn.lg{height:34px;padding:0 14px;font-size:13.5px}
+.field{height:32px;border-radius:5px;padding:0 10px}
+textarea.field{padding:8px 10px}
+.sel{height:26px;border-radius:4px;font-size:12px}
+.panel,.mcard,.msg,.task{background:var(--panel);box-shadow:none}
+.panel{border-radius:var(--r-lg);padding:14px 16px}
+.panel.rows{padding:4px 16px}
+.mcard{border-radius:var(--r-lg);padding:12px 14px;gap:8px}
+.msg{border-radius:var(--r-lg);padding:11px 13px}
+.task{border-radius:var(--r);padding:10px 11px}
+.task .dd{font-size:12.5px}
+.chip,.tag{border-radius:4px;padding:1px 6px;font-size:10.5px}
+.badge{border-radius:4px}
+.empty{border-radius:var(--r-lg)}
+/* in-page section switches: a quiet underline instead of a pill track */
+.tabs{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;margin:12px 0 18px;background:none;box-shadow:none;gap:14px}
+.tab{padding:7px 1px;border-radius:0;font-size:12.5px;background:none}
+.tab[aria-selected=true]{background:none;box-shadow:inset 0 -2px 0 var(--acc)}
+.chipbtn{border-radius:5px;padding:3px 10px;font-size:12.5px}
+/* page header: one compact line */
+.phead{gap:10px;margin:0 0 14px}
+.phead h1,.pagehead h1{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.phead p{font-size:12.5px}
+.phico{width:32px;height:32px;border-radius:6px;background:var(--panel);box-shadow:none}
+.phico svg{width:16px;height:16px}
+.sh{font-size:14px}
+@media (min-width:821px){
+  /* sidebar: flush to the edge, full height, like a workspace tree */
+  .app{grid-template-columns:236px minmax(0,1fr)}
+  .side{margin:0;height:100vh;top:0;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--sunk);box-shadow:none;padding:10px 8px}
+  .brand{font-size:13.5px;padding:4px 8px 12px}
+  .side .sec{font-size:10px;padding:12px 8px 4px;letter-spacing:.12em}
+  .navlink{padding:5px 8px;border-radius:5px;font-size:13px}
+  .navlink[aria-current=true]{background:var(--raise);box-shadow:none}
+  .me{border-radius:6px;padding:6px 8px}
+  .main{padding:0 22px 64px;max-width:none}
+  .main>div>.topbar,.main .topbar{margin:0 -22px 16px;padding:7px 22px;border-bottom:1px solid var(--line);background:rgba(20,21,24,.6)}
+  /* open pages as tabs along the top */
+  .ptabs{display:flex;align-items:flex-end;gap:1px;margin:0 -22px;padding:6px 10px 0;background:var(--sunk);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;overflow-x:auto;scrollbar-width:none}
+  .ptab{display:flex;align-items:center;gap:7px;height:30px;padding:0 8px 0 12px;border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;background:none;color:var(--mut);font-size:12.5px;cursor:pointer;white-space:nowrap;position:relative;top:1px}
+  .ptab:hover{color:var(--fg);background:rgba(255,255,255,.03)}
+  .ptab.on{background:var(--bg);border-color:var(--line);color:var(--fg)}
+  .ptab svg{width:13px;height:13px;opacity:.8}
+  .ptab .px{width:16px;height:16px;display:grid;place-items:center;border-radius:4px;color:var(--faint);font-size:11px;margin-left:2px}
+  .ptab .px:hover{background:var(--line);color:var(--fg)}
+  .ptab .pn{font:10.5px var(--mono);color:var(--faint)}
+  .ptab.add{padding:0 10px;color:var(--faint)}
+  /* status line along the bottom */
+  .sbar{position:fixed;left:236px;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:16px;padding:0 16px;border-top:1px solid var(--line);background:var(--sunk);color:var(--faint);font-size:11.5px;z-index:15}
+  .sbar span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .sbar button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:6px}
+  .sbar button:hover{color:var(--fg)}
+  .sbar .sdot{width:6px;height:6px;border-radius:50%;background:var(--s-done)}
+  .sbar .sdot.off{background:var(--faint)}
+  .sbar .sp{flex:1}
+}
+@media (max-width:820px){.ptabs,.sbar{display:none}}
+.sico{width:auto;height:auto;border:0;background:none;border-radius:0}
+.sico svg{width:15px;height:15px}
+.sitem[aria-current=true] .sico{background:none;color:var(--fg);box-shadow:none}
+.snav{gap:1px}
+.cnt{font-size:10.5px}
+.hero2{padding:4px 0 2px;margin-bottom:14px}
+.hero2 h1{font-size:22px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.hero2 .mut{font-size:13px!important;margin-top:3px!important}
+.hero2 .btn.lg{height:30px;font-size:12.5px}
+.eyebrow{font-size:10.5px;margin-bottom:4px}
+.tiles{gap:10px;margin-bottom:16px}
+.tile{padding:12px 14px;box-shadow:none;background:var(--panel)}
+.tile:hover{transform:none;box-shadow:none}
+.tbig{font-size:24px}
+.trow{min-height:40px}
+.ring{width:40px;height:40px}
+.tlabel{font-size:11.5px}
+.tip,.tipcard{border-radius:var(--r-lg)}
+.pcard{border-radius:var(--r-lg);padding:14px}
+.drawer{border-radius:0}
+.modal,.pal{border-radius:10px}
+.task .ctl{gap:4px;margin-top:7px;align-items:center;flex-wrap:nowrap;overflow:hidden}
+.task .ctl .confirm{flex-wrap:nowrap}
+.task .ctl .sel{height:24px;max-width:104px;font-size:11.5px;padding:0 4px}
+.task .ctl .btn{height:24px;padding:0 7px;font-size:11.5px;border-radius:4px}
+.task .meta{font-size:11.5px}
+.task .tt.lnk{font-size:13px}
+@media (hover:hover) and (min-width:821px){.task .ctl .btn.ghost{opacity:0;transition:opacity .12s}.task:hover .ctl .btn.ghost,.task:focus-within .ctl .btn.ghost{opacity:1}}
+.setup .step .num,.stepper .num{width:30px;height:30px}
 </style>
 </head>
 <body>
@@ -1360,6 +1455,7 @@ function projectView(){
   if(!S.tourAuto&&ls("hh_tour")!=="1"){S.tourAuto=true;setTimeout(function(){if(!S.pal&&!S.help&&!S.modal&&S.data)openTour()},500)}
   var isHome=S.tab==="inbox";
   return h("div",null,
+    pageTabs(d),
     topbar(d,L),
     isHome?null:h("header",{class:"phead"+(fresh?" enter":"")},
       h("span",{class:"phico","aria-hidden":"true"},svg(ICON[TAB_ICON[S.tab]]||ICON.home,22)),
@@ -1370,7 +1466,34 @@ function projectView(){
      :(frozenRepos.length?h("div",{class:"frozen",role:"status"},h("b",null,"Repositories under code freeze"),h("span",{style:"flex:1;min-width:180px"},frozenRepos.join(", "))):null),
     meM.paused?h("div",{class:"frozen",role:"status"},h("b",null,"Your agent access is paused"),h("span",{style:"flex:1;min-width:180px"},"The lead paused you. Your agent sees this the next time it checks in.")):null,
     tipCard(S.tab),
-    h("div",{id:"panel",class:fresh?"enter":null},body(d,L)));
+    h("div",{id:"panel",class:fresh?"enter":null},body(d,L)),
+    statusBar(d,L));
+}
+/* Pages you have open in this project, as tabs (remembered per project in this browser). */
+function openTabsOf(){var k="hh_tabs_"+S.pid,v=[];try{v=JSON.parse(ls(k)||"[]")}catch(e){v=[]}
+  v=v.filter(function(t){return TAB_NAME[t]});if(!v.length)v=["inbox","tasks"];if(v.indexOf(S.tab)<0)v.push(S.tab);ls(k,JSON.stringify(v.slice(-8)));return v.slice(-8)}
+function pageTabs(d){
+  var open=openTabsOf(), c=navCounts(d);
+  function close(t,e){e.stopPropagation();var v=open.filter(function(x){return x!==t});ls("hh_tabs_"+S.pid,JSON.stringify(v));
+    if(t===S.tab){var i=open.indexOf(t);go(v[Math.max(0,i-1)]||"inbox")}else render()}
+  return h("nav",{class:"ptabs","aria-label":"Open pages"},open.map(function(t){
+    var n=c[t], num=n&&n[0]&&n[0]!=="0"?n[0]:null;
+    return h("button",{class:"ptab"+(t===S.tab?" on":""),"aria-current":String(t===S.tab),"data-k":"pt-"+t,onclick:function(){go(t)}},
+      svg(ICON[TAB_ICON[t]]||ICON.home,13),TAB_NAME[t],num?h("span",{class:"pn"},String(num)):null,
+      open.length>1?h("span",{class:"px",role:"button","aria-label":"Close "+TAB_NAME[t],onclick:function(e){close(t,e)}},"✕"):null);
+  }),h("button",{class:"ptab add",title:"Open a page (Ctrl+K)","aria-label":"Open a page",onclick:openPal},"+"));
+}
+/* One quiet line of state along the bottom. */
+function statusBar(d,L){
+  var lt=liveTerms(d), p=d.project;
+  return h("div",{class:"sbar",role:"status"},
+    h("span",null,h("span",{class:"sdot"}),"Synced"),
+    h("button",{onclick:function(){go(lt[1]?"live":"connect")}},h("span",{class:"sdot"+(lt[0]?"":" off")}),lt[1]?lt[0]+" of "+lt[1]+" agents active":"No agent connected"),
+    h("span",null,p.frozen?"Code freeze on":"Code freeze off"),
+    h("span",null,d.repos.length+" repositor"+(d.repos.length===1?"y":"ies")),
+    h("span",{class:"sp"}),
+    h("span",null,d.members.length+" member"+(d.members.length===1?"":"s")),
+    h("span",null,"Brief v"+(p.prd_version||0)));
 }
 /* One bar on every page: where you are, who is live, and the two actions a lead reaches for most. */
 function topbar(d,L){
