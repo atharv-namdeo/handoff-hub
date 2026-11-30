@@ -26,7 +26,7 @@ const PATTERNS: RegExp[] = [
   /\bnpm_[A-Za-z0-9]{36}\b/g,                                          // npm
   /\bsb_secret_[A-Za-z0-9_-]{16,}/g,                                   // Supabase secret key
   /\bsbp_[A-Za-z0-9]{32,}/g,                                           // Supabase access token
-  new RegExp(`\\bhh_[A-Za-z0-9_-]{32}${END}`, "g"),                    // Handoff Hub member token
+  new RegExp(`\\bhh_[A-Za-z0-9_-]{32}${END}`, "g"),                    // Handoff member token
   /\bhf_[A-Za-z0-9]{30,}/g,                                            // Hugging Face
   /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g,                     // SendGrid
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,  // JWT (Supabase anon/service keys too)

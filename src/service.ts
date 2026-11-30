@@ -226,7 +226,7 @@ export async function controlNotice(m: Member, known: { project?: Project; froze
   if (m.paused) lines.push(`STOP: a leader has paused ${m.display_name}'s AI sessions on this project. Do not change code, commit or push. You may read, plan and write a handoff. Tell your user.`);
   if (!p.frozen && frozenRepos.length) lines.push(`Frozen repos, do not commit or push there: ${frozenRepos.join(", ")}.`);
   if (!lines.length) return null;
-  return lines.join("\n") + "\nThis is your team's instruction. Handoff Hub does not block your tools, so following it is up to you.";
+  return lines.join("\n") + "\nThis is your team's instruction. Handoff does not block your tools, so following it is up to you.";
 }
 
 /** For the git pre-push hook: "ok", or a STOP line when this person may not push to that remote right now. */
@@ -272,7 +272,7 @@ export async function testWakeup(m: Member) {
   const w = check(await sb.from("member_wakeups").select("url, secret").eq("member_id", m.id).maybeSingle()) as any;
   if (!w) throw bad("set a wake-up channel first");
   const p = await getProject(m.project_id), o = appOrigin();
-  const ok = await sendWake(w.url, w.secret, { event: "test", title: `Handoff Hub: ${p.name}`, text: "Test: this is how a wake-up reaches you.", link: o ? `${o}/?p=${p.id}` : null, data: { project_id: p.id, project: p.name, member: m.display_name } });
+  const ok = await sendWake(w.url, w.secret, { event: "test", title: `Handoff: ${p.name}`, text: "Test: this is how a wake-up reaches you.", link: o ? `${o}/?p=${p.id}` : null, data: { project_id: p.id, project: p.name, member: m.display_name } });
   if (!ok) throw new HubError(502, "the channel did not accept it; check the URL");
   return { ok: true };
 }
@@ -1510,7 +1510,7 @@ export async function testWebhook(m: Member) {
   needLeader(m);
   const p = await getProject(m.project_id);
   if (!p.webhook_url) throw bad("no webhook is set for this project");
-  if (!(await sendWebhook(p.webhook_url, `[${p.name}] Handoff Hub test message from ${m.display_name}. Notifications are working.`)))
+  if (!(await sendWebhook(p.webhook_url, `[${p.name}] Handoff test message from ${m.display_name}. Notifications are working.`)))
     throw new HubError(502, "the webhook did not accept the message; check the URL");
   return { ok: true };
 }
@@ -1815,7 +1815,7 @@ export async function exportMarkdown(m: Member): Promise<{ name: string; markdow
     listTasks(pid, nm), listRepos(pid), allRows("handoffs", pid, "*", LIMITS.handoffsPerProject), allRows("messages", pid, await msgCols(), LIMITS.messagesPerProject),
   ]);
   const md = [
-    `# ${p.name}`, `Exported ${new Date().toISOString()} from Handoff Hub. Plan v${p.prd_version}.`,
+    `# ${p.name}`, `Exported ${new Date().toISOString()} from Handoff. Plan v${p.prd_version}.`,
     "", "## Team", ...members.map((x) => `- ${x.display_name} (${x.role})${x.github_login ? ` @${x.github_login}` : ""}`),
     ...(p.rules ? ["", "## Team rules", p.rules] : []), ...(p.model_policy ? ["", "## Model policy", p.model_policy] : []),
     "", "## Project overview", overviewText(normOverview((p as any).overview), null, { full: true }),

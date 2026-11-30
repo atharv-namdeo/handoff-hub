@@ -33,7 +33,7 @@ const WRITE_TOOLS = new Set(["write_handoff", "update_task_status", "create_task
   "post_message", "set_status", "resolve_message", "update_overview", "post_update"]);
 
 export function buildMcpServer(m: Member, origin = "") {
-  const s = new McpServer({ name: "handoff-hub", version: "0.5.0" }, { instructions: mcpInstructions(origin || "Handoff Hub") });
+  const s = new McpServer({ name: "handoff-hub", version: "0.5.0" }, { instructions: mcpInstructions(origin || "Handoff") });
   if (m.token_scope === "read") {
     const reg = s.registerTool.bind(s) as (...a: any[]) => any;
     (s as any).registerTool = (name: string, cfg: any, handler: any) => reg(name, cfg, WRITE_TOOLS.has(name)

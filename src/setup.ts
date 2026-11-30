@@ -8,9 +8,9 @@ import { connectCommands, ruleBlock, safeName } from "./install.js";
 export function setupDoc(origin: string, token: string, m: Member, projectName: string, mode: "short" | "manual" | "chat" = "short") {
   const cmd = connectCommands(origin, token);
   const head = [
-    `# Handoff Hub setup: project "${safeName(projectName, "this project")}" (you are acting for ${safeName(m.display_name, "this user")})`,
+    `# Handoff setup: project "${safeName(projectName, "this project")}" (you are acting for ${safeName(m.display_name, "this user")})`,
     "",
-    "Handoff Hub is a shared log so each teammate's AI can continue where another's stopped. Set it up now, then tell the user in two lines what changed. Never echo the token in chat, commits, docs or PR text.",
+    "Handoff is a shared log so each teammate's AI can continue where another's stopped. Set it up now, then tell the user in two lines what changed. Never echo the token in chat, commits, docs or PR text.",
     "",
   ];
   if (mode === "short") return [
@@ -62,7 +62,7 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
   return [
     `# Connect and sync: project "${safeName(projectName, "this project")}" (you are acting for ${safeName(m.display_name, "this user")}, ${leader ? "the project lead" : "a team member"})`,
     "",
-    "Goal: connect yourself to Handoff Hub, then share this project's details so every teammate's AI starts with full context instead of from zero.",
+    "Goal: connect yourself to Handoff, then share this project's details so every teammate's AI starts with full context instead of from zero.",
     "Share summaries only: never source code, logs, `.env` values, API keys or tokens. Never echo the token in chat, commits or docs.",
     "",
     "## 1. Connect",
@@ -104,7 +104,7 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
     post("tasks", `[{"ref": "api", "title": "Login API", "details": "What done means...", "repo": "api", "priority": "high"},\n {"ref": "ui", "title": "Login screen", "repo": "mobile", "blocked_by": ["api"]}]`),
     "",
     "# e. your status",
-    post("status", `{"working_on": "syncing the project to Handoff Hub", "repo": "api", "model": "your model name"}`),
+    post("status", `{"working_on": "syncing the project to Handoff", "repo": "api", "model": "your model name"}`),
     "",
     "# f. first handoff: the current state, so the next AI knows where things stand",
     post("handoff", `{"summary": "Where the project stands today...", "decisions": "Choices visible in the code or docs, and why", "in_progress": "...", "next_steps": "...", "gotchas": "How to run it, traps", "affects": "nothing", "repo": "api", "tool": "your tool", "model": "your model"}`),
@@ -122,8 +122,8 @@ export function syncDoc(origin: string, token: string, m: Member, projectName: s
 export function startDoc(origin: string) {
   const o = origin;
   return [
-    `# Set up Handoff Hub from the terminal`,
-    `Your user asked you to set up Handoff Hub (${o}) for this repository: shared context with their team and the team's other agents. Do it with the hh CLI, from the repository root. Show your user every command before you run it.`,
+    `# Set up Handoff from the terminal`,
+    `Your user asked you to set up Handoff (${o}) for this repository: shared context with their team and the team's other agents. Do it with the hh CLI, from the repository root. Show your user every command before you run it.`,
     ``,
     `## 1. Get the CLI (needs Node 18+)`,
     `    curl -fsSL ${o}/hh.mjs -o hh.mjs        (Windows PowerShell: irm ${o}/hh.mjs -OutFile hh.mjs)`,

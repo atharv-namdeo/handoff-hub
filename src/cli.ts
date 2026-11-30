@@ -1,9 +1,9 @@
-// The Handoff Hub command line, served at /hh.mjs. Plain Node 18+, no dependencies:
+// The Handoff command line, served at /hh.mjs. Plain Node 18+, no dependencies:
 //   curl -fsSO https://<hub>/hh.mjs && node hh.mjs login
 // Everything a lead does in the dashboard can be done from here (and `hh api` reaches every dashboard route).
 // Kept free of backticks and dollar-brace pairs because it lives inside a template literal.
 const SRC = String.raw`#!/usr/bin/env node
-// Handoff Hub CLI. Signs in once (approve in the browser), then drives your projects from the terminal.
+// Handoff CLI. Signs in once (approve in the browser), then drives your projects from the terminal.
 // Usage: node hh.mjs help
 import fs from "node:fs";
 import os from "node:os";
@@ -68,7 +68,7 @@ async function recipient(body) {
 }
 
 const HELP = [
-  "Handoff Hub CLI",
+  "Handoff CLI",
   "",
   "  login [--label name]        sign this terminal in (approve the code in your browser)",
   "  logout                      forget the key on this machine (revoke it in the dashboard too)",
@@ -93,7 +93,7 @@ const HELP = [
   "                              connect this folder: makes a link for this agent and runs the installer here; the token is",
   "                              never printed. --print shows the installer command instead",
   "  profile [--name n] [--hide-github|--show-github]   how teammates see you, in all your projects",
-  "  disconnect [--dry-run]      remove Handoff Hub from this folder (rule sections, Claude Code MCP server, hook, token file)",
+  "  disconnect [--dry-run]      remove Handoff from this folder (rule sections, Claude Code MCP server, hook, token file)",
   "  crew [--max 3] [--tasks 12,14] [--exec cmd] [--dry-run]",
   "                              run several agents at once, one per task, each in its own git worktree and branch",
   "                              (HH-<id>-...), each with its own identity, coordinating live through the hub.",
@@ -101,7 +101,7 @@ const HELP = [
   "  repo add <name> <url>       github on|off|connect     share on|off",
   "  digest [--hours 24]         export [file]",
   "  watch [--exec cmd] [--interval 20]   wait for messages, questions and instructions addressed to you; with --exec,",
-  "                              run cmd each time (in this folder), e.g. --exec \"claude -p 'You were addressed in Handoff Hub:",
+  "                              run cmd each time (in this folder), e.g. --exec \"claude -p 'You were addressed in Handoff:",
   "                              read the team context, deal with what is addressed to you, write a handoff, then stop.'\"",
   "                              The command gets only HH_WAKE_IDS (message ids), never message text.",
   "  api <METHOD> <path> [json|-]   any dashboard API route, e.g. api GET /projects",
@@ -113,7 +113,7 @@ async function login(label) {
   const lab = label || ("cli on " + os.hostname()).slice(0, 60);
   const s = await http("POST", origin() + "/cli/login", { label: lab });
   if (!s.ok) die((s.j && s.j.error) || ("could not start the sign-in (HTTP " + s.status + ")"));
-  out("Open this link in the browser where you use Handoff Hub, and approve the code " + s.j.user_code + ":\n\n  " + s.j.verify_url + "\n\nWaiting for approval (10 minutes)...");
+  out("Open this link in the browser where you use Handoff, and approve the code " + s.j.user_code + ":\n\n  " + s.j.verify_url + "\n\nWaiting for approval (10 minutes)...");
   const until = Date.now() + s.j.expires_in * 1000;
   while (Date.now() < until) {
     await sleep(s.j.interval * 1000);
@@ -186,7 +186,7 @@ async function main() {
       return out("Teammates see you as: " + p.display_name + "\nYour GitHub account: " + (p.show_github ? "shown (username and photo)" : "hidden") + "\nChange: node hh.mjs profile --name \"New name\" --hide-github");
     }
     case "disconnect": {
-      // Removes Handoff Hub from this folder: the rule sections, the Claude Code MCP server for it, the hook and the token file.
+      // Removes Handoff from this folder: the rule sections, the Claude Code MCP server for it, the hook and the token file.
       const dry = has("dry-run"), win = process.platform === "win32";
       const r = await http("GET", origin() + (win ? "/uninstall.ps1" : "/uninstall.sh"));
       if (!r.ok || typeof r.j !== "string") die("could not download the uninstaller (HTTP " + r.status + ")");
@@ -223,7 +223,7 @@ async function main() {
         await connectHere(c.dir, c.label, { personal: true, quiet: true });
       }
       // The prompt is fixed text plus numbers and labels: nothing a teammate typed (task titles, chat) goes into a shell command.
-      const prompt = (c) => "You are agent " + c.label + ", one of " + plan.length + " agents working at the same time on this project through Handoff Hub; the others are " +
+      const prompt = (c) => "You are agent " + c.label + ", one of " + plan.length + " agents working at the same time on this project through Handoff; the others are " +
         (plan.filter((x) => x !== c).map((x) => x.label).join(", ") || "none") + ". Your task is #" + c.t.id + ". Start with get_context (or read the team context over HTTP as it explains). " +
         "Work only on task #" + c.t.id + " in this folder and branch. Set the task to doing, and set your status with the exact files you will edit before editing them. " +
         "After every step, read new messages (read_messages with new) and answer anything addressed to you; if you need something from another agent, ask it with post_message (to your own name and its label in brackets) instead of guessing. " +
@@ -319,7 +319,7 @@ async function main() {
       const r = await api("POST", P() + "/tokens", exp ? { label: lab, expires_days: Number(exp) } : { label: lab });
       return out("Link for terminal \"" + lab + "\" (shown once). Run ONE of these from the repo root:\n  " +
         "curl -fsSL \"" + origin() + "/t/" + r.token + "/install.sh\" | sh\n  irm \"" + origin() + "/t/" + r.token + "/install.ps1\" | iex\n" +
-        "Or paste to the AI: Set up Handoff Hub for this project. Fetch " + origin() + "/t/" + r.token + "/setup and follow its instructions exactly. Keep the token out of git.");
+        "Or paste to the AI: Set up Handoff for this project. Fetch " + origin() + "/t/" + r.token + "/setup and follow its instructions exactly. Keep the token out of git.");
     }
     case "repo": {
       if (args[0] !== "add" || !args[1] || !args[2]) die("usage: repo add <name> <https url>");

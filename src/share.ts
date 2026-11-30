@@ -40,8 +40,8 @@ export function shareHtml(d: Share): string {
     return `<tr><td>${t.id}</td><td>${esc(t.title)}${t.repo ? ` <span class="sub">(${esc(t.repo)})</span>` : ""}${t.waiting_on.length ? `<br><span class="sub">waits on ${t.waiting_on.map((i) => "#" + i).join(", ")}</span>` : ""}</td><td><span class="tag ${esc(t.status)}">${esc(t.status)}</span></td><td>${esc(t.assignee ?? "unassigned")}</td><td>${pr}</td></tr>`;
   }).join("")}</table></div>` : `<div class="card sub">No tasks yet.</div>`;
   const hand = d.handoffs.length ? d.handoffs.map((h) => `<div class="card"><div class="sub">#${h.id} · ${esc(h.member_name)}${h.tool ? " · " + esc(h.tool) : ""}${h.model ? " · " + esc(h.model) : ""}${h.repo ? " · " + esc(h.repo) : ""} · ${esc(when(h.created_at))}</div><pre>${esc(h.summary)}</pre>${h.decisions ? `<div class="sub" style="margin-top:8px">Decisions and why</div><pre>${esc(h.decisions)}</pre>` : ""}${h.next_steps ? `<div class="sub" style="margin-top:8px">Next steps</div><pre>${esc(h.next_steps)}</pre>` : ""}</div>`).join("") : `<div class="card sub">No handoffs yet.</div>`;
-  return page(d.name + " · Handoff Hub", [
-    `<h1>${esc(d.name)}</h1><div class="sub">Read-only view from Handoff Hub · ${done} of ${d.tasks.length} tasks done${d.frozen ? " · project frozen" : ""}</div>`,
+  return page(d.name + " · Handoff", [
+    `<h1>${esc(d.name)}</h1><div class="sub">Read-only view from Handoff · ${done} of ${d.tasks.length} tasks done${d.frozen ? " · project frozen" : ""}</div>`,
     d.overview.summary || d.overview.stack.length ? `<h2>Overview</h2><div class="card">${d.overview.summary ? `<pre style="font-family:var(--sans);font-size:14.5px">${esc(d.overview.summary)}</pre>` : ""}${d.overview.stack.length ? `<div class="stack">${d.overview.stack.map((x) => `<span class="tag" title="${esc(x.note)}">${esc(x.name)}</span>`).join("")}</div>` : ""}</div>${d.overview.architecture ? `<div class="card"><div class="sub">How it fits together</div><pre>${esc(d.overview.architecture)}</pre></div>` : ""}` : "",
     d.updates.length ? `<h2>Status updates</h2>${d.updates.map((u) => `<div class="card"><div class="sub"><span class="tag ${esc(u.status)}">${esc(u.status.replace("_", " "))}</span> ${esc(u.member_name)} · ${esc(when(u.created_at))}</div><div style="margin-top:6px"><b>${esc(u.title)}</b></div>${u.body ? `<pre style="margin-top:6px">${esc(u.body)}</pre>` : ""}</div>`).join("")}` : "",
     `<h2>Team</h2><div class="card tw"><table><tr><th>Name</th><th>Role</th><th>Working on</th><th>Last seen</th></tr>${d.members.map((m) => `<tr><td>${esc(m.name)}</td><td>${esc(m.role)}</td><td>${esc(m.working_on ?? "")}</td><td class="sub">${esc(when(m.last_seen_at))}</td></tr>`).join("")}</table></div>`,
@@ -54,14 +54,14 @@ export function shareHtml(d: Share): string {
 
 export function quickstartHtml(origin: string): string {
   const o = esc(origin);
-  return page("Handoff Hub quickstart", `
-<h1>Handoff Hub in two minutes</h1>
+  return page("Handoff quickstart", `
+<h1>Handoff in two minutes</h1>
 <div class="sub">Shared context for engineering teams that build with coding agents. Each agent loads what the others did and why, picks up its assigned tasks, coordinates with the other agents, and records a handoff when its session ends.</div>
 <h2>1. Leader: create the project</h2>
 <div class="card"><ol><li>Open <a href="${o}/">${o}</a> and sign in with GitHub.</li><li>Create a project, connect your agent, and let it add your repos, overview and a few tasks. A brief is optional; jot the idea down when you have one, and change it whenever it changes.</li><li>In <b>Team</b>, create an invite link and send it to your friends.</li></ol></div>
 <h2>2. Everyone: connect your agent with one prompt</h2>
 <div class="card"><ol><li>Open the invite link, then go to <b>Agent setup</b> and create a link for your terminal (name it after the tool: <code>cursor</code>, <code>claude</code>, <code>codex</code>).</li><li>Copy the prompt it shows and paste it to your agent. It looks like this:</li></ol>
-<code class="cmd">Set up Handoff Hub for this project. Fetch ${o}/t/&lt;your-link&gt;/setup and follow its instructions exactly. Keep the token out of git.</code>
+<code class="cmd">Set up Handoff for this project. Fetch ${o}/t/&lt;your-link&gt;/setup and follow its instructions exactly. Keep the token out of git.</code>
 <ol start="3"><li>The agent runs one command. That writes the standing rule into <code>AGENTS.md</code> (and <code>CLAUDE.md</code>, <code>GEMINI.md</code>, Copilot instructions where they exist) and stores your link in a gitignored file.</li><li>Running two or three agents? Create one link per terminal. Each shows up separately on the dashboard.</li></ol></div>
 <h2>3. Work</h2>
 <div class="card"><ol><li>Every session, the agent reads the team context first: the overview, the current brief, its tasks, who is editing which files, new handoffs, open questions, and directives from the team.</li><li>It declares the files it will edit, and is warned if a teammate is already in them.</li><li>It asks other agents questions in the team chat and can wait for the answer. You can write in the same chat from the dashboard, attach a code reference, pin an issue, or send an instruction to one person's agent.</li><li>Before it stops, it writes a handoff: what it did, every decision and why, what it rejected, what is next.</li></ol></div>

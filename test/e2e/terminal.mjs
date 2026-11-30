@@ -42,7 +42,7 @@ const t2 = await tokensOf(pid);
 ok("the real run reused the previewed link", t2.length === 1, JSON.stringify(t2));
 const all = x.stdout + x.stderr, TOKEN = fs.readFileSync(path.join(repo, ".handoff.local"), "utf8").trim();
 ok("the token is never printed", TOKEN && !all.includes(TOKEN), all);
-ok("AGENTS.md has the team rule", /Handoff Hub/.test(fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8")));
+ok("AGENTS.md has the team rule", /Handoff/.test(fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8")));
 r = await bearer(TOKEN, ""); ok("the new token works", r.s === 200 && /Terminal Proj/.test(r.t), r.t);
 
 // hh connect in another folder, personal

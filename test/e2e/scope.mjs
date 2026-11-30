@@ -32,7 +32,7 @@ const uninstall = async (dir, args = []) => {
   return spawnSync("sh", [f, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH } });
 };
 fs.mkdirSync(path.join(tmp, "home"));
-const OLD = "<!-- handoff-hub:start -->\n## Handoff Hub: shared team context\nold rule text\n<!-- handoff-hub:end -->\n";
+const OLD = "<!-- handoff-hub:start -->\n## Handoff: shared team context\nold rule text\n<!-- handoff-hub:end -->\n";
 
 // 1. A repo whose CLAUDE.md has the user's text plus the section an older version wrote
 const a = repo("a");
@@ -41,7 +41,7 @@ fs.writeFileSync(path.join(a, "AGENTS.md"), "# Agents\nBe brief.\n");
 let x = await install(a, await tokenFor("a"));
 ok("installer succeeds", x.status === 0, x.stdout + x.stderr);
 ok("CLAUDE.md keeps the user's text and loses the old section", read(a, "CLAUDE.md") === "# My Claude notes\nUse pnpm.\n", read(a, "CLAUDE.md"));
-ok("and says why", /CLAUDE\.md\s+Handoff Hub section removed/.test(x.stdout), x.stdout);
+ok("and says why", /CLAUDE\.md\s+Handoff section removed/.test(x.stdout), x.stdout);
 ok("no CLAUDE.local.md when the MCP server is registered", read(a, "CLAUDE.local.md") === null);
 const calls = fs.readFileSync(log, "utf8");
 ok("the MCP server is registered for this folder only (local scope)", /mcp add -s local --transport http handoff /.test(calls), calls);
@@ -87,7 +87,7 @@ ok("MCP initialize returns the rules as instructions", /registered only for this
 // 7. Uninstall
 fs.writeFileSync(log, "");
 x = await uninstall(a, ["--dry-run"]);
-ok("uninstall --dry-run changes nothing", x.status === 0 && /would remove the Handoff Hub section/.test(x.stdout) && read(a, ".handoff.local") !== null && fs.readFileSync(log, "utf8") === "", x.stdout + x.stderr);
+ok("uninstall --dry-run changes nothing", x.status === 0 && /would remove the Handoff section/.test(x.stdout) && read(a, ".handoff.local") !== null && fs.readFileSync(log, "utf8") === "", x.stdout + x.stderr);
 const hook = path.join(a, ".git/hooks/pre-push");
 ok("(installer had added the pre-push guard)", fs.existsSync(hook));
 x = await uninstall(a);

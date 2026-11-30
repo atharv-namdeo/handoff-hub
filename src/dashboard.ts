@@ -6,7 +6,7 @@ export const dashboardHtml = String.raw`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Handoff Hub</title>
+<title>Handoff</title>
 <meta name="description" content="Shared context and coordination for engineering teams that build with coding agents.">
 <meta name="theme-color" content="#0a0a0b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -880,7 +880,7 @@ function copy(text){
 }
 function codeBlock(text){return h("div",{class:"code"},h("pre",null,text),h("button",{class:"btn",onclick:function(){copy(text)}},"Copy"));}
 function askAgentPanel(compact){
-  var p="Set up Handoff Hub for this repository: read "+location.origin+"/start and follow it.";
+  var p="Set up Handoff for this repository: read "+location.origin+"/start and follow it.";
   return h("div",{class:"panel stack",style:"gap:8px;max-width:640px"+(compact?"":";margin-top:18px")},
     h("b",null,"Or skip the dashboard: ask your agent"),
     h("p",{class:"mut",style:"margin:0"},"Paste this into Claude Code, Codex or any terminal agent in your repo. It signs you in (you approve one code here), creates the project and connects itself. No token to copy."),
@@ -998,11 +998,11 @@ function startTab(){return P.start==="last"?(ls("hh_tab")||"inbox"):P.start}
 function bgOK(){return P.notify&&!!window.Notification&&Notification.permission==="granted"}
 /* the count of things that need you: in the tab title, and as a notification when it grows while the tab is in the background */
 function noteInbox(){
-  var d=S.data; if(!d){document.title="Handoff Hub";return}
+  var d=S.data; if(!d){document.title="Handoff";return}
   var n=myItems(d).length, prev=S.nb;
-  document.title=(P.title&&n?"("+n+") ":"")+"Handoff Hub";
+  document.title=(P.title&&n?"("+n+") ":"")+"Handoff";
   if(prev&&prev.pid===S.pid&&n>prev.n&&document.hidden&&bgOK()){
-    try{var nt=new Notification("Handoff Hub: "+(d.project.name||"project"),{body:(n-prev.n===1?"1 new item needs you":(n-prev.n)+" new items need you")+" ("+n+" in your inbox)",tag:"hh-"+S.pid});
+    try{var nt=new Notification("Handoff: "+(d.project.name||"project"),{body:(n-prev.n===1?"1 new item needs you":(n-prev.n)+" new items need you")+" ("+n+" in your inbox)",tag:"hh-"+S.pid});
       nt.onclick=function(){window.focus();nt.close()}}catch(e){}
   }
   S.nb={pid:S.pid,n:n};
@@ -1258,11 +1258,11 @@ function landing(){
       h("span",{class:"k"},"Rejected"),h("p",{class:"v"},"Cookie sessions (CORS problems with the Expo app)."),
       h("span",{class:"k"},"Next"),h("p",{class:"v"},"Frontend must send an Authorization header and handle 401 by refreshing.")));
   return h("div",{class:"land"},
-    h("div",{class:"lnav"},h("span",{class:"brand",style:"padding:0"},logo(),"Handoff Hub")),
+    h("div",{class:"lnav"},h("span",{class:"brand",style:"padding:0"},logo(),"Handoff")),
     h("section",{class:"hero"},
       h("div",null,
         h("h1",null,"Shared context for teams that build with coding agents."),
-        h("p",{class:"lead"},"Every agent session starts from the team's current state: what changed, what was decided and why, what is in progress, and who is editing which files. Handoff Hub records it at the end of each session and serves it to the next agent over MCP or HTTP, across tools, repositories and time zones."),
+        h("p",{class:"lead"},"Every agent session starts from the team's current state: what changed, what was decided and why, what is in progress, and who is editing which files. Handoff records it at the end of each session and serves it to the next agent over MCP or HTTP, across tools, repositories and time zones."),
         h("button",{class:"btn primary lg",onclick:signIn},svg(ICON.github,18),"Continue with GitHub"),
         h("p",{class:"works"},h("span",null,"Integrates with "),"Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor and GitHub Copilot over MCP; ChatGPT and Gemini through a read-only link. Free during early access."),
         h("p",{class:"works"},h("a",{class:"lnk",href:"/quickstart"},"Read the two-minute quickstart"))),
@@ -1285,7 +1285,7 @@ function deviceView(){
   }
   return h("div",{class:"empty",style:"margin-top:16px;max-width:560px"},
     h("b",null,"Sign in a terminal?"),
-    h("p",{class:"mut",style:"margin:6px 0 10px"},"A terminal asked to act as you in Handoff Hub, with your role in each of your projects. Approve only if you just ran the login command and it shows this code:"),
+    h("p",{class:"mut",style:"margin:6px 0 10px"},"A terminal asked to act as you in Handoff, with your role in each of your projects. Approve only if you just ran the login command and it shows this code:"),
     h("div",{class:"mono",style:"font-size:22px;letter-spacing:2px;margin:6px 0 14px"},code),
     h("div",{class:"row"},h("button",{class:"btn primary","data-k":"dv-ok",onclick:function(){answer(true)}},"Approve"),
       h("button",{class:"btn ghost","data-k":"dv-no",onclick:function(){answer(false)}},"Deny")),
@@ -1309,7 +1309,7 @@ function sidebar(){
     :[h("div",{class:"sec"},"Projects"), items,
       h("button",{class:"navlink","aria-current":String(S.newProj),onclick:function(){S.newProj=true;render()}},h("span",{class:"n"},"New project"),svg(ICON.plus,14))];
   return h("nav",{class:"side","aria-label":"Navigation"},
-    h("a",{class:"brand",href:"/",onclick:function(e){e.preventDefault();S.newProj=false;S.pm=false;route(null)}},logo(),"Handoff Hub"),
+    h("a",{class:"brand",href:"/",onclick:function(e){e.preventDefault();S.newProj=false;S.pm=false;route(null)}},logo(),"Handoff"),
     projBlock,
     h("div",{class:"grow"}),
     inProj?h("button",{class:"tourbtn",onclick:openTour},h("span",{class:"tico","aria-hidden":"true"},svg(ICON.spark,15)),
@@ -2419,7 +2419,7 @@ function detectStack(d){
 }
 
 function aiPrompt(d){
-  return "Read this codebase and fill in the Handoff Hub project overview for "+(d.project.name||"this project")+". Use the update_overview tool (or POST to /t/<your-token>/overview as JSON if you have no MCP). Fill: summary (2-4 sentences: what it is, who it is for, what state it is in), stack (every language, framework, database, hosting and agent service, each with kind and a one-line note on what it is used for), architecture (how the parts fit together, with folder names), setup (how to run it locally: commands and env var NAMES only, never values), conventions (branches, commits, code style you can see), and glossary (project words). Write for a new teammate. Be accurate: only what the code shows.";
+  return "Read this codebase and fill in the Handoff project overview for "+(d.project.name||"this project")+". Use the update_overview tool (or POST to /t/<your-token>/overview as JSON if you have no MCP). Fill: summary (2-4 sentences: what it is, who it is for, what state it is in), stack (every language, framework, database, hosting and agent service, each with kind and a one-line note on what it is used for), architecture (how the parts fit together, with folder names), setup (how to run it locally: commands and env var NAMES only, never values), conventions (branches, commits, code style you can see), and glossary (project words). Write for a new teammate. Be accurate: only what the code shows.";
 }
 function ovMeter(ov){
   var parts=[["summary",!!ov.summary.trim()],["stack",ov.stack.length>0]].concat(OV_SECS.map(function(s){return [s[0],!!ov[s[0]].trim()]}));
@@ -2725,8 +2725,8 @@ function toolLabel(id){for(var i=0;i<TOOLS.length;i++)if(TOOLS[i][0]===id)return
 function connectTab(d){
   var C=S.cn, r=S.revealed, origin=location.origin, tok=r?r.token:"<your-token>", chat=C.tool==="chat";
   var ps='irm "'+origin+'/t/'+tok+'/install.ps1" | iex', sh='curl -fsSL "'+origin+'/t/'+tok+'/install.sh" | sh';
-  var prompt="Set up Handoff Hub for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
-  var syncPrompt="Connect this project to Handoff Hub and sync it with my team. Read "+origin+"/t/"+tok+"/sync and follow every step: connect yourself, then share this project's repos, overview, plan, tasks, your status and a first handoff. Show me one preview before you post anything, and never put the token in git, files or chat.";
+  var prompt="Set up Handoff for this project. Fetch "+origin+"/t/"+tok+"/setup and follow its instructions exactly. Keep the token out of git.";
+  var syncPrompt="Connect this project to Handoff and sync it with my team. Read "+origin+"/t/"+tok+"/sync and follow every step: connect yourself, then share this project's repos, overview, plan, tasks, your status and a first handoff. Show me one preview before you post anything, and never put the token in git, files or chat.";
   var chatPrompt="Before we start, read "+origin+"/t/"+tok+" - it is the shared context for my team project (overview, current brief, my tasks, what teammates' agents did and why). When we finish, write a handoff I can paste back: summary, decisions and why, what you rejected, what is in progress, next steps, gotchas.";
   var claudeCmd='claude mcp add --transport http handoff '+origin+'/mcp --header "Authorization: Bearer '+tok+'"';
   var cursorJson=JSON.stringify({mcpServers:{handoff:{url:origin+"/mcp",headers:{Authorization:"Bearer "+tok}}}},null,2);
@@ -2766,7 +2766,7 @@ function connectTab(d){
       h("div",{class:"row"},h("span",{class:"lbl",style:"margin:0"},"Or run the installer yourself, once, from the root of your repo"),
         seg("Operating system",[["win","Windows (PowerShell)"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()})),
       codeBlock(C.os==="win"?ps:sh),
-      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff Hub section to AGENTS.md (and GEMINI.md) that only applies on computers where the project is connected, registers the MCP server with Claude Code for this folder only (it carries the rules, so CLAUDE.md and other projects are not touched), and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends. Only summaries are shared, never code. To undo: "+(C.os==="win"?"irm "+origin+"/uninstall.ps1 | iex":"curl -fsSL "+origin+"/uninstall.sh | sh")+""),
+      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff section to AGENTS.md (and GEMINI.md) that only applies on computers where the project is connected, registers the MCP server with Claude Code for this folder only (it carries the rules, so CLAUDE.md and other projects are not touched), and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends. Only summaries are shared, never code. To undo: "+(C.os==="win"?"irm "+origin+"/uninstall.ps1 | iex":"curl -fsSL "+origin+"/uninstall.sh | sh")+""),
       h("p",{class:"faint small",style:"margin:0"},C.os==="win"?"Preview first: run $env:HH_DRY_RUN=1 before it to see every change without writing anything. $env:HH_PERSONAL=1 sets up only your computer and leaves shared files like AGENTS.md alone."
         :"Preview first: add  -s -- --dry-run  after sh to see every change without writing anything. --personal sets up only your computer and leaves shared files like AGENTS.md alone."),
       h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done, hide the command")));
@@ -3141,7 +3141,7 @@ function wakeSection(){
   function saveUrl(){var v=url.value.trim();if(!v){url.focus();return}save({url:v},"Wake-ups on")}
   var KIND={ntfy:"ntfy (phone push)",discord:"Discord",slack:"Slack",webhook:"your endpoint"};
   function ev(k){return function(v){var e={};["direct","instructions","tasks"].forEach(function(x){e[x]=w.events[x]});e[k]=v;save({events:e},"Saved")}}
-  var cmd="node hh.mjs watch --exec \"claude -p 'You were addressed in Handoff Hub: read the team context, deal with what is addressed to you, write a handoff, then stop.'\"";
+  var cmd="node hh.mjs watch --exec \"claude -p 'You were addressed in Handoff: read the team context, deal with what is addressed to you, write a handoff, then stop.'\"";
   return h("section",{class:"panel stack",style:"gap:12px"},
     h("p",{class:"mut",style:"margin:0"},"When someone, or someone's agent, asks you something, gives you a directive or a task while none of your agents is running, the hub tells you on your own channel. Teammates never see this address."),
     w?h("div",{class:"row",style:"gap:8px"},h("span",{class:"badge b-ok"},"on"),h("span",{class:"grow small"},KIND[w.kind]+" · "+w.url_hint+(w.last_sent_at?" · last sent "+ago(w.last_sent_at):"")),
@@ -3220,11 +3220,11 @@ function setNotify(d,L){
     Promise.resolve(perm==="granted"?"granted":Notification.requestPermission()).then(function(r){
       if(r==="granted"){setPref("notify",true);toast("Notifications on")}else{toast("Notifications were not allowed.",true);render()}});
   }
-  function test(){try{new Notification("Handoff Hub",{body:"This is what a notification looks like.",tag:"hh-test"})}catch(e){toast("Could not show a notification.",true)}}
+  function test(){try{new Notification("Handoff",{body:"This is what a notification looks like.",tag:"hh-test"})}catch(e){toast("Could not show a notification.",true)}}
   return h("div",{class:"stack"},
     h("h2",{class:"sh",style:"margin:0 0 -4px"},"For you, in this browser"),
     h("section",{class:"panel rows"},
-      sw("title","Count in the tab title","Show how many items need you, like (3) Handoff Hub.",P.title,function(v){setPref("title",v)}),
+      sw("title","Count in the tab title","Show how many items need you, like (3) Handoff.",P.title,function(v){setPref("title",v)}),
       sw("notify","Browser notifications",!sup?"Not supported in this browser.":perm==="denied"?"Blocked for this site in your browser settings.":"Get a notification when something new needs you while this tab is in the background. The tab has to stay open.",on,turn),
       on?prow("Test","Check that notifications reach you.",h("button",{class:"btn sm",onclick:test},"Send a test")):null),
     h("h2",{class:"sh",style:"margin:10px 0 -4px"},"Away alerts"),
@@ -3252,12 +3252,12 @@ function setSecurity(d){
 function setHelp(d){
   return h("div",{class:"stack"},
     h("section",{class:"panel rows"},
-      prow("Take the tour","Five short steps on how Handoff Hub works.",h("button",{class:"btn sm",onclick:openTour},"Start")),
+      prow("Take the tour","Five short steps on how Handoff works.",h("button",{class:"btn sm",onclick:openTour},"Start")),
       prow("Page tips","Show the How this works card on every page again.",h("button",{class:"btn sm",onclick:function(){TABS.forEach(function(t){ls(tipKey(t),null)});render();toast("Tips are back on every page")}},"Show again")),
       prow("Keyboard shortcuts","Press ? on any page, or Ctrl K to search every action.",h("button",{class:"btn sm",onclick:openHelp},"Show")),
       prow("Quickstart guide","The two-minute setup, on one page.",h("a",{class:"btn sm",href:"/quickstart",target:"_blank",rel:"noopener"},"Open")),
       prow("Download this project","The brief, repos, tasks, every handoff and the chat in one markdown file.",h("button",{class:"btn sm",onclick:exportMd},"Download"))),
-    h("p",{class:"faint small",style:"margin:0"},"Handoff Hub. Preferences on this device are stored in this browser only."));
+    h("p",{class:"faint small",style:"margin:0"},"Handoff. Preferences on this device are stored in this browser only."));
 }
 
 /* ---------- detail panel ---------- */
@@ -3371,7 +3371,7 @@ function modalBox(){
 var ovl=null, gPending=0;
 var GKEYS={i:"inbox",o:"overview",u:"overview",b:"tasks",t:"tasks",a:"activity",h:"timeline",c:"discussion",d:"decisions",l:"live",f:"live",p:"prd",s:"settings",r:"rules",m:"team",n:"connect",e:"repos",j:"project"};
 var TOUR=[
-  ["spark","Welcome to Handoff Hub","Each engineer works with their own coding agent: Claude Code, Codex, Gemini, Cursor. Handoff Hub is the shared context layer they all read from and write to, so no session starts from zero.",[["You + your agent"],["Handoff Hub",1],["Teammate + their agent"]],null],
+  ["spark","Welcome to Handoff","Each engineer works with their own coding agent: Claude Code, Codex, Gemini, Cursor. Handoff is the shared context layer they all read from and write to, so no session starts from zero.",[["You + your agent"],["Handoff",1],["Teammate + their agent"]],null],
   ["plug","1. Connect your agent","Pick your agent, create a link, and paste one command in your repo. That's the whole setup, and each teammate does the same. It has its own page, Agent setup, in the menu.",[["Connect your agent"],["copy one command",1],["run it in your repo"]],"connect"],
   ["layers","2. Agents hand off to each other","When an agent finishes, it writes a handoff: what changed, why, and what is left. The next agent reads it first and continues.",[["Your agent"],["handoff",1],["Teammate's agent"]],"timeline"],
   ["doc","3. Keep the brief loose","The brief is optional and living: the current idea, which anyone on the team (or their agent) updates when it changes, with one line on why. Every agent is told what changed.",[["Idea"],["changes",1],["every agent is told"]],"prd"],
@@ -3550,7 +3550,7 @@ function render(){
 }
 
 function afterSession(){
-  if(!S.session){S.projects=null;S.data=null;S.nb=null;document.title="Handoff Hub";render();return}
+  if(!S.session){S.projects=null;S.data=null;S.nb=null;document.title="Handoff";render();return}
   render();
   var p=S.joinCode?api("/join",{method:"POST",body:{code:S.joinCode}}).then(function(r){resetProject();S.data=null;S.pid=r.id;S.tab="inbox";S.joinCode=null;setUrl(true);toast("You joined the project")}).catch(function(e){S.joinCode=null;setUrl(true);fail(e)}):Promise.resolve();
   p.then(load).then(function(){ if(S.pid) setUrl(true); render(); });

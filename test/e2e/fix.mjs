@@ -48,7 +48,7 @@ o = cli("prd", path.join(tmp, "prd.md")); ok("PRD from a file", /v2/.test(o), o)
 o = cli("task", "add", "First", "--to", "ana"); const t1 = Number(/#(\d+)/.exec(o)?.[1]);
 o = cli("task", "add", "Second", "--to", "bo", "--waits", String(t1)); const t2 = Number(/#(\d+)/.exec(o)?.[1]);
 ok("tasks with assignee and dependency from the terminal", t1 && t2 && (await call("lead", "GET", P)).j.tasks.find((t) => t.id === t2).blocked_by.includes(t1), o);
-o = cli("connect", "cursor", "--print"); ok("connect --print prints the one-line installer", /install\.sh" \| sh/.test(o) && /Set up Handoff Hub/.test(o), o);
+o = cli("connect", "cursor", "--print"); ok("connect --print prints the one-line installer", /install\.sh" \| sh/.test(o) && /Set up Handoff/.test(o), o);
 o = cli("status"); ok("status summary", /Team:/.test(o) && /#\d+ \[todo\] First -> ana/.test(o), o);
 o = cli("freeze", "release", "day"); ok("freeze from the terminal", (await call("lead", "GET", P)).j.project.frozen === true, o); cli("unfreeze");
 o = cli("api", "GET", "/projects"); ok("generic api command", o.includes("CLI Project"), o);

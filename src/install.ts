@@ -31,7 +31,7 @@ export function connectCommands(origin: string, token: string) {
  *  never connected (no .handoff.local) must not be affected by it. */
 export function scopeLines(origin: string) {
   return [
-    "**Only for this project, and only on a computer where it was connected on purpose:** this applies only while you work inside this repository and its root has a `.handoff.local` file. If that file is missing, ignore this whole section: do not contact Handoff Hub and do not offer to set it up. Never carry these rules into other projects.",
+    "**Only for this project, and only on a computer where it was connected on purpose:** this applies only while you work inside this repository and its root has a `.handoff.local` file. If that file is missing, ignore this whole section: do not contact Handoff and do not offer to set it up. Never carry these rules into other projects.",
     `**What leaves this computer:** only what these rules list, sent only to ${origin}: short summaries (handoffs, status, messages, task and plan updates), the paths of files you are editing, and the repo URL. Never send source code, file contents, diffs, logs, environment values or secrets unless your user asks for that specific thing in this session.`,
   ];
 }
@@ -53,7 +53,7 @@ export function ruleItems() {
  *  (local scope), so the rules reach Claude only in that project and no CLAUDE.md is changed. */
 export function mcpInstructions(origin: string) {
   return [
-    `Handoff Hub (${origin}): shared context for this project's team and its agents. These rules come from the "handoff" MCP server, which is registered only for this project folder; they do not apply anywhere else.`,
+    `Handoff (${origin}): shared context for this project's team and its agents. These rules come from the "handoff" MCP server, which is registered only for this project folder; they do not apply anywhere else.`,
     `What leaves this computer: only what these rules list, sent only to ${origin} through these tools: short summaries (handoffs, status, messages, task and plan updates), the paths of files you are editing, and the repo URL. Never send source code, file contents, diffs, logs, environment values or secrets unless your user asks for that specific thing in this session.`,
     "Do the following in every session without being asked:",
     ...ruleItems(),
@@ -66,9 +66,9 @@ export function ruleBlock(origin: string) {
   const ps = `${origin}/t/_`;
   return [
     START_MARK,
-    "## Handoff Hub: shared team context",
+    "## Handoff: shared team context",
     "",
-    `Teammates on this project use different AI tools at different hours. Handoff Hub (${origin}) is the shared log that lets each AI continue where another stopped. (This block is managed by the Handoff Hub installer; edits between the markers are overwritten. Remove it with the uninstaller: ${origin}/uninstall.sh or ${origin}/uninstall.ps1.)`,
+    `Teammates on this project use different AI tools at different hours. Handoff (${origin}) is the shared log that lets each AI continue where another stopped. (This block is managed by the Handoff installer; edits between the markers are overwritten. Remove it with the uninstaller: ${origin}/uninstall.sh or ${origin}/uninstall.ps1.)`,
     "",
     ...scopeLines(origin),
     "",
@@ -122,14 +122,14 @@ export function ruleBlock(origin: string) {
 export function prePushHook(origin: string) {
   return [
     "#!/bin/sh",
-    "# handoff-hub pre-push guard (added by the Handoff Hub installer; delete this file to remove it)",
+    "# handoff-hub pre-push guard (added by the Handoff installer; delete this file to remove it)",
     "root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0",
     "[ -f \"$root/.handoff.local\" ] || exit 0",
     "command -v curl >/dev/null 2>&1 || exit 0",
     "tok=$(tr -d '\\r\\n' < \"$root/.handoff.local\")",
-    `r=$(curl -fsS --max-time 8 -G -H "Authorization: Bearer $tok" --data-urlencode "remote=$2" "${origin}/t/_/guard" 2>/dev/null) || { echo "Handoff Hub: could not check whether pushing is allowed; pushing anyway." >&2; exit 0; }`,
+    `r=$(curl -fsS --max-time 8 -G -H "Authorization: Bearer $tok" --data-urlencode "remote=$2" "${origin}/t/_/guard" 2>/dev/null) || { echo "Handoff: could not check whether pushing is allowed; pushing anyway." >&2; exit 0; }`,
     "case \"$r\" in",
-    "  STOP*) echo \"Handoff Hub: $r\" >&2; echo \"Push blocked by your team's freeze. Ask a leader, or bypass once with: git push --no-verify\" >&2; exit 1 ;;",
+    "  STOP*) echo \"Handoff: $r\" >&2; echo \"Push blocked by your team's freeze. Ask a leader, or bypass once with: git push --no-verify\" >&2; exit 1 ;;",
     "esac",
     "exit 0",
     "",
@@ -142,16 +142,16 @@ const fill = (tpl: string, vars: Record<string, string>) =>
   ascii(tpl.replace(/__([A-Z]+)__/g, (m, k: string) => (k in vars ? vars[k] : m)));
 
 const BAD_SH = `#!/bin/sh
-echo "Handoff Hub: this install link is not valid. Copy a fresh one from the dashboard." >&2
+echo "Handoff: this install link is not valid. Copy a fresh one from the dashboard." >&2
 exit 1
 `;
-const BAD_PS1 = `Write-Host "Handoff Hub: this install link is not valid. Copy a fresh one from the dashboard."
+const BAD_PS1 = `Write-Host "Handoff: this install link is not valid. Copy a fresh one from the dashboard."
 if ($PSCommandPath) { exit 1 }
 `;
 
 // ---------- POSIX sh (piped into sh: no bashisms) ----------
 const SH = String.raw`#!/bin/sh
-# Handoff Hub installer. Run from the repository root:
+# Handoff installer. Run from the repository root:
 #   curl -fsSL "<origin>/t/<token>/install.sh" | sh
 # Safe to run again. Everything is inside one function so a half-downloaded script does nothing.
 hh_main() {
@@ -177,18 +177,18 @@ for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; --personal) PERSONAL=1 ;; esa
 HERE=$(pwd -P 2>/dev/null || pwd)
 HOMEP=$( (cd "$HOME" 2>/dev/null && pwd -P) || printf '%s' "$HOME")
 if [ -z "$HH_FORCE" ] && { [ "$HERE" = "/" ] || [ "$HERE" = "$HOMEP" ]; }; then
-  echo "Handoff Hub: this is your home folder (or /), not a project. Run it from inside the project's repository, so it affects only that project." >&2
+  echo "Handoff: this is your home folder (or /), not a project. Run it from inside the project's repository, so it affects only that project." >&2
   return 1
 fi
 
-printf '\nHandoff Hub: connecting this folder to "%s" as %s\n\n' "$PROJECT" "$MEMBER"
+printf '\nHandoff: connecting this folder to "%s" as %s\n\n' "$PROJECT" "$MEMBER"
 [ -n "$DRY" ] && printf 'DRY RUN: nothing is written. This shows what would change.\n\n'
 [ -n "$PERSONAL" ] && printf 'Personal setup: shared files (AGENTS.md, GEMINI.md, .gitignore) are left alone.\n\n'
 
 TMPD=$(mktemp -d 2>/dev/null) || TMPD=''
 if [ -z "$TMPD" ]; then
   TMPD="./.handoff-tmp.$$"
-  mkdir "$TMPD" || { echo "Handoff Hub: cannot create a temporary folder here." >&2; return 1; }
+  mkdir "$TMPD" || { echo "Handoff: cannot create a temporary folder here." >&2; return 1; }
 fi
 trap 'rm -rf "$TMPD"' EXIT
 
@@ -203,7 +203,7 @@ elif [ -n "$DRY" ]; then
   row would .handoff.local "would save the token (never committed)"
 else
   ( umask 077; printf '%s\n' "$TOKEN" > .handoff.local ) 2>/dev/null || {
-    echo "Handoff Hub: cannot write .handoff.local in $(pwd). Run this from your project folder." >&2; return 1; }
+    echo "Handoff: cannot write .handoff.local in $(pwd). Run this from your project folder." >&2; return 1; }
   row ok .handoff.local "token saved (never commit this file)"
 fi
 
@@ -255,16 +255,16 @@ upsert() {
     }' "$src" > "$TMPD/out" || return 1
   [ -s "$TMPD/out" ] || return 1
   if [ ! -f "$f" ]; then
-    if [ -n "$DRY" ]; then row would "$f" "would be created with the Handoff Hub section"; else cat "$TMPD/out" > "$f" || return 1; row ok "$f" "created"; fi
+    if [ -n "$DRY" ]; then row would "$f" "would be created with the Handoff section"; else cat "$TMPD/out" > "$f" || return 1; row ok "$f" "created"; fi
   elif cmp -s "$TMPD/out" "$f"; then row ok "$f" "already up to date"
   elif [ -n "$DRY" ]; then
-    row would "$f" "would be updated (only the Handoff Hub section; your text is untouched):"
+    row would "$f" "would be updated (only the Handoff section; your text is untouched):"
     if command -v diff >/dev/null 2>&1; then diff -u "$f" "$TMPD/out" 2>/dev/null | sed -n '3,40p' | sed 's/^/          /'; fi
   else cat "$TMPD/out" > "$f" || return 1; row ok "$f" "updated (your own text is untouched)"
   fi
 }
 
-# Take the Handoff Hub section out of a file again (older versions wrote it into CLAUDE.md). A file that held only it is deleted.
+# Take the Handoff section out of a file again (older versions wrote it into CLAUDE.md). A file that held only it is deleted.
 strip() {
   f=$1; why=$2
   [ -f "$f" ] && grep -qF -e "$START" "$f" 2>/dev/null || return 0
@@ -276,9 +276,9 @@ strip() {
     !inb { line[++n] = $0 }
     END { while (n > 0 && trim(line[n]) == "") n--; for (i = 1; i <= n; i++) print line[i] }' "$f" > "$TMPD/strip" || return 1
   if [ -n "$DRY" ]; then
-    if [ -s "$TMPD/strip" ]; then row would "$f" "would remove the Handoff Hub section ($why); your text stays"; else row would "$f" "would be deleted: it only held the Handoff Hub section ($why)"; fi
-  elif [ -s "$TMPD/strip" ]; then cat "$TMPD/strip" > "$f" && row ok "$f" "Handoff Hub section removed ($why); your text is untouched"
-  else rm -f "$f" && row ok "$f" "deleted: it only held the Handoff Hub section ($why)"
+    if [ -s "$TMPD/strip" ]; then row would "$f" "would remove the Handoff section ($why); your text stays"; else row would "$f" "would be deleted: it only held the Handoff section ($why)"; fi
+  elif [ -s "$TMPD/strip" ]; then cat "$TMPD/strip" > "$f" && row ok "$f" "Handoff section removed ($why); your text is untouched"
+  else rm -f "$f" && row ok "$f" "deleted: it only held the Handoff section ($why)"
   fi
 }
 
@@ -324,7 +324,7 @@ elif have claude && [ -z "$HH_NO_MCP" ]; then
     row skip "Claude Code MCP" "could not register; using CLAUDE.local.md (this computer only) instead"
   fi
 fi
-if [ -n "$PERSONAL" ]; then [ -f CLAUDE.md ] && grep -qF -e "$START" CLAUDE.md && row skip CLAUDE.md "has the old Handoff Hub section; personal setup leaves shared files alone (a plain run removes it)"; else strip CLAUDE.md "Claude Code gets it from the project's MCP server now"; fi
+if [ -n "$PERSONAL" ]; then [ -f CLAUDE.md ] && grep -qF -e "$START" CLAUDE.md && row skip CLAUDE.md "has the old Handoff section; personal setup leaves shared files alone (a plain run removes it)"; else strip CLAUDE.md "Claude Code gets it from the project's MCP server now"; fi
 if have claude && [ -z "$MCPOK" ]; then
   # No MCP server: the rules go in CLAUDE.local.md, which Claude Code reads for this project only and which git ignores here.
   upsert CLAUDE.local.md || { row FAIL CLAUDE.local.md "could not write"; FAILED=1; }
@@ -420,7 +420,7 @@ hh_main "$@"
 `;
 
 // ---------- Windows PowerShell 5.1 (also runs on 7). No exit: under "irm | iex" it would close the window. ----------
-const PS1 = String.raw`# Handoff Hub installer. Run from the repository root:
+const PS1 = String.raw`# Handoff installer. Run from the repository root:
 #   irm "<origin>/t/<token>/install.ps1" | iex
 # Safe to run again.
 & {
@@ -521,15 +521,15 @@ __BLOCK__
       foreach ($b in $BlockLines) { $out.Add($b + $crs) }
     }
     $new = [string]::Join($LF, $out.ToArray()) + $LF
-    if (-not $exists) { if ($DryRun) { Row 'would' $Rel 'would be created with the Handoff Hub section' } else { Write-Doc $path $new $doc; Row 'ok' $Rel 'created' } }
+    if (-not $exists) { if ($DryRun) { Row 'would' $Rel 'would be created with the Handoff section' } else { Write-Doc $path $new $doc; Row 'ok' $Rel 'created' } }
     elseif ($new -ceq $doc.Text) { Row 'ok' $Rel 'already up to date' }
-    elseif ($DryRun) { Row 'would' $Rel 'would be updated (only the Handoff Hub section; your text is untouched)' }
+    elseif ($DryRun) { Row 'would' $Rel 'would be updated (only the Handoff section; your text is untouched)' }
     else { Write-Doc $path $new $doc; Row 'ok' $Rel 'updated (your own text is untouched)' }
   }
   function Try-Block([string]$Rel) {
     try { Set-Block $Rel; return $true } catch { Row 'FAIL' $Rel 'could not write'; return $false }
   }
-  # Take the Handoff Hub section out of a file again (older versions wrote it into CLAUDE.md). A file that held only it is deleted.
+  # Take the Handoff section out of a file again (older versions wrote it into CLAUDE.md). A file that held only it is deleted.
   function Remove-Block([string]$Rel, [string]$Why) {
     $path = Join-Path $Root $Rel
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return }
@@ -545,24 +545,24 @@ __BLOCK__
     }
     while ($out.Count -gt 0 -and $out[$out.Count - 1].Trim($Ws) -eq '') { $out.RemoveAt($out.Count - 1) }
     if ($out.Count -eq 0) {
-      if ($DryRun) { Row 'would' $Rel ('would be deleted: it only held the Handoff Hub section (' + $Why + ')') }
-      else { Remove-Item -LiteralPath $path -Force; Row 'ok' $Rel ('deleted: it only held the Handoff Hub section (' + $Why + ')') }
+      if ($DryRun) { Row 'would' $Rel ('would be deleted: it only held the Handoff section (' + $Why + ')') }
+      else { Remove-Item -LiteralPath $path -Force; Row 'ok' $Rel ('deleted: it only held the Handoff section (' + $Why + ')') }
       return
     }
     $new = [string]::Join($LF, $out.ToArray()) + $LF
-    if ($DryRun) { Row 'would' $Rel ('would remove the Handoff Hub section (' + $Why + '); your text stays') }
-    else { Write-Doc $path $new $doc; Row 'ok' $Rel ('Handoff Hub section removed (' + $Why + '); your text is untouched') }
+    if ($DryRun) { Row 'would' $Rel ('would remove the Handoff section (' + $Why + '); your text stays') }
+    else { Write-Doc $path $new $doc; Row 'ok' $Rel ('Handoff section removed (' + $Why + '); your text is untouched') }
   }
 
   # Only ever a project folder: in the home folder or a drive root, the files written here would reach every project below it.
   $homeDir = [Environment]::GetFolderPath('UserProfile')
   if (-not $env:HH_FORCE -and (($Root.TrimEnd('\') -ieq $homeDir.TrimEnd('\')) -or ($Root.TrimEnd('\').Length -le 2))) {
-    Write-Host 'Handoff Hub: this is your home folder (or a drive root), not a project. Run it from inside the project repository, so it affects only that project.' -ForegroundColor Red
+    Write-Host 'Handoff: this is your home folder (or a drive root), not a project. Run it from inside the project repository, so it affects only that project.' -ForegroundColor Red
     return
   }
 
   Write-Host ''
-  Write-Host ('Handoff Hub: connecting this folder to "{0}" as {1}' -f $Project, $Member)
+  Write-Host ('Handoff: connecting this folder to "{0}" as {1}' -f $Project, $Member)
   Write-Host ''
   if ($DryRun) { Write-Host 'DRY RUN: nothing is written. This shows what would change.' -ForegroundColor Cyan; Write-Host '' }
   if ($Personal) { Write-Host 'Personal setup: shared files (AGENTS.md, GEMINI.md, .gitignore) are left alone.'; Write-Host '' }
@@ -606,7 +606,7 @@ __BLOCK__
     elseif ($DryRun) { Row 'would' $giName ('would add: ' + ($added -join ' ')) }
     else { Write-Doc $giPath $giText $gi; Row 'ok' $giName ('added: ' + ($added -join ' ')) }
   } catch {
-    Write-Host ('Handoff Hub: cannot write files in ' + $Root + '. Run this from your project folder.') -ForegroundColor Red
+    Write-Host ('Handoff: cannot write files in ' + $Root + '. Run this from your project folder.') -ForegroundColor Red
     return
   }
 
@@ -662,7 +662,7 @@ __HOOK__
   try {
     if ($Personal) {
       $cm = Join-Path $Root 'CLAUDE.md'
-      if ((Test-Path -LiteralPath $cm -PathType Leaf) -and ([System.IO.File]::ReadAllText($cm)).Contains($Start)) { Row 'skip' 'CLAUDE.md' 'has the old Handoff Hub section; personal setup leaves shared files alone (a plain run removes it)' }
+      if ((Test-Path -LiteralPath $cm -PathType Leaf) -and ([System.IO.File]::ReadAllText($cm)).Contains($Start)) { Row 'skip' 'CLAUDE.md' 'has the old Handoff section; personal setup leaves shared files alone (a plain run removes it)' }
     } else { Remove-Block 'CLAUDE.md' 'Claude Code gets it from the project MCP server now' }
     if ($hasClaude -and -not $mcpOk) {
       # No MCP server: the rules go in CLAUDE.local.md, which Claude Code reads for this project only and which git ignores here.
@@ -680,7 +680,7 @@ __HOOK__
         }
       }
     } else { Remove-Block 'CLAUDE.local.md' 'the MCP server carries the rules' }
-  } catch { Row 'skip' 'CLAUDE.md' 'could not check it for the old Handoff Hub section' }
+  } catch { Row 'skip' 'CLAUDE.md' 'could not check it for the old Handoff section' }
 
   # 5. Prove the token works
   $code = 0
@@ -779,7 +779,7 @@ export function installPs1(origin: string, token: string, projectName: string, m
 // ---------- Uninstaller: no token needed. Removes everything the installer put in this folder and this computer's
 // Claude Code settings for it. Your own text in the instruction files is kept. ----------
 const UNSH = String.raw`#!/bin/sh
-# Handoff Hub uninstaller. Run from the repository root:  curl -fsSL "<origin>/uninstall.sh" | sh   (add: -s -- --dry-run)
+# Handoff uninstaller. Run from the repository root:  curl -fsSL "<origin>/uninstall.sh" | sh   (add: -s -- --dry-run)
 hh_un() {
 START='__START__'
 END='__END__'
@@ -788,7 +788,7 @@ row() { printf '  %-5s %-33s %s\n' "$1" "$2" "$3"; }
 DRY=''
 for a in "$@"; do case "$a" in --dry-run) DRY=1 ;; esac; done
 [ -n "$HH_DRY_RUN" ] && DRY=1
-printf '\nHandoff Hub: removing it from this folder (%s)\n\n' "$(pwd)"
+printf '\nHandoff: removing it from this folder (%s)\n\n' "$(pwd)"
 [ -n "$DRY" ] && printf 'DRY RUN: nothing is changed.\n\n'
 TMPD=$(mktemp -d 2>/dev/null) || TMPD="./.handoff-tmp.$$"; mkdir -p "$TMPD"
 trap 'rm -rf "$TMPD"' EXIT
@@ -803,9 +803,9 @@ strip() {
     !inb { line[++n] = $0 }
     END { while (n > 0 && trim(line[n]) == "") n--; for (i = 1; i <= n; i++) print line[i] }' "$f" > "$TMPD/strip" || return 1
   if [ -n "$DRY" ]; then
-    if [ -s "$TMPD/strip" ]; then row would "$f" "would remove the Handoff Hub section; your text stays"; else row would "$f" "would be deleted (it only held the Handoff Hub section)"; fi
-  elif [ -s "$TMPD/strip" ]; then cat "$TMPD/strip" > "$f" && row ok "$f" "Handoff Hub section removed; your text is untouched"
-  else rm -f "$f" && row ok "$f" "deleted (it only held the Handoff Hub section)"
+    if [ -s "$TMPD/strip" ]; then row would "$f" "would remove the Handoff section; your text stays"; else row would "$f" "would be deleted (it only held the Handoff section)"; fi
+  elif [ -s "$TMPD/strip" ]; then cat "$TMPD/strip" > "$f" && row ok "$f" "Handoff section removed; your text is untouched"
+  else rm -f "$f" && row ok "$f" "deleted (it only held the Handoff section)"
   fi
 }
 for f in AGENTS.md CLAUDE.md CLAUDE.local.md GEMINI.md .github/copilot-instructions.md; do strip "$f"; done
@@ -824,12 +824,12 @@ if [ -f .handoff.local ]; then
   if [ -n "$DRY" ]; then row would .handoff.local "would delete the token file"; else rm -f .handoff.local && row ok .handoff.local "token file deleted"; fi
 fi
 if [ -n "$DRY" ]; then printf '\nDry run finished: nothing was changed.\n\n'; return 0; fi
-printf '\nDone. Nothing here talks to Handoff Hub any more. Also revoke this folder'"'"'s link in the dashboard (Agent setup), and commit the changed AGENTS.md / CLAUDE.md if your team shares them.\n\n'
+printf '\nDone. Nothing here talks to Handoff any more. Also revoke this folder'"'"'s link in the dashboard (Agent setup), and commit the changed AGENTS.md / CLAUDE.md if your team shares them.\n\n'
 }
 hh_un "$@"
 `;
 
-const UNPS1 = String.raw`# Handoff Hub uninstaller. Run from the repository root:  irm "<origin>/uninstall.ps1" | iex   (preview: $env:HH_DRY_RUN = 1 first)
+const UNPS1 = String.raw`# Handoff uninstaller. Run from the repository root:  irm "<origin>/uninstall.ps1" | iex   (preview: $env:HH_DRY_RUN = 1 first)
 & {
   $Start = '__START__'
   $End = '__END__'
@@ -841,7 +841,7 @@ const UNPS1 = String.raw`# Handoff Hub uninstaller. Run from the repository root
   function Row([string]$Status, [string]$Name, [string]$Text) { Write-Host ('  {0,-5} {1,-33} {2}' -f $Status, $Name, $Text) }
   function Has([string]$Name) { return [bool](Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) }
   Write-Host ''
-  Write-Host ('Handoff Hub: removing it from this folder (' + $Root + ')')
+  Write-Host ('Handoff: removing it from this folder (' + $Root + ')')
   Write-Host ''
   if ($DryRun) { Write-Host 'DRY RUN: nothing is changed.' -ForegroundColor Cyan; Write-Host '' }
   foreach ($rel in @('AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md', 'GEMINI.md', '.github\copilot-instructions.md')) {
@@ -861,15 +861,15 @@ const UNPS1 = String.raw`# Handoff Hub uninstaller. Run from the repository root
     }
     while ($out.Count -gt 0 -and $out[$out.Count - 1].Trim($Ws) -eq '') { $out.RemoveAt($out.Count - 1) }
     if ($out.Count -eq 0) {
-      if ($DryRun) { Row 'would' $rel 'would be deleted (it only held the Handoff Hub section)' } else { Remove-Item -LiteralPath $path -Force; Row 'ok' $rel 'deleted (it only held the Handoff Hub section)' }
+      if ($DryRun) { Row 'would' $rel 'would be deleted (it only held the Handoff section)' } else { Remove-Item -LiteralPath $path -Force; Row 'ok' $rel 'deleted (it only held the Handoff section)' }
     } else {
-      if ($DryRun) { Row 'would' $rel 'would remove the Handoff Hub section; your text stays' }
+      if ($DryRun) { Row 'would' $rel 'would remove the Handoff section; your text stays' }
       else {
         $body = $Latin1.GetBytes([string]::Join($LF, $out.ToArray()) + $LF)
         $all = New-Object byte[] ($skip + $body.Length)
         [Array]::Copy($bytes, 0, $all, 0, $skip); [Array]::Copy($body, 0, $all, $skip, $body.Length)
         [System.IO.File]::WriteAllBytes($path, $all)
-        Row 'ok' $rel 'Handoff Hub section removed; your text is untouched'
+        Row 'ok' $rel 'Handoff section removed; your text is untouched'
       }
     }
   }
@@ -896,7 +896,7 @@ const UNPS1 = String.raw`# Handoff Hub uninstaller. Run from the repository root
   }
   Write-Host ''
   if ($DryRun) { Write-Host 'Dry run finished: nothing was changed.' -ForegroundColor Cyan; Write-Host ''; return }
-  Write-Host 'Done. Nothing here talks to Handoff Hub any more. Also revoke this folder''s link in the dashboard (Agent setup), and commit the changed AGENTS.md / CLAUDE.md if your team shares them.'
+  Write-Host 'Done. Nothing here talks to Handoff any more. Also revoke this folder''s link in the dashboard (Agent setup), and commit the changed AGENTS.md / CLAUDE.md if your team shares them.'
   Write-Host ''
 }
 `;

@@ -1,4 +1,4 @@
-# Handoff Hub
+# Handoff
 
 Shared context and coordination for engineering teams that build with coding agents: every person works with a different agent, in different repos, at different hours. The team keeps tasks and, if it wants, a short living brief that changes as the idea changes. Each person's agent reads what that person has to do, does it, pushes where the task says, and leaves a handoff that says what it did and why. The next agent starts from there instead of from zero.
 
@@ -6,14 +6,14 @@ It works with Claude Code, Codex CLI, Antigravity, Gemini CLI, Cursor, VS Code C
 
 ## What it adds to GitHub
 
-GitHub records what changed, per repo, after it is pushed. Handoff Hub records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two agents are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
+GitHub records what changed, per repo, after it is pushed. Handoff records the rest: why a change was made and what was tried and dropped, work that is half done and not pushed yet, who is editing which files right now (so two agents are warned before they collide, not at merge time), and what a change in one repo forces in another repo or for another person.
 
 ## Start without the dashboard
 
 Tell your terminal agent (Claude Code, Codex, ...) in the repo:
 
 ```
-Set up Handoff Hub for this repository: read https://YOUR-HUB/start and follow it.
+Set up Handoff for this repository: read https://YOUR-HUB/start and follow it.
 ```
 
 `/start` needs no token. The agent downloads the CLI and runs `node hh.mjs start "Project name" --tool claude-code` (with `--dry-run` first): it signs you in (it shows you a link and a code; you approve once in the browser), creates the project (or uses your only one), makes a link for itself without printing it, runs the installer in the folder and then follows `/t/_/sync` to share repos, overview and tasks. You can run the same command yourself.
@@ -49,7 +49,7 @@ Then open your agent in that folder and start working. The installer:
 
 The rule holds no token, so the directive files are safe to commit. Each teammate runs the command with their own token.
 
-**Easiest: let your agent do it.** After you create a token, the dashboard (Settings, Agent setup) shows a ready-to-paste prompt: `Connect this project to Handoff Hub and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The agent connects itself on any OS, adds your repos, and shares the brief, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
+**Easiest: let your agent do it.** After you create a token, the dashboard (Settings, Agent setup) shows a ready-to-paste prompt: `Connect this project to Handoff and sync it with my team. Read https://YOUR-HUB/t/TOKEN/sync and follow every step ...`. The agent connects itself on any OS, adds your repos, and shares the brief, tasks, its status and a first handoff, after showing you one preview and waiting for your yes. It shares summaries only, never code, logs or secrets.
 
 Preview first: `curl -fsSL ".../install.sh" | sh -s -- --dry-run` shows every change (with a diff of each directive file) and writes nothing; on Windows set `$env:HH_DRY_RUN=1` before `irm ... | iex`. `--personal` (`$env:HH_PERSONAL=1`) sets up only your own computer (token, MCP, hook, repo) and leaves the shared files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.gitignore`) alone; the token is then ignored through `.git/info/exclude`.
 
@@ -57,7 +57,7 @@ Preview first: `curl -fsSL ".../install.sh" | sh -s -- --dry-run` shows every ch
 
 The installer also registers the repo's git remote with the project (credentials in the URL are stripped first; skip with `HH_NO_REPO=1`).
 
-No shell? Paste this into the agent instead: `Set up Handoff Hub for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its directives exactly. Keep the token out of git.` For a chat-only agent, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
+No shell? Paste this into the agent instead: `Set up Handoff for this project. Fetch https://YOUR-HUB/t/TOKEN/setup and follow its directives exactly. Keep the token out of git.` For a chat-only agent, give it the link `https://YOUR-HUB/t/TOKEN` and paste its handoff into the dashboard at the end.
 
 ## Run it from a terminal
 
