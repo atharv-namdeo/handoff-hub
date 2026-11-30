@@ -856,13 +856,25 @@ textarea.field{padding:8px 10px}
 .pcard{border-radius:var(--r-lg);padding:14px}
 .drawer{border-radius:0}
 .modal,.pal{border-radius:10px}
-.task .ctl{gap:4px;margin-top:7px;align-items:center;flex-wrap:nowrap;overflow:hidden}
+/* empty board columns: a slim rail that is still a drop target */
+@media (min-width:821px){
+  .board{align-items:stretch;min-height:calc(100vh - 230px)}
+  .col.empty0{border:1px dashed var(--line2);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;padding:10px 0;min-height:280px}
+  .col.empty0 h3{writing-mode:vertical-rl;transform:rotate(180deg);margin:0;gap:8px;white-space:nowrap}
+  .col.empty0 h3 .dot{transform:rotate(180deg)}
+  .col.empty0 .cards{min-height:0;flex:1;width:100%}
+  .col.empty0 .emptycol{display:none}
+  .col.empty0.over{border-color:var(--acc);background:var(--accsoft)}
+  .col.empty0.over .cards{outline:0}
+  .col:not(.empty0) .cards{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+}
+.task .ctl{gap:4px;margin-top:7px;align-items:center;flex-wrap:wrap}
 .task .ctl .confirm{flex-wrap:nowrap}
 .task .ctl .sel{height:24px;max-width:104px;font-size:11.5px;padding:0 4px}
 .task .ctl .btn{height:24px;padding:0 7px;font-size:11.5px;border-radius:4px}
 .task .meta{font-size:11.5px}
 .task .tt.lnk{font-size:13px}
-@media (hover:hover) and (min-width:821px){.task .ctl .btn.ghost{opacity:0;transition:opacity .12s}.task:hover .ctl .btn.ghost,.task:focus-within .ctl .btn.ghost{opacity:1}}
+@media (hover:hover) and (min-width:821px){.task .ctl>.btn.ghost{display:none}.task:hover .ctl>.btn.ghost,.task:focus-within .ctl>.btn.ghost{display:inline-flex}}
 .setup .step .num,.stepper .num{width:30px;height:30px}
 </style>
 </head>
@@ -2153,7 +2165,7 @@ function taskCard(t,d,L){
     (t.waiting_on&&t.waiting_on.length&&notDone(t))?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0"},"Waits on "+t.waiting_on.map(function(b){return "#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")"}).join(", ")):null,
     (t.links&&t.links.length)?h("div",{class:"small",style:"display:flex;flex-wrap:wrap;gap:6px;margin:2px 0"},t.links.slice(0,4).map(function(l){
       return https(l.url)?ext(l.url,(l.kind==="pr"?"PR ":"commit ")+cut(l.title,36)+(l.state?" · "+l.state:""),"tag"):null})):null,
-    h("div",{class:"meta"},t.assignee_id?[memAvatar(memById(d,t.assignee_id)||{display_name:t.assignee||"?"},true),t.assignee||(memById(d,t.assignee_id)||{}).display_name||"member"]:h("span",{class:"faint"},"Unassigned"),
+    (L&&!t.due_date&&!t.assignee_id)?null:h("div",{class:"meta"},t.assignee_id?[memAvatar(memById(d,t.assignee_id)||{display_name:t.assignee||"?"},true),t.assignee||(memById(d,t.assignee_id)||{}).display_name||"member"]:h("span",{class:"faint"},"Unassigned"),
       t.due_date?h("span",{class:"due"+(late?" late":"")},(late?"overdue · ":"due ")+fmtDay(t.due_date)):null),
     h("div",{class:"ctl"},
       canStatus?h("select",{class:"sel","aria-label":"Status of task "+t.id,onchange:function(e){patchTask(t.id,{status:e.target.value})}},
@@ -2191,7 +2203,7 @@ function tasksTab(d,L){
   // Columns share the width by how full they are: an empty one stays narrow (still a drop target), a full one gets room
   // for its cards side by side, so a long To do list spreads across the page instead of down it.
   board.style.setProperty("--cols",STATUS.map(function(s){var n=tasks.filter(function(t){return t.status===s}).length;
-    return n?"minmax(240px,"+Math.min(4,Math.max(1,Math.ceil(n/3)))+"fr)":"minmax(120px,.4fr)"}).join(" "));
+    return n?"minmax(240px,"+Math.min(4,Math.max(1,Math.ceil(n/3)))+"fr)":"44px"}).join(" "));
   var formOpen=S.tk.form||editing||S.tk.imp;
   return h("div",null,
     h("div",{class:"toolbar"},
