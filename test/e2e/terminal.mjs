@@ -100,5 +100,23 @@ ok("after updating, no notice", y.status === 0 && !/newer version/.test(y.stderr
 y = spawnSync(process.execPath, [path.join(old, "hh.mjs"), "update"], { cwd: old, env: envOld, encoding: "utf8" });
 ok("updating again says it is up to date", /Already up to date/.test(y.stdout), y.stdout);
 
+// Who-it's-for pages: public, one per audience, with the agent setup prompt
+for (const w of ["hackathons", "agencies", "students", "open-source"]) {
+  const r2 = await req("GET", "/for/" + w);
+  ok("/for/" + w + " is served", r2.s === 200 && /<h1>/.test(r2.t) && r2.t.includes(B + "/start") && !/noindex/.test(r2.t), r2.s);
+}
+ok("an unknown audience is a 404", (await req("GET", "/for/nobody")).s === 404);
+
+// Control room: a person messages one agent (terminal) directly; only that terminal is addressed
+const tA = (await call("mira", "POST", "/api/projects/" + pid + "/tokens", { label: "crA" })).j.token;
+const tB = (await call("mira", "POST", "/api/projects/" + pid + "/tokens", { label: "crB" })).j.token;
+const lst = (await call("mira", "GET", "/api/projects/" + pid)).j.members[0].terminals;
+const idA = lst.find((t) => t.label === "crA").id;
+r = await call("mira", "POST", "/api/projects/" + pid + "/messages", { body: "only for crA: which port?", kind: "directive", to_member_id: lst.length && (await call("mira", "GET", "/api/projects/" + pid)).j.me.id, to_token_id: idA });
+ok("message to one agent is accepted", r.s === 200 && r.j.id, r.t);
+const ctxA = (await bearer(tA, "")).t, ctxB = (await bearer(tB, "")).t;
+ok("that agent sees it", ctxA.includes("only for crA"), ctxA.slice(0, 400));
+ok("the person's other agent does not", !ctxB.includes("only for crA"), "");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
