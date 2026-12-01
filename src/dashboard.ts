@@ -856,6 +856,22 @@ textarea.field{padding:8px 10px}
 .pcard{border-radius:var(--r-lg);padding:14px}
 .drawer{border-radius:0}
 .modal,.pal{border-radius:10px}
+.croom{margin-bottom:22px}
+.crhead{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.crhead b{font-size:14px}
+.crgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.agent{display:flex;flex-direction:column;gap:6px;padding:11px 12px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);min-width:0}
+.agent.idle{opacity:.72}
+.agent.near{box-shadow:inset 3px 0 0 var(--s-review)}
+.agent.same{box-shadow:inset 3px 0 0 var(--s-blocked);border-color:rgba(227,143,132,.35)}
+.agent .ah{display:flex;align-items:center;gap:7px;min-width:0}
+.agent .ah b{font-size:13px;min-width:0}
+.agent .alast{border-left:2px solid var(--line2);padding-left:8px;word-break:break-word}
+.agent .linebtn{padding:0;gap:6px}
+.pbgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.pb{padding:12px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);display:flex;flex-direction:column}
+.pb .btn{align-self:flex-start;margin-top:auto}
+.pb.on{border-color:rgba(148,199,168,.35);box-shadow:inset 3px 0 0 var(--s-done)}
 /* empty board columns: a slim rail that is still a drop target */
 @media (min-width:821px){
   .board{align-items:stretch;min-height:calc(100vh - 230px)}
@@ -1060,10 +1076,10 @@ var supa=window.supabase.createClient(CFG.url,CFG.anon,{auth:{persistSession:fal
 var qs=new URLSearchParams(location.search);
 /* v0.8 structure: five pages and Settings. Old page names (from links, shortcuts and bookmarks) still work: see LEGACY. */
 var TABS=["inbox","tasks","activity","live","overview","prd","team","repos","connect","rules","project","settings"];
-var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Sessions",overview:"Overview",prd:"Brief",team:"Team",repos:"Repositories",connect:"Agent setup",rules:"Agent policy",project:"Project",settings:"Settings"};
+var TAB_NAME={inbox:"Inbox",tasks:"Board",activity:"Activity",live:"Control room",overview:"Overview",prd:"Brief",team:"Team",repos:"Repositories",connect:"Agent setup",rules:"Agent policy",project:"Project",settings:"Settings"};
 /* Sidebar groups: [group label, [[tab, icon, one-line description]]] */
 var NAV=[[null,[["inbox","home","Action items and recent changes"]]],
-  ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Who is working right now, and on which files"]]],
+  ["Work",[["tasks","tasks","Who is doing what"],["activity","layers","Handoffs, chat and decisions in one feed"],["live","cpu","Every agent working right now: task, files, last message"]]],
   ["Project",[["overview","compass","What it is, the tech stack, and how it is going"],["prd","doc","The current idea; it changes as you go"],["team","users","Who is in the project, and invites"],["repos","folder","The repos this project uses"],
     ["connect","plug","One command per agent"],["rules","shield","Rules every agent follows; code freeze and pause controls"],["project","box","Name, team channel, export and delete"]]],
   ["You",[["settings","gear","Your preferences, notifications and security"]]]];
@@ -2050,6 +2066,7 @@ function handoffEntry(x,d,L,pre){
         h("button",{class:"btn ghost sm","data-k":pre+"hn-"+x.id,onclick:start("note")},"Reply"),
         h("button",{class:"btn ghost sm","data-k":pre+"hv-"+x.id,onclick:start("verify")},"Verify"),
         h("button",{class:"btn ghost sm","data-k":pre+"hd-"+x.id,onclick:start("dispute")},"Dispute"),
+        h("button",{class:"btn ghost sm","data-k":pre+"hu-"+x.id,title:"Undo the changes in this handoff",onclick:function(){openModal("undo",{x:x})}},"↶ Undo"),
         canCheck?h("button",{class:"btn ghost sm","data-k":pre+"gh-"+x.id,title:"Looks up the commit SHAs in this handoff on GitHub",onclick:function(){ghCheck(x,base)}},checked?"Check again":"Check against GitHub"):null,
         (L||x.member_id===d.me.id)?confirmBtn("ho-"+x.id,"Delete","Delete this handoff for everyone?","Delete",function(){
           act(function(){return api("/projects/"+S.pid+"/handoffs/"+x.id,{method:"DELETE"})},"Handoff deleted",function(){if(S.tl.pin&&S.tl.pin.id===x.id)S.tl.pin=null;afterHandoffChange()})}):null),
@@ -3022,6 +3039,48 @@ function auditList(tid){
   return h("div",{style:"padding:2px 0 8px"},X.rows.slice(0,60).map(function(e){
     return h("div",{class:"small",style:"padding:3px 0;word-break:break-word"},h("span",{class:"faint"},ago(e.created_at)+" · "),e.text)}));
 }
+/* Playbooks: one click sets a team-wide mode. Each adds a marked section to the team rules (and may freeze or send a
+   directive); turning it off removes exactly that section. */
+var PLAYBOOKS=[
+  {id:"demo",name:"Demo freeze",desc:"Tests and fixes only, no new features. Code freeze on.",freeze:"Demo freeze: fixes only",
+   rules:"- Do not start new features or refactors; only fix bugs and failing tests.\n- Do not commit or push while the code freeze is on; prepare fixes and write handoffs.",
+   directive:"Demo freeze is on: stop feature work, finish or park what you have, and write a handoff."},
+  {id:"final",name:"Final hour",desc:"Small commits, a handoff every 30 minutes, nothing risky.",
+   rules:"- Write a handoff at least every 30 minutes, even if the work is unfinished.\n- Keep commits small and push only after the tests pass.\n- No dependency upgrades, renames or large refactors.",
+   directive:"Final hour: from now on, small commits only and a handoff every 30 minutes."},
+  {id:"review",name:"Review mode",desc:"Every finished task goes to review; a person marks it done.",
+   rules:"- When you finish a task, set it to review, never to done; a person reviews and marks it done.\n- Say in your handoff exactly what the reviewer should check."},
+  {id:"quiet",name:"Ask first",desc:"Agents check with the owner before touching another person's files.",
+   rules:"- Before editing a file another person's agent claimed or changed today, ask that agent (post_message) and wait up to 10 minutes.\n- Never resolve a merge conflict in someone else's work without asking them."}
+];
+function pbHead(pb){return "### Playbook: "+pb.name}
+function pbOn(rules,pb){return String(rules||"").split("\n").some(function(l){return l.trim()===pbHead(pb)})}
+function pbStrip(rules,pb){
+  var out=[],skip=false; String(rules||"").split("\n").forEach(function(l){
+    if(l.trim()===pbHead(pb)){skip=true;return} if(skip&&/^### /.test(l.trim())) skip=false; if(!skip) out.push(l)});
+  return out.join("\n").replace(/\n{3,}/g,"\n\n").trim();
+}
+function playbooks(d,L){
+  var p=d.project;
+  return h("div",{class:"pbgrid"},PLAYBOOKS.map(function(pb){
+    var on=pbOn(p.rules,pb);
+    function apply(){
+      var rules=(pbStrip(p.rules,pb)+"\n\n"+pbHead(pb)+"\n"+pb.rules).trim();
+      if(rules.length>4000){toast("The team rules are too long to add this playbook. Shorten them first.",true);return}
+      var body={rules:rules}; if(pb.freeze&&!p.frozen){body.frozen=true;body.freeze_note=pb.freeze}
+      act(function(){return api("/projects/"+S.pid,{method:"PATCH",body:body}).then(function(){
+        return pb.directive?api("/projects/"+S.pid+"/messages",{method:"POST",body:{body:pb.directive,kind:"directive"}}):null})},pb.name+" on");
+    }
+    function off(){
+      var body={rules:pbStrip(p.rules,pb)}; if(pb.freeze&&p.frozen&&p.freeze_note===pb.freeze) body.frozen=false;
+      act(function(){return api("/projects/"+S.pid,{method:"PATCH",body:body})},pb.name+" off");
+    }
+    return h("div",{class:"pb"+(on?" on":"")},
+      h("div",{class:"row nowrap",style:"gap:8px"},h("b",{class:"grow"},pb.name),on?h("span",{class:"badge b-ok"},"on"):null),
+      h("p",{class:"mut small",style:"margin:4px 0 10px"},pb.desc),
+      L?h("button",{class:"btn sm"+(on?"":" primary"),"data-k":"pb-"+pb.id,onclick:on?off:apply},on?"Turn off":"Apply"):h("span",{class:"faint small"},on?"On for the team":"The lead can turn this on"));
+  }));
+}
 function patchProject(body,msg,after){return act(function(){return api("/projects/"+S.pid,{method:"PATCH",body:body})},msg,after)}
 function setFreeze(on,note){patchProject(on?{frozen:true,freeze_note:String(note||"").slice(0,300)}:{frozen:false},on?"Code freeze active":"Project unfrozen")}
 var SVGNS="http://www.w3.org/2000/svg";
@@ -3111,6 +3170,7 @@ function controlTab(d,L,part){
   }));
   return h("div",null,
     h("p",{class:"mut",style:"margin:0 0 6px"},"Every agent reads these when it next checks in with the hub; nothing is pushed into a running session. To send one agent a directive, use Send directive in the top bar."),
+    h("h2",{class:"sh"},"Playbooks"),playbooks(d,L),
     h("h2",{class:"sh"},"Rules"),h("div",{class:"stack"},rules,mpol),
     h("h2",{class:"sh"},"Freeze and pause"),freeze,
     h("h2",{class:"sh"},"Models"),
@@ -3247,10 +3307,61 @@ function liveTab(d,L){
       ov.map(function(o){return h("div",{style:"margin-top:4px;word-break:break-word"},h("b",null,o.a.display_name)," and ",h("b",null,o.b.display_name),": ",h("span",{class:"mono"},o.files.slice(0,4).join(", ")),o.repo?" ("+o.repo+")":null)}),
       h("div",{class:"row",style:"margin-top:8px"},h("span",{class:"mut small"},"GitHub only reports this as a conflict at merge time. Sort it out now."),
         h("button",{class:"btn sm",onclick:function(){S.ds.kind="note";S.focusK="ch-body";go("activity","chat")}},"Open chat"))):null,
-    h("h2",{class:"sh",style:"margin-top:0"},"Working now"),
+    controlRoom(d,L),
+    h("h2",{class:"sh"},"People"),
     h("div",{class:"mgrid"},ms.map(function(m){return memberCard(m,d)})),
     h("h2",{class:"sh"},"Files"),filesTab(d),
     h("h2",{class:"sh"},"Last 14 days"),statsView());
+}
+
+/* Control room: one card per agent (terminal) working now or recently, with what it is on and quick actions. */
+function agentsOf(d){
+  var out=[];
+  d.members.forEach(function(m){(Array.isArray(m.terminals)?m.terminals:[]).forEach(function(t){
+    var st=presOf(t.last_used_at); if(st==="offline") return;
+    out.push({m:m,t:t,st:st,files:claimFiles(t).map(normPath)});
+  })});
+  return out.sort(function(a,b){return (a.st==="active"?0:1)-(b.st==="active"?0:1)||Date.parse(b.t.last_used_at||0)-Date.parse(a.t.last_used_at||0)});
+}
+function agentClash(ag,all){
+  var same=[],near=[];
+  all.forEach(function(o){ if(o===ag||!ag.files.length||!o.files.length) return;
+    if(ag.t.working_repo&&o.t.working_repo&&String(ag.t.working_repo).toLowerCase()!==String(o.t.working_repo).toLowerCase()) return;
+    var who=o.m.display_name+" ["+(o.t.label||"agent")+"]";
+    if(ag.files.some(function(f){return o.files.some(function(g){return f===g||f.indexOf(g+"/")===0||g.indexOf(f+"/")===0})})) same.push(who);
+    else if(ag.files.some(function(f){var df=f.split("/").slice(0,-1).join("/");return df&&o.files.some(function(g){return g.split("/").slice(0,-1).join("/")===df})})) near.push(who);
+  });
+  return {same:same,near:near};
+}
+function controlRoom(d,L){
+  var all=agentsOf(d), live=all.filter(function(a){return a.st==="active"}).length;
+  if(!all.length) return h("section",{class:"croom"},h("div",{class:"crhead"},h("b",null,"Agents"),h("span",{class:"faint small"},"working now")),
+    h("div",{class:"empty",style:"margin:0"},h("b",null,"No agent is working right now"),"Agents show up here the moment they check in: what they are on, the files they claimed and their last message.",
+      h("div",{style:"margin-top:12px"},h("button",{class:"btn primary",onclick:function(){go("connect")}},"Connect an agent"))));
+  return h("section",{class:"croom","aria-label":"Control room"},
+    h("div",{class:"crhead"},h("b",null,"Agents"),h("span",{class:"faint small"},live+" active now · "+(all.length-live)+" idle in the last 2 hours"),h("span",{style:"flex:1"}),
+      L?h("button",{class:"btn sm",onclick:function(){openModal("instr")}},svg(ICON.bolt,12),"Directive to all"):null),
+    h("div",{class:"crgrid"},all.map(function(a){
+      var c=agentClash(a,all), t=a.t, m=a.m;
+      var task=null; d.tasks.some(function(x){if(x.status!=="done"&&(t.working_on||"").indexOf("#"+x.id)>=0){task=x;return true}return false});
+      if(!task&&(m.terminals||[]).length<2) d.tasks.some(function(x){if(x.assignee_id===m.id&&x.status==="doing"){task=x;return true}return false});
+      var last=null; d.messages.some(function(x){if(x.from_token_id===t.id){last=x;return true}return false});
+      var since=t.working_since&&a.files.length?"on it "+ago(t.working_since).replace(" ago",""):"active "+ago(t.last_used_at);
+      return h("article",{class:"agent"+(c.same.length?" same":c.near.length?" near":"")+(a.st==="active"?"":" idle")},
+        h("div",{class:"ah"},memAvatar(m,true),h("b",{class:"ell"},m.display_name),
+          h("span",{class:"tdot"+(a.st==="active"?" on":" idle"),title:a.st==="active"?"Active in the last 5 minutes":"Idle"}),h("span",{class:"faint small",style:"margin-left:auto;white-space:nowrap"},since)),
+        h("div",{class:"faint small ell"},[t.label||"agent",t.last_tool,t.last_model].filter(Boolean).join(" · ")),
+        task?h("button",{class:"linebtn",onclick:function(){openTask(task.id)}},h("span",{class:"tag"},"HH-"+task.id),h("span",{class:"t"},task.title))
+          :h("div",{class:"small",style:"word-break:break-word"},t.working_on?cut(t.working_on,140):h("span",{class:"faint"},"No status yet")),
+        a.files.length?h("div",{class:"mono small mut ell",title:a.files.join("\n")},(t.working_repo?t.working_repo+": ":"")+a.files.slice(0,3).join(", ")+(a.files.length>3?" +"+(a.files.length-3):"")):null,
+        c.same.length?h("div",{class:"small",style:"color:var(--s-blocked)"},"Same files as "+c.same.join(", ")+". Ask before both edit."):
+          c.near.length?h("div",{class:"small",style:"color:var(--s-review)"},"Same folder as "+c.near.join(", ")+", different files."):null,
+        last?h("div",{class:"small mut alast"},"“"+cut(last.body,150)+"”",h("span",{class:"faint"}," · "+ago(last.created_at))):null,
+        h("div",{class:"row",style:"gap:4px;margin-top:auto"},
+          h("button",{class:"btn sm",onclick:function(){openModal("amsg",{m:m,t:t})}},"Message"),
+          (L||m.id===d.me.id)?h("button",{class:"btn sm ghost",onclick:function(){openModal("amsg",{m:m,t:t,directive:true})}},"Directive"):null,
+          L&&m.id!==d.me.id?h("button",{class:"btn sm ghost",title:"Pause this person: their agents stop pushing until you resume them",onclick:function(){act(function(){return api("/projects/"+S.pid+"/members/"+m.id,{method:"PATCH",body:{paused:!m.paused}})},m.paused?"Resumed":"Paused")}},m.paused?"Resume":"Pause"):null));
+    })));
 }
 
 /* ---------- settings ---------- */
@@ -3484,6 +3595,43 @@ function modalBox(){
       h("p",{class:"mut",style:"margin:0 0 14px"},"Every agent sees STOP the next time it checks in, and installed repos refuse git push until you unfreeze. To code freeze one repo or pause one person, use the Agent policy page."),
       F("Note for the team",note),
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:go2},"Start code freeze"))),first];
+  }
+  if(M.kind==="undo"){
+    var ux=M.opts.x, shas=handoffShas(ux), au=memById(d,ux.member_id), auName=ux.member_name||(au&&au.display_name)||"the author";
+    var canDirect=!!au&&(L||au.id===d.me.id);
+    var cmd=shas.length?"git revert --no-edit "+shas.slice().reverse().join(" "):"";
+    var why=h("input",{class:"field",maxlength:"300",placeholder:"Why undo it? e.g. broke the login flow in SITL"});
+    var files=String(ux.files||"").split(/[,\n]/).map(function(f){return f.trim()}).filter(Boolean);
+    var sendU=function(){var r=why.value.trim();if(!r){why.focus();return}
+      var txt="Undo handoff #"+ux.id+(shas.length?": revert "+shas.join(", ")+" (git revert, newest first)":": revert its changes"+(files.length?" to "+files.slice(0,8).join(", "):""))+
+        " on a new branch HH-undo-"+ux.id+", run the tests, then write a handoff saying what was reverted. Reason: "+r;
+      closeOvl();
+      act(function(){return api("/projects/"+S.pid+"/messages",{method:"POST",body:{body:"Undo requested: "+r,kind:"dispute",handoff_id:ux.id}}).then(function(){
+        return au?api("/projects/"+S.pid+"/messages",{method:"POST",body:canDirect?{body:txt,kind:"directive",to_member_id:au.id,handoff_id:ux.id}:{body:txt,kind:"question",to_member_id:au.id,handoff_id:ux.id}}):null})},
+        canDirect?"Undo sent to "+auName+"'s agent":"Undo requested from "+auName);
+    };
+    first=why;
+    return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Undo handoff"},
+      h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},"Undo handoff #"+ux.id),
+      h("p",{class:"mut",style:"margin:0 0 12px"},cut(ux.summary,180)),
+      shas.length?h("div",{class:"stack",style:"gap:6px"},h("span",{class:"lbl",style:"margin:0"},"Do it yourself: revert its "+shas.length+" commit"+(shas.length===1?"":"s")+(shas.length>1?" (last listed first; check the order in git log)":"")),codeBlock(cmd))
+        :h("div",{class:"warn",style:"margin:0"},"This handoff lists no commit IDs"+(files.length?", only files: "+files.slice(0,6).join(", "):"")+". The agent can still undo it from its own history."),
+      h("div",{style:"margin-top:12px"},F(canDirect?"Or have "+auName+"'s agent undo it, on its own branch":"Or ask "+auName+"'s agent to undo it",why)),
+      h("p",{class:"faint small",style:"margin:6px 0 0"},"The reason is also posted on the handoff, so the team sees why."),
+      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Close"),au?h("button",{class:"btn primary",onclick:sendU},canDirect?"Send undo directive":"Ask to undo"):null)),first];
+  }
+  if(M.kind==="amsg"){
+    var am=M.opts.m, at=M.opts.t, dir=!!M.opts.directive;
+    var tx=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Message",placeholder:dir?"e.g. Stop and write a handoff; the demo build is frozen.":"e.g. Which port does the API use now?"});
+    var kind=dir?null:h("select",{class:"field","aria-label":"Kind"},[["question","Question (they should answer)"],["note","Message"]].map(function(o){return h("option",{value:o[0]},o[1])}));
+    var sendA=function(){var v=tx.value.trim();if(!v){tx.focus();return}
+      var b={body:v,kind:dir?"directive":kind.value,to_member_id:am.id,to_token_id:at.id};closeOvl();postMsg(b)};
+    enterSend(tx,sendA); first=tx;
+    return [h("div",{class:"palbox helpbox",role:"dialog","aria-modal":"true","aria-label":"Message one agent"},
+      h("b",{style:"font-size:16px;display:block;margin-bottom:6px"},(dir?"Directive to ":"Message ")+am.display_name+" ["+(at.label||"agent")+"]"),
+      h("p",{class:"mut",style:"margin:0 0 14px"},dir?"Only this agent gets it, with your name, the next time it checks in.":"Only this agent is addressed. It sees it the next time it checks in; an active agent usually within a minute."),
+      h("div",{class:"stack",style:"gap:10px"},tx,kind),
+      h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Cancel"),h("button",{class:"btn primary",onclick:sendA},dir?"Send directive":"Send"))),first];
   }
   var body=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Directive",placeholder:"e.g. Stop adding features. Fix the failing login test first, then write a handoff."});
   var to=recipientSelect(d,L,true,"im-to");
