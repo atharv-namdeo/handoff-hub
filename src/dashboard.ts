@@ -876,6 +876,24 @@ textarea.field{padding:8px 10px}
 .connwait,.connok{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--panel)}
 .connok{border-color:rgba(148,199,168,.45);background:rgba(148,199,168,.06)}
 .connok .tdot{width:10px;height:10px}
+.setup{display:flex;flex-direction:column;gap:14px;max-width:860px}
+.step{display:flex;gap:14px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel)}
+.stepn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;font:600 12px var(--mono);color:var(--fg);background:var(--raise);border:1px solid var(--line2);margin-top:1px}
+.stepc{flex:1;min-width:0}
+.step h3{margin:0;font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.step.done{padding:10px 18px;align-items:center;background:none}.step.done .stepn{background:rgba(148,199,168,.15);color:var(--s-done);border-color:transparent}.step.done h3{font-size:13px}.step.done .stepc{display:flex;align-items:baseline;gap:10px}.step.done .stepd{margin:0}
+.stepd{margin:3px 0 0;font-size:12.5px;color:var(--mut)}
+.stepb{margin-top:12px}
+.morelist{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-lg);margin-top:10px;overflow:hidden}
+.more{border-top:1px solid var(--line)}.more:first-child{border-top:0}
+.more>summary{display:flex;align-items:baseline;gap:10px;padding:12px 16px;cursor:pointer;list-style:none}
+.more>summary::-webkit-details-marker{display:none}
+.more>summary:before{content:"›";color:var(--faint);transition:transform .15s;display:inline-block;width:8px}
+.more[open]>summary:before{transform:rotate(90deg)}
+.more>summary b{font-size:13.5px;font-weight:550}
+.more>summary:hover{background:rgba(255,255,255,.02)}
+.more .mbody,.more>div{padding:2px 16px 16px 34px}
+.mini>summary{cursor:pointer;font-size:12.5px;color:var(--mut)}
 .spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--acc);animation:spin 1s linear infinite;flex:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -1501,7 +1519,7 @@ function projectView(){
       L?h("button",{class:"btn sm",onclick:function(){setFreeze(false)}},"End code freeze"):null)
      :(frozenRepos.length?h("div",{class:"frozen",role:"status"},h("b",null,"Repositories under code freeze"),h("span",{style:"flex:1;min-width:180px"},frozenRepos.join(", "))):null),
     meM.paused?h("div",{class:"frozen",role:"status"},h("b",null,"Your agent access is paused"),h("span",{style:"flex:1;min-width:180px"},"The lead paused you. Your agent sees this the next time it checks in.")):null,
-    tipCard(S.tab),
+    S.tab==="connect"?null:tipCard(S.tab),
     h("div",{id:"panel",class:fresh?"enter":null},body(d,L)),
     statusBar(d,L));
 }
@@ -2920,34 +2938,22 @@ function connectTab(d){
   lab.addEventListener("keydown",function(e){if(e.key==="Enter")create()});
   var result;
   if(!r){
-    result=h("div",{class:"stack",style:"gap:10px"},
-      h("div",null,h("b",null,"One link per terminal"),h("p",{class:"mut",style:"margin:2px 0 0"},"Running two or three agents at once, say Claude Code on your laptop and Codex in another window? Give each terminal its own link with a label. Each shows as its own row on your member card, and you can revoke one without breaking the others.")),
-      h("div",{class:"row",style:"align-items:flex-end"},h("div",{class:"grow",style:"max-width:340px"},F("Label for this terminal",lab)),h("div",{style:"width:150px"},F("Expires",exp)),h("div",{style:"width:170px"},F("Access",scope)),
-        h("button",{class:"btn primary lg","data-k":"cn-create",onclick:create},chat?"Create my link":"Create link for "+toolLabel(C.tool))),
-      h("p",{class:"mut",style:"margin:0"},chat?"Creates a private read-only link for your chat assistant (chat transcripts keep links, so read-only is the safe default). It can read your project context from it; you paste what it writes back here."
-        :"Creates a token for this terminal and shows one command to run in your repo. That is the whole setup."),
-      n?h("p",{class:"faint small",style:"margin:0"},"You have "+n+" of 8 tokens. A token is shown only once, so each terminal or computer gets its own."):null);
+    result=stepBox(2,"Create its link",chat?"A private, read-only link for your chat assistant.":"One link per terminal, so you can revoke one without touching the others.",
+      h("div",{class:"row",style:"align-items:flex-end;gap:8px"},h("div",{class:"grow",style:"max-width:300px"},F("Name (optional)",lab)),h("div",{style:"width:140px"},F("Expires",exp)),h("div",{style:"width:150px"},F("Access",scope)),
+        h("button",{class:"btn primary","data-k":"cn-create",onclick:create},chat?"Create link":"Create link")),
+      n?h("p",{class:"faint small",style:"margin:8px 0 0"},n+" of 8 links in use"):null);
   } else if(chat){
-    result=h("div",{class:"stack",style:"gap:10px"},
-      connWatch(r),
-      h("div",{class:"warn"},"Copy it now. The link contains your token and is shown only once."),
-      h("div",{class:"lbl"},"Paste this as the first message of a chat"),codeBlock(chatPrompt),
-      h("p",{class:"mut",style:"margin:0"},"Chat assistants can read the link but cannot save a handoff themselves, so paste what they write into the box below."));
+    result=stepBox(3,"Paste this into your chat","Shown only once. The assistant reads your project; paste what it writes back below.",
+      h("div",{class:"stack",style:"gap:10px"},connWatch(r),codeBlock(chatPrompt)));
   } else {
-    result=h("div",{class:"stack",style:"gap:10px"},
-      connWatch(r),
-      h("div",{class:"warn"},"Copy it now. The token inside is shown only once."+(r.label?" Link: "+r.label+".":"")),
-      h("section",{class:"panel stack",style:"gap:10px;border-color:var(--line2)","aria-label":"Connect and sync prompt"},
-        h("div",null,h("span",{class:"badge b-ok",style:"margin-right:8px"},"Recommended"),h("b",null,"Paste this into your agent")),
-        h("p",{class:"mut",style:"margin:0"},"Open your agent in the project folder and paste it as your first message. It connects itself (any OS), adds your repos, fills in the project overview, and shares the brief, tasks, its status and a first handoff with the team. It shows you a preview and waits for your yes before posting."),
-        codeBlock(syncPrompt)),
-      h("div",{class:"row"},h("span",{class:"lbl",style:"margin:0"},"Or run the installer yourself, once, from the root of your repo"),
-        seg("Operating system",[["win","Windows (PowerShell)"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()})),
-      codeBlock(C.os==="win"?ps:sh),
-      h("p",{class:"mut",style:"margin:0"},"It saves your token in .handoff.local (added to .gitignore), adds a Handoff section to AGENTS.md (and GEMINI.md) that only applies on computers where the project is connected, registers the MCP server with Claude Code for this folder only (it carries the rules, so CLAUDE.md and other projects are not touched), and adds this repo's git remote to the project's repos; it does not change your code or commit anything. From then on "+toolLabel(C.tool)+" reads the project context when a session starts and writes a handoff when it ends. Only summaries are shared, never code. To undo: "+(C.os==="win"?"irm "+origin+"/uninstall.ps1 | iex":"curl -fsSL "+origin+"/uninstall.sh | sh")+""),
-      h("p",{class:"faint small",style:"margin:0"},C.os==="win"?"Preview first: run $env:HH_DRY_RUN=1 before it to see every change without writing anything. $env:HH_PERSONAL=1 sets up only your computer and leaves shared files like AGENTS.md alone."
-        :"Preview first: add  -s -- --dry-run  after sh to see every change without writing anything. --personal sets up only your computer and leaves shared files like AGENTS.md alone."),
-      h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done, hide the command")));
+    result=stepBox(3,"Connect it","Paste this into "+toolLabel(C.tool)+", opened in your project folder. It is shown only once.",
+      h("div",{class:"stack",style:"gap:12px"},connWatch(r),codeBlock(syncPrompt),
+        h("details",{class:"mini"},h("summary",null,"Or run the installer yourself"),
+          h("div",{class:"stack",style:"gap:8px;margin-top:10px"},
+            seg("Operating system",[["win","Windows"],["unix","macOS / Linux"]],C.os,function(v){C.os=v;render()}),
+            codeBlock(C.os==="win"?ps:sh),
+            h("p",{class:"faint small",style:"margin:0"},(C.os==="win"?"Preview: set $env:HH_DRY_RUN=1 first.":"Preview: add  -s -- --dry-run  after sh.")+" Only this project is affected. Undo: "+(C.os==="win"?"irm "+origin+"/uninstall.ps1 | iex":"curl -fsSL "+origin+"/uninstall.sh | sh")))),
+        h("div",null,h("button",{class:"btn ghost sm",onclick:function(){S.revealed=null;render()}},"Done"))));
   }
   var paste=null;
   if(chat){
@@ -2956,7 +2962,7 @@ function connectTab(d){
       h("div",null,h("button",{class:"btn",onclick:function(){var t=ta.value.trim();if(!t){ta.focus();return}
         act(function(){return api("/projects/"+S.pid+"/handoffs",{method:"POST",body:{summary:t,tool:"chat"}})},"Handoff added",function(){ta.value=""})}},"Add handoff")));
   }
-  var adv=h("details",{class:"panel",open:C.adv},h("summary",{style:"cursor:pointer;font-weight:600"},"Advanced: MCP config and the setup prompt"),
+  var adv=h("details",{class:"more",open:C.adv},h("summary",null,h("b",null,"Advanced"),h("span",{class:"faint small"},"MCP config for each tool, other prompts")),
     h("div",{class:"stack",style:"margin-top:14px"},
       r?null:h("p",{class:"mut",style:"margin:0"},"Create a token first; the snippets below then include it."),
       h("div",null,h("div",{class:"lbl"},"Connect and sync: your agent connects, then shares repositories, brief, tasks and status"),codeBlock(syncPrompt)),
@@ -2969,24 +2975,29 @@ function connectTab(d){
       h("div",null,h("div",{class:"lbl"},"Installer, Windows PowerShell"),codeBlock(ps)),
       h("div",null,h("div",{class:"lbl"},"Installer, macOS / Linux"),codeBlock(sh))));
   adv.addEventListener("toggle",function(){C.adv=adv.open});
-  return h("div",{class:"stack",style:"gap:24px"},
-    h("section",{class:"stack",style:"gap:12px","aria-label":"Connect a tool"},
-      h("div",null,h("h2",{class:"sh",style:"margin:0 0 4px"},"Which agent do you use?"),h("p",{class:"mut",style:"margin:0"},"Pick one. You can connect more tools later; each gets its own token so you can revoke one without breaking the others.")),
-      seg("Agent",TOOLS,C.tool,function(v){C.tool=v;ls("hh_tool",v);render()}),
-      result),
+  function more(title,desc,body,key){
+    var dt=h("details",{class:"more"},h("summary",null,h("b",null,title),h("span",{class:"faint small"},desc)),h("div",{class:"mbody"},body));
+    if(C["m_"+key]) dt.open=true; dt.addEventListener("toggle",function(){C["m_"+key]=dt.open}); return dt;
+  }
+  return h("div",{class:"setup"},
+    stepBox(1,"Choose your agent",null,seg("Agent",TOOLS,C.tool,function(v){C.tool=v;ls("hh_tool",v);render()})),
+    r?h("section",{class:"step done"},h("span",{class:"stepn","aria-hidden":"true"},"✓"),h("div",{class:"stepc"},h("h3",null,"Link created"),h("p",{class:"stepd"},(r.label||toolLabel(C.tool))+(r.scope==="read"?" · read only":"")))):null,
+    result,
     paste,
-    h("section",{"aria-label":"Terminal sign-ins"},h("h2",{class:"sh",style:"margin-top:0"},"Run the project from your terminal"),
-      h("p",{class:"mut",style:"margin:0 0 8px"},"Everything on this dashboard also works from a terminal, for you as a person (an agent uses its own link above). Sign in once; the command shows a code you approve here."),
-      codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
-      h("p",{class:"faint small",style:"margin:6px 0 10px"},"Then: node hh.mjs projects, use <id>, status, task add, instruct, freeze, digest, github connect. node hh.mjs help lists everything."),
-      ukeysList()),
-    h("section",{"aria-label":"Several agents at once"},h("h2",{class:"sh",style:"margin-top:0"},"Several agents at once"),
-      h("p",{class:"mut",style:"margin:0 0 8px"},"Run one agent per ready task, all at the same time. Each works in its own git worktree and branch (HH-<task>-...), has its own identity on the hub, sees the others under Live now in its context, and messages them instead of guessing. Preview first:"),
-      codeBlock("node hh.mjs crew --max 3 --dry-run"),
-      h("p",{class:"faint small",style:"margin:6px 0 0"},"Then run it without --dry-run. Pick tasks with --tasks 12,14; use another agent with --exec \"codex exec {prompt}\". Agents in other terminals or on teammates' computers coordinate the same way.")),
-    h("section",{"aria-label":"Your tokens"},h("h2",{class:"sh",style:"margin-top:0"},"Your tokens"),
-      tokensList()),
-    adv);
+    h("div",{class:"morelist"},
+      more("Your links",n?n+" active":"none yet",tokensList(),"tok"),
+      more("Use the CLI yourself","everything here, from a terminal",h("div",{class:"stack",style:"gap:8px"},
+        codeBlock('curl -fsSO '+location.origin+'/hh.mjs && node hh.mjs login'),
+        h("p",{class:"faint small",style:"margin:0"},"You approve a code here once. node hh.mjs help lists every command."),ukeysList()),"cli"),
+      more("Run several agents at once","one per task, each in its own branch",h("div",{class:"stack",style:"gap:8px"},
+        codeBlock("node hh.mjs crew --max 3 --dry-run"),
+        h("p",{class:"faint small",style:"margin:0"},"Each agent gets its own git worktree, branch and link, and sees the others in its context. Run it again without --dry-run to start them.")),"crew"),
+      adv));
+}
+/* One numbered setup step: a clear title, one short line, then the controls. */
+function stepBox(n,title,desc,body){
+  return h("section",{class:"step"},h("span",{class:"stepn","aria-hidden":"true"},String(n)),
+    h("div",{class:"stepc"},h("h3",null,title),desc?h("p",{class:"stepd"},desc):null,h("div",{class:"stepb"},body)));
 }
 
 /* ---------- control room ---------- */
