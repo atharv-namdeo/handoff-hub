@@ -85,5 +85,20 @@ const solo = (await call("zed", "POST", "/api/projects", { name: "Solo" })).j.id
 const ST = (await call("zed", "POST", "/api/projects/" + solo + "/tokens", { label: "only" })).j.token;
 r = await bearer(ST, ""); ok("no Live now section when you are alone", r.s === 200 && !/## Live now/.test(r.t), r.t.slice(0, 500));
 
+// CLI updates: an old copy hears about the new version once, and update replaces the file in place
+const old = path.join(tmp, "old"); fs.mkdirSync(old);
+const fresh = (await req("GET", "/hh.mjs")).t, ver = (await req("GET", "/cli/version")).j?.version;
+ok("the hub reports the CLI version", /^[0-9a-f]{10}$/.test(ver) && fresh.includes('const CLI_VERSION = "' + ver + '"'), ver);
+fs.writeFileSync(path.join(old, "hh.mjs"), fresh.replace('const CLI_VERSION = "' + ver + '"', 'const CLI_VERSION = "0000000000"'));
+const envOld = { ...env, HOME: old, USERPROFILE: old };
+let y = spawnSync(process.execPath, [path.join(old, "hh.mjs"), "projects"], { cwd: old, env: envOld, encoding: "utf8" });
+ok("an old copy says a newer version is available, and still runs the command", y.status === 0 && /newer version is available. Run: node hh.mjs update/.test(y.stderr), y.stdout + y.stderr);
+y = spawnSync(process.execPath, [path.join(old, "hh.mjs"), "update"], { cwd: old, env: envOld, encoding: "utf8" });
+ok("update replaces the file with the current one", y.status === 0 && /0000000000 -> /.test(y.stdout) && fs.readFileSync(path.join(old, "hh.mjs"), "utf8") === fresh, y.stdout + y.stderr);
+y = spawnSync(process.execPath, [path.join(old, "hh.mjs"), "projects"], { cwd: old, env: envOld, encoding: "utf8" });
+ok("after updating, no notice", y.status === 0 && !/newer version/.test(y.stderr), y.stderr);
+y = spawnSync(process.execPath, [path.join(old, "hh.mjs"), "update"], { cwd: old, env: envOld, encoding: "utf8" });
+ok("updating again says it is up to date", /Already up to date/.test(y.stdout), y.stdout);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

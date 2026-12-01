@@ -12,7 +12,7 @@ import {
 } from "./service.js";
 import { shareHtml, quickstartHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
-import { cliSource } from "./cli.js";
+import { cliSource, CLI_VERSION } from "./cli.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc, syncDoc, startDoc } from "./setup.js";
@@ -125,6 +125,7 @@ app.get("/start", (c) => c.text(startDoc(originOf(c)), 200, { "cache-control": "
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
 
 // ---- Terminal sign-in for people (device login) and the CLI ----
+app.get("/cli/version", (c) => c.json({ version: CLI_VERSION }, 200, { "cache-control": "no-cache" }));
 app.get("/hh.mjs", (c) => c.body(cliSource(new URL(c.req.url).origin), 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }));
 app.post("/cli/login", async (c) => {
   if (limited("cl:" + (c.req.header("x-forwarded-for") ?? "anon"), 10)) return c.json({ error: "rate limited" }, 429);

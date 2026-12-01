@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // The Handoff command line, served at /hh.mjs. Plain Node 18+, no dependencies:
 //   curl -fsSO https://<hub>/hh.mjs && node hh.mjs login
 // Everything a lead does in the dashboard can be done from here (and `hh api` reaches every dashboard route).
@@ -11,6 +12,7 @@ import path from "node:path";
 import { execFileSync, spawnSync, spawn } from "node:child_process";
 
 const DEFAULT_ORIGIN = "__ORIGIN__";
+const CLI_VERSION = "__VERSION__";
 const CFG = path.join(os.homedir(), ".handoff-hub.json");
 let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(CFG, "utf8")); } catch (e) { cfg = {}; }
@@ -93,6 +95,7 @@ const HELP = [
   "                              connect this folder: makes a link for this agent and runs the installer here; the token is",
   "                              never printed. --print shows the installer command instead",
   "  profile [--name n] [--hide-github|--show-github]   how teammates see you, in all your projects",
+  "  update                      replace this file with the hub's newest hh.mjs (version shows yours)",
   "  disconnect [--dry-run]      remove Handoff from this folder (rule sections, Claude Code MCP server, hook, token file)",
   "  crew [--max 3] [--tasks 12,14] [--exec cmd] [--dry-run]",
   "                              run several agents at once, one per task, each in its own git worktree and branch",
@@ -150,9 +153,35 @@ async function connectHere(dir, label, o) {
 const slug = (t) => String(t || "task").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32) || "task";
 const git = (dir, a) => execFileSync("git", a, { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
+// At most once a day, ask the hub whether a newer hh.mjs is out; never slows a command down or fails it.
+async function updateNotice() {
+  if (["update", "version", "help", "--help", "-h"].indexOf(cmd) >= 0 || process.env.HH_NO_UPDATE_CHECK) return;
+  if (cfg.vcheck && Date.now() - cfg.vcheck < 86400000) { if (cfg.vlatest && cfg.vlatest !== CLI_VERSION) console.error("hh: a newer version is available. Run: node " + path.basename(process.argv[1] || "hh.mjs") + " update"); return; }
+  try {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 2000);
+    const r = await fetch(origin() + "/cli/version", { signal: ac.signal }); clearTimeout(t);
+    const j = await r.json(); cfg.vcheck = Date.now(); cfg.vlatest = String(j.version || ""); save();
+    if (cfg.vlatest && cfg.vlatest !== CLI_VERSION) console.error("hh: a newer version is available. Run: node " + path.basename(process.argv[1] || "hh.mjs") + " update");
+  } catch (e) { /* offline or old hub: say nothing */ }
+}
+
 async function main() {
+  await updateNotice();
   switch (cmd) {
     case "help": case "--help": case "-h": return out(HELP);
+    case "version": return out("hh " + CLI_VERSION + " (" + origin() + ")");
+    case "update": {
+      // Replaces this file with the hub's current hh.mjs, after checking it really is the CLI.
+      const r = await http("GET", origin() + "/hh.mjs");
+      const src = typeof r.j === "string" ? r.j : "";
+      if (!r.ok || src.indexOf("#!/usr/bin/env node") !== 0 || src.indexOf("Handoff CLI") < 0) die("could not download the new version (HTTP " + r.status + ")");
+      const m = src.match(/const CLI_VERSION = "([^"]+)"/), v = m ? m[1] : "?";
+      if (v === CLI_VERSION) { cfg.vcheck = Date.now(); cfg.vlatest = v; save(); return out("Already up to date (" + v + ")."); }
+      const self = path.resolve(process.argv[1]), tmp = self + ".new";
+      fs.writeFileSync(tmp, src); fs.renameSync(tmp, self);
+      cfg.vcheck = Date.now(); cfg.vlatest = v; save();
+      return out("Updated " + path.basename(self) + ": " + CLI_VERSION + " -> " + v + ".");
+    }
     case "login": {
       const o = flag("origin"); if (o) cfg.origin = o.replace(/\/+$/, "");
       return login(flag("label"));
@@ -389,4 +418,6 @@ main().catch((e) => die(e.message));
 `;
 
 const ORIGIN_RE = /^https?:\/\/[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/;
-export const cliSource = (origin: string) => SRC.replace("__ORIGIN__", ORIGIN_RE.test(origin) ? origin : "");
+// The version is a hash of the source, so it changes exactly when the CLI does (no number to remember to bump).
+export const CLI_VERSION = createHash("sha256").update(SRC).digest("hex").slice(0, 10);
+export const cliSource = (origin: string) => SRC.replace("__ORIGIN__", ORIGIN_RE.test(origin) ? origin : "").replace("__VERSION__", CLI_VERSION);
