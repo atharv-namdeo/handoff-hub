@@ -10,7 +10,7 @@ import {
   projectSnapshot, exportMarkdown, logEvent, updateOverview, overviewForAi, postUpdate, deleteUpdate, listRepos, syncRepos, createTasks, setPlanByAi, updateTaskByAi, getWakeup, setWakeup, testWakeup, wakeupsFor, once, uploadAttachment, getAttachment, requestInfo, presence, STACK_KINDS, UPDATE_STATUS,
   ackMessage, pushGuard, projectRev, setLinkKey, shareData, githubHook, digestMarkdown, sendDigest, cronDigests, auditEvents,
 } from "./service.js";
-import { shareHtml, quickstartHtml } from "./share.js";
+import { shareHtml, quickstartHtml, forHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
 import { cliSource, CLI_VERSION } from "./cli.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
@@ -122,6 +122,7 @@ app.get("/", (c) => c.html(dashboardHtml));
 app.get("/uninstall.sh", (c) => c.body(uninstallSh(), 200, { "content-type": "text/plain; charset=utf-8" }));
 app.get("/uninstall.ps1", (c) => c.body(uninstallPs1(), 200, { "content-type": "text/plain; charset=utf-8" }));
 app.get("/start", (c) => c.text(startDoc(originOf(c)), 200, { "cache-control": "no-cache" }));
+app.get("/for/:who", (c) => { const html = forHtml(new URL(c.req.url).origin, c.req.param("who")); return html ? c.html(html) : c.notFound(); });
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
 
 // ---- Terminal sign-in for people (device login) and the CLI ----

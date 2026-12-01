@@ -872,6 +872,12 @@ textarea.field{padding:8px 10px}
 .pb{padding:12px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);display:flex;flex-direction:column}
 .pb .btn{align-self:flex-start;margin-top:auto}
 .pb.on{border-color:rgba(148,199,168,.35);box-shadow:inset 3px 0 0 var(--s-done)}
+.connwait,.connok{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--panel)}
+.connok{border-color:rgba(148,199,168,.45);background:rgba(148,199,168,.06)}
+.connok .tdot{width:10px;height:10px}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--acc);animation:spin 1s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
 /* empty board columns: a slim rail that is still a drop target */
 @media (min-width:821px){
   .board{align-items:stretch;min-height:calc(100vh - 230px)}
@@ -1388,7 +1394,8 @@ function landing(){
         h("p",{class:"lead"},"Every agent session starts from the team's current state: what changed, what was decided and why, what is in progress, and who is editing which files. Handoff records it at the end of each session and serves it to the next agent over MCP or HTTP, across tools, repositories and time zones."),
         h("button",{class:"btn primary lg",onclick:signIn},svg(ICON.github,18),"Continue with GitHub"),
         h("p",{class:"works"},h("span",null,"Integrates with "),"Claude Code, Codex CLI, Gemini CLI, Antigravity, Cursor and GitHub Copilot over MCP; ChatGPT and Gemini through a read-only link. Free during early access."),
-        h("p",{class:"works"},h("a",{class:"lnk",href:"/quickstart"},"Read the two-minute quickstart"))),
+        h("p",{class:"works"},h("a",{class:"lnk",href:"/quickstart"},"Read the two-minute quickstart")),
+        h("p",{class:"works faint"},"Made for ",h("a",{class:"lnk",href:"/for/hackathons"},"hackathons"),", ",h("a",{class:"lnk",href:"/for/agencies"},"agencies"),", ",h("a",{class:"lnk",href:"/for/students"},"student groups")," and ",h("a",{class:"lnk",href:"/for/open-source"},"open source"),".")),
       sample),
     h("section",{class:"flow"},
       h("div",null,h("div",{class:"n"},"01"),h("h3",null,"Structured handoffs"),h("p",null,"Each session ends with a handoff: changes, decisions with their rationale, rejected approaches, open work and cross-repository impact.")),
@@ -2874,6 +2881,22 @@ function tokensList(empty){
       })):h("p",{class:"mut",style:"margin:0"},empty||"No tokens yet. Pick your tool above and connect it.");
 }
 function toolLabel(id){for(var i=0;i<TOOLS.length;i++)if(TOOLS[i][0]===id)return TOOLS[i][1];return id}
+/* After a link is made: watch for its first use, so the person sees the moment their agent is connected. */
+var cnTimer=null;
+function connWatch(r){
+  if(!r.connected&&!cnTimer){cnTimer=setTimeout(function(){cnTimer=null;
+    if(S.revealed!==r||S.tab!=="connect"||document.hidden){if(S.revealed===r&&S.tab==="connect")render();return}
+    api("/projects/"+S.pid+"/tokens").then(function(list){
+      var t=(Array.isArray(list)?list:[]).filter(function(x){return x.prefix&&r.token&&r.token.indexOf(x.prefix)===0})[0];
+      if(t&&t.last_used_at){r.connected=t.last_used_at;r.connLabel=t.label;S.tokens=list;load()}
+    },function(){}).then(function(){if(S.revealed===r&&S.tab==="connect")render()});
+  },3000)}
+  if(r.connected) return h("div",{class:"connok",role:"status"},h("span",{class:"tdot on"}),h("div",{class:"grow"},h("b",null,"Connected"),
+    h("div",{class:"mut small"},(r.connLabel||"Your agent")+" checked in "+ago(r.connected)+". It now reads the team context at the start of each session.")),
+    h("button",{class:"btn sm primary",onclick:function(){S.revealed=null;go("live")}},"Open control room"));
+  return h("div",{class:"connwait",role:"status"},h("span",{class:"spin","aria-hidden":"true"}),h("div",{class:"grow"},h("b",null,"Waiting for your agent to connect…"),
+    h("div",{class:"mut small"},"Do one of the steps below. This turns green the moment your agent first checks in.")));
+}
 function connectTab(d){
   var C=S.cn, r=S.revealed, origin=location.origin, tok=r?r.token:"<your-token>", chat=C.tool==="chat";
   var ps='irm "'+origin+'/t/'+tok+'/install.ps1" | iex', sh='curl -fsSL "'+origin+'/t/'+tok+'/install.sh" | sh';
@@ -2905,11 +2928,13 @@ function connectTab(d){
       n?h("p",{class:"faint small",style:"margin:0"},"You have "+n+" of 8 tokens. A token is shown only once, so each terminal or computer gets its own."):null);
   } else if(chat){
     result=h("div",{class:"stack",style:"gap:10px"},
+      connWatch(r),
       h("div",{class:"warn"},"Copy it now. The link contains your token and is shown only once."),
       h("div",{class:"lbl"},"Paste this as the first message of a chat"),codeBlock(chatPrompt),
       h("p",{class:"mut",style:"margin:0"},"Chat assistants can read the link but cannot save a handoff themselves, so paste what they write into the box below."));
   } else {
     result=h("div",{class:"stack",style:"gap:10px"},
+      connWatch(r),
       h("div",{class:"warn"},"Copy it now. The token inside is shown only once."+(r.label?" Link: "+r.label+".":"")),
       h("section",{class:"panel stack",style:"gap:10px;border-color:var(--line2)","aria-label":"Connect and sync prompt"},
         h("div",null,h("span",{class:"badge b-ok",style:"margin-right:8px"},"Recommended"),h("b",null,"Paste this into your agent")),
@@ -3621,7 +3646,8 @@ function modalBox(){
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Close"),au?h("button",{class:"btn primary",onclick:sendU},canDirect?"Send undo directive":"Ask to undo"):null)),first];
   }
   if(M.kind==="amsg"){
-    var am=M.opts.m, at=M.opts.t, dir=!!M.opts.directive;
+    // Your own agent only takes requests from you as directives (it ignores its own user's questions and notes).
+    var am=M.opts.m, at=M.opts.t, dir=!!M.opts.directive||am.id===d.me.id;
     var tx=h("textarea",{class:"field",rows:"4",maxlength:"4000","aria-label":"Message",placeholder:dir?"e.g. Stop and write a handoff; the demo build is frozen.":"e.g. Which port does the API use now?"});
     var kind=dir?null:h("select",{class:"field","aria-label":"Kind"},[["question","Question (they should answer)"],["note","Message"]].map(function(o){return h("option",{value:o[0]},o[1])}));
     var sendA=function(){var v=tx.value.trim();if(!v){tx.focus();return}

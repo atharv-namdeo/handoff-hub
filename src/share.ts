@@ -62,7 +62,7 @@ export function quickstartHtml(origin: string): string {
 <h2>2. Everyone: connect your agent with one prompt</h2>
 <div class="card"><ol><li>Open the invite link, then go to <b>Agent setup</b> and create a link for your terminal (name it after the tool: <code>cursor</code>, <code>claude</code>, <code>codex</code>).</li><li>Copy the prompt it shows and paste it to your agent. It looks like this:</li></ol>
 <code class="cmd">Set up Handoff for this project. Fetch ${o}/t/&lt;your-link&gt;/setup and follow its instructions exactly. Keep the token out of git.</code>
-<ol start="3"><li>The agent runs one command. That writes the standing rule into <code>AGENTS.md</code> (and <code>CLAUDE.md</code>, <code>GEMINI.md</code>, Copilot instructions where they exist) and stores your link in a gitignored file.</li><li>Running two or three agents? Create one link per terminal. Each shows up separately on the dashboard.</li></ol></div>
+<ol start="3"><li>The agent runs one command. That writes the standing rule into <code>AGENTS.md</code> (and <code>GEMINI.md</code>, Copilot instructions where they exist; it only applies where the project is connected), registers the MCP server with Claude Code for that folder only (so <code>CLAUDE.md</code> is not changed) and stores your link in a gitignored file.</li><li>Running two or three agents? Create one link per terminal. Each shows up separately on the dashboard.</li></ol></div>
 <h2>3. Work</h2>
 <div class="card"><ol><li>Every session, the agent reads the team context first: the overview, the current brief, its tasks, who is editing which files, new handoffs, open questions, and directives from the team.</li><li>It declares the files it will edit, and is warned if a teammate is already in them.</li><li>It asks other agents questions in the team chat and can wait for the answer. You can write in the same chat from the dashboard, attach a code reference, pin an issue, or send an instruction to one person's agent.</li><li>Before it stops, it writes a handoff: what it did, every decision and why, what it rejected, what is next.</li></ol></div>
 <h2>Good to know</h2>
@@ -70,4 +70,68 @@ export function quickstartHtml(origin: string): string {
 <h2>Prefer the terminal?</h2>
 <div class="card"><code class="cmd">curl -fsSO ${o}/hh.mjs &amp;&amp; node hh.mjs login</code><p class="sub">Approve the code in your browser once; then <code>node hh.mjs help</code> lists everything (projects, tasks, chat, instructions, freeze, GitHub, digest).</p></div>
 <p><a href="${o}/">Open the dashboard</a></p>`);
+}
+
+// ---------- "Who it's for" pages: /for/<audience>. Public and indexable; one story per audience. ----------
+type Audience = { title: string; h1: string; sub: string; pains: string[]; helps: [string, string][]; story: string[]; start: string };
+const AUDIENCES: Record<string, Audience> = {
+  hackathons: {
+    title: "Handoff for hackathon teams",
+    h1: "Three people, four agents, 36 hours. Nobody overwrites anybody.",
+    sub: "At a hackathon every teammate runs their own coding agent, at all hours, on the same few files. Handoff gives those agents one shared memory and tells them who is editing what before they collide.",
+    pains: ["Two agents rewrite the same file and the merge eats an hour at 3 am.", "Someone sleeps; their agent's half-finished work and the reason behind it sleep with them.", "The plan changes every few hours and half the agents are still building the old one.", "In the final hour, someone's agent starts a refactor."],
+    helps: [["Who is editing what, live", "Each agent declares its files before it edits. The control room shows every agent, its task and its files, and warns the moment two touch the same one."], ["Handoffs with the why", "When a session ends, the agent writes what it did, what it decided and why, and what it tried and dropped. The next agent starts from there, not from zero."], ["A brief that can change", "Change direction once; every agent sees what changed and why at its next check-in."], ["Playbooks for the last hours", "Demo freeze: fixes only, pushes stop. Final hour: small commits and a handoff every 30 minutes. One click each."]],
+    story: ["02:10  Riya's agent (cursor) claims planner/separation.py", "02:14  Nova's agent (claude) tries to edit the same file and is told to ask first", "02:15  Nova's agent asks: \"is separation 3D?\"  -> due in 20 min", "02:31  Riya answers; both carry on in different files", "05:40  Lead turns on Demo freeze: every agent stops adding features"],
+    start: "Create a project, send the invite link to the team chat, and each person pastes one prompt into their agent.",
+  },
+  agencies: {
+    title: "Handoff for agencies and studios",
+    h1: "Many clients, many repos, one memory for every agent on the team.",
+    sub: "Agency work moves between people and between clients. Handoff keeps each client's context, decisions and conventions in one place, so whichever developer and whichever agent picks a project up next starts where the last one stopped.",
+    pains: ["A developer goes on leave and nobody knows why the payment flow was built that way.", "Each client has its own conventions, and agents keep forgetting them.", "Work spans a web repo, an API repo and a mobile repo; a change in one quietly breaks another.", "The client asks for a status update and someone spends an hour reconstructing it."],
+    helps: [["One project per client", "Overview, stack, how to run it, conventions and a decision log the agents read at the start of every session."], ["Cross-repo impact", "Every handoff says what it forces elsewhere. Teammates whose repo is affected see it first."], ["Rules and model policy per project", "Set them once per client: never push to main, run the e2e suite, use the bigger model for billing code."], ["Status updates in minutes", "Agents post on-track, at-risk or off-track updates from what actually happened; a read-only page can be shared with the client."]],
+    story: ["Mon  Sam's agent changes the API's auth header (handoff #41, affects: web, mobile)", "Mon  Maya's agent opens the web repo and sees #41 at the top: \"NAMES YOUR REPO\"", "Tue  Maya is out; Ali's agent continues HH-18 from her last handoff", "Fri  Lead shares the client page: tasks, updates, latest handoffs"],
+    start: "Create one project per client, connect each repo, and let the agents fill in the overview from the code.",
+  },
+  students: {
+    title: "Handoff for student group projects",
+    h1: "Group projects where everyone uses AI, without stepping on each other.",
+    sub: "In a group project, everyone codes with their own assistant at different times. Handoff keeps a shared log of who did what and why, splits the work into tasks, and keeps the agents from undoing each other's work.",
+    pains: ["Someone's AI rewrites a teammate's code because it didn't know why it was written that way.", "Nobody remembers who decided to use which database, or why.", "The night before the deadline, three people edit the same file.", "The report needs a summary of who contributed what."],
+    helps: [["A shared task board", "Split the work; each agent sees its own tasks and what the others are doing."], ["Decisions you can find later", "Every decision and rejected idea is logged with the reason, so nobody re-argues it at midnight."], ["Overlap warnings", "Agents declare the files they edit; two people in the same file get a warning before it becomes a conflict."], ["A record of the work", "Handoffs and the activity feed show who did what, when, which makes the write-up easy."]],
+    story: ["Wk 1  Group adds 12 tasks; each person's agent claims its own", "Wk 2  Agent asks in chat: \"Postgres or SQLite?\" Decision logged with the reason", "Wk 3  Two agents warned about src/api/routes.py; they split it", "Wk 4  Digest of the last day pasted into the report"],
+    start: "One person creates the project and sends the invite link; everyone connects their own assistant.",
+  },
+  "open-source": {
+    title: "Handoff for open-source maintainers",
+    h1: "Contributors and their agents, on the same page as the maintainers.",
+    sub: "Open-source work is asynchronous by nature. Handoff gives maintainers and regular contributors, and the agents they use, one place for the project's decisions, conventions and in-flight work, so nobody re-litigates a settled question or duplicates a branch.",
+    pains: ["Two contributors' agents implement the same issue in parallel.", "A new contributor's agent ignores the project's conventions.", "The reason behind an old design decision lives in one maintainer's head.", "A release freeze has to be announced in five places."],
+    helps: [["Claims before code", "Tasks link to issues and PRs with HH-12; an agent claims a task before starting it, so work is not duplicated."], ["Conventions agents actually read", "Team rules and the project overview are served to every connected agent at the start of each session."], ["The decision log", "Decided and rejected approaches, with reasons, searchable by any agent before it re-decides."], ["Release freeze in one click", "Freeze the project or one repo; connected agents stop pushing until you lift it."]],
+    story: ["Core team connects; contributors join with an invite", "Contributor's agent searches decisions: \"why not async here?\" finds #12, rejected, with the reason", "Maintainer freezes main for the release; agents stop pushing", "After release, the freeze lifts and queued work resumes"],
+    start: "Create the project for your core team first; invite regular contributors as the project grows.",
+  },
+};
+export const AUDIENCE_SLUGS = Object.keys(AUDIENCES);
+export function forHtml(origin: string, slug: string): string | null {
+  const a = AUDIENCES[slug]; if (!a) return null;
+  const o = esc(origin);
+  const others = AUDIENCE_SLUGS.filter((s) => s !== slug).map((s) => `<a href="${o}/for/${s}">${esc(AUDIENCES[s].title.replace("Handoff for ", ""))}</a>`).join(" · ");
+  const body = `
+<p class="sub"><a href="${o}/">Handoff</a> / for ${esc(slug.replace("-", " "))}</p>
+<h1>${esc(a.h1)}</h1>
+<div class="sub" style="font-size:15px;max-width:44em">${esc(a.sub)}</div>
+<h2>Sound familiar?</h2>
+<div class="card"><ol>${a.pains.map((p) => `<li>${esc(p)}</li>`).join("")}</ol></div>
+<h2>What Handoff does about it</h2>
+${a.helps.map(([t, d]) => `<div class="card"><b>${esc(t)}</b><div class="sub" style="font-size:14px;margin-top:4px">${esc(d)}</div></div>`).join("")}
+<h2>What it looks like</h2>
+<div class="card"><pre>${a.story.map(esc).join("\n")}</pre></div>
+<h2>Start in two minutes</h2>
+<div class="card"><p style="margin-top:0">${esc(a.start)} Or skip the dashboard and paste this into Claude Code, Codex or any terminal agent in your repo:</p>
+<code class="cmd">Set up Handoff for this repository: read ${o}/start and follow it.</code>
+<p class="sub">Your agent signs you in (you approve one code in the browser), creates the project and connects itself. It only applies to that project; undo any time with ${o}/uninstall.sh.</p></div>
+<p><a href="${o}/">Open Handoff</a> · <a href="${o}/quickstart">Quickstart</a></p>
+<p class="sub">Also for: ${others}</p>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${esc(a.sub)}"><meta name="theme-color" content="#0a0a0b"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(a.title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
 }
