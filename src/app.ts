@@ -13,6 +13,7 @@ import {
 import { shareHtml, quickstartHtml, forHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
 import { cliSource, CLI_VERSION } from "./cli.js";
+import { ICON_SVG, ICON_32, ICON_180, ICON_512 } from "./icons.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc, syncDoc, startDoc } from "./setup.js";
@@ -126,6 +127,10 @@ app.get("/for/:who", (c) => { const html = forHtml(new URL(c.req.url).origin, c.
 app.get("/quickstart", (c) => c.html(quickstartHtml(new URL(c.req.url).origin)));
 
 // ---- Terminal sign-in for people (device login) and the CLI ----
+const ICON_CACHE = { "cache-control": "public, max-age=86400" };
+app.get("/favicon.svg", (c) => c.body(ICON_SVG, 200, { "content-type": "image/svg+xml", ...ICON_CACHE }));
+for (const [path, buf] of [["/favicon.ico", ICON_32], ["/favicon-32.png", ICON_32], ["/apple-touch-icon.png", ICON_180], ["/icon-512.png", ICON_512]] as const)
+  app.get(path, (c) => c.body(new Uint8Array(buf), 200, { "content-type": "image/png", ...ICON_CACHE }));
 app.get("/cli/version", (c) => c.json({ version: CLI_VERSION }, 200, { "cache-control": "no-cache" }));
 app.get("/hh.mjs", (c) => c.body(cliSource(new URL(c.req.url).origin), 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" }));
 app.post("/cli/login", async (c) => {
