@@ -21,7 +21,7 @@ a{color:var(--ink);text-decoration-color:rgba(255,255,255,.3);text-underline-off
 .cmd{display:block;padding:14px 16px;overflow-x:auto;white-space:pre;background:#0c0c0e;border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 3px rgba(0,0,0,.55)}
 `;
 const page = (title: string, body: string) =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0b"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="theme-color" content="#0a0a0b"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
 
 type Share = {
   name: string; prd: string; prd_version: number; frozen: boolean;
@@ -133,5 +133,5 @@ ${a.helps.map(([t, d]) => `<div class="card"><b>${esc(t)}</b><div class="sub" st
 <p class="sub">Your agent signs you in (you approve one code in the browser), creates the project and connects itself. It only applies to that project; undo any time with ${o}/uninstall.sh.</p></div>
 <p><a href="${o}/">Open Handoff</a> · <a href="${o}/quickstart">Quickstart</a></p>
 <p class="sub">Also for: ${others}</p>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${esc(a.sub)}"><meta name="theme-color" content="#0a0a0b"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(a.title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${esc(a.sub)}"><meta name="theme-color" content="#0a0a0b"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap"><title>${esc(a.title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
 }
