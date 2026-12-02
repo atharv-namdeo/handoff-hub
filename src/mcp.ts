@@ -78,6 +78,12 @@ export function buildMcpServer(m: Member, origin = "") {
       repo: z.string().optional(),
       tool: z.string().optional().describe("Which AI tool you are, e.g. claude-code, cursor"),
       model: z.string().optional().describe("Which model you are, as your tool reports it"),
+      checks: z.array(z.object({
+        task_id: z.number().int(), goal: z.number().int().min(1).describe("The goal's number in the task's DONE WHEN list"),
+        status: z.enum(["met", "partial", "not_met"]),
+        files: z.array(z.string()).max(30).optional().describe("The files that implement this goal"),
+        evidence: z.string().optional().describe("Commit sha, test name, or how you verified it"),
+      })).max(60).optional().describe("For tasks with goals (DONE WHEN): one check per goal you worked on. Report not_met honestly; a met without files or evidence shows as unverified."),
     },
   }, run(async (args) => {
     const r = await writeHandoff(m, args);
@@ -105,6 +111,7 @@ export function buildMcpServer(m: Member, origin = "") {
       assignee: z.string().optional().describe("A teammate's display name, or your own"),
       model_hint: z.string().optional().describe("Recommended model for this task, if the team's model policy suggests one"),
       blocked_by: z.array(z.number().int()).max(10).optional().describe("Ids of tasks that must be done before this one can start"),
+      criteria: z.array(z.string()).max(12).optional().describe("Done when: the specific goals that must all be met, one per item. Agents report each one with files and evidence in their handoff"),
     },
   }, run(async (args) => { const r = await createTask(m, args); return JSON.stringify({ ok: true, id: r.id, message: `Task #${r.id} created.` }); }));
 
@@ -114,6 +121,7 @@ export function buildMcpServer(m: Member, origin = "") {
     priority: z.enum(PRIORITIES).optional(), assignee: z.string().optional(), due_date: z.string().optional().describe("YYYY-MM-DD"),
     model_hint: z.string().optional(),
     blocked_by: z.array(z.union([z.number().int(), z.string()])).max(10).optional().describe("Task ids, or refs of earlier items in this list"),
+    criteria: z.array(z.string()).max(12).optional().describe("Done when: the specific goals that must all be met, one per item. Agents report each one with files and evidence in their handoff"),
   });
   s.registerTool("create_tasks", {
     description: "Create several tasks in one call (up to 30), e.g. when importing a plan. Items can wait on each other through `ref`. Returns JSON with every new id. Skip tasks the board already has.",
@@ -128,6 +136,7 @@ export function buildMcpServer(m: Member, origin = "") {
       assignee: z.string().nullable().optional().describe("A teammate's display name; empty or null releases the task"),
       model_hint: z.string().optional(), blocked_by: z.array(z.number().int()).max(10).optional().describe("The full list of task ids this one waits on; [] clears it"),
       status: z.enum(["todo", "doing", "review", "blocked"]).optional(),
+      criteria: z.array(z.string()).max(12).optional().describe("The full list of goals (done when); [] clears it"),
     },
   }, run(async ({ task_id, ...rest }) => JSON.stringify(await updateTaskByAi(m, task_id, rest))));
 

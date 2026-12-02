@@ -323,6 +323,27 @@ async function hasV11() {
   return v11.ok;
 }
 async function msgCols() { return (await hasV11()) ? M_COLS + ", due_at, outcome, links" : M_COLS; }
+// Goals and checks (migration 0012). Until it runs, tasks simply have no goals.
+let v12 = { ok: false, at: 0 };
+async function hasGoals() {
+  if (Date.now() - v12.at > 60_000) { const r = await sb.from("tasks").select("criteria").limit(1); v12 = { ok: !r.error, at: Date.now() }; }
+  return v12.ok;
+}
+const needGoals = async () => { if (!(await hasGoals())) throw bad("goals and goal checks need database migration 0012_goal_checks.sql; ask whoever runs this hub to run it"); };
+const GOALS_MAX = 12, GOAL_LEN = 300;
+/** "Done when" goals: a list, or text with one goal per line (leading "-", "1." or "[ ]" are dropped). */
+function criteriaOf(v: unknown): string[] {
+  const c = cleaner();
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split("\n") : given(v) ? [v] : [];
+  const out = raw.map((x) => c.line(String(x ?? "").replace(/^\s*(?:[-*]|\d+[.)]|\[[ xX]?\])\s*/, ""), GOAL_LEN)).filter(Boolean);
+  if (out.length > GOALS_MAX) throw bad(`a task can have at most ${GOALS_MAX} goals`);
+  return out;
+}
+export type GoalCheck = { task_id: number; goal: number; status: "met" | "partial" | "not_met"; files: string[]; evidence: string };
+const CHECK_STATUS = ["met", "partial", "not_met"];
+/** A "met" check is backed when it names files it changed or concrete evidence (a commit, a test, a command). */
+export const checkBacked = (x: { status: string; files?: string[]; evidence?: string }) =>
+  x.status !== "met" || (x.files ?? []).length > 0 || /\b[0-9a-f]{7,40}\b|test|spec|pass|run|curl|verified|screenshot|pr\s*#?\d|#\d+/i.test(x.evidence ?? "");
 const needV11 = async (what: string) => { if (!(await hasV11())) throw bad(`${what} need database migration 0011_requests_attachments.sql; ask whoever runs this hub to run it`); };
 
 /** A request's state: answered or declined (stored), expired (deadline passed with no answer), else open. */
@@ -501,6 +522,8 @@ export type HandoffInput = {
   summary: unknown; decisions?: unknown; rejected?: unknown; in_progress?: unknown;
   next_steps?: unknown; gotchas?: unknown; refs?: unknown; repo?: unknown; tool?: unknown;
   files?: unknown; affects?: unknown; model?: unknown;
+  /** One entry per task goal this session worked on: {task_id|task, goal (1-based), status, files, evidence}. */
+  checks?: unknown;
 };
 
 export async function writeHandoff(m: Member, input: HandoffInput): Promise<{ id: number; redactions: number }> {
@@ -519,13 +542,52 @@ export async function writeHandoff(m: Member, input: HandoffInput): Promise<{ id
   };
   if (await countOf(sb.from("handoffs").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= LIMITS.handoffsPerProject)
     throw deny("handoff limit reached for this project; delete old handoffs");
-  const saved = check(await sb.from("handoffs").insert({ ...row, redactions: c.count }).select("id").single()) as { id: number };
+  const checks = await checksOf(m, input.checks, c);
+  if (checks.length) {
+    // The files named in checks belong to the handoff's file list too.
+    const all = [...new Set([...(row.files ? row.files.split("\n") : []), ...checks.flatMap((x) => x.files)])].slice(0, 200);
+    row.files = c.text(all.join("\n"), LIMITS.handoffFiles) || null;
+  }
+  const saved = check(await sb.from("handoffs").insert({ ...row, redactions: c.count, ...(checks.length ? { checks } : {}) }).select("id").single()) as { id: number };
   // The session is over: drop the live "editing these files" claim. working_on stays.
   await sb.from("members").update({ working_files: null, working_repo: null, working_since: null }).eq("id", m.id).eq("project_id", m.project_id);
   await touchTerminal(m, { working_files: null, working_repo: null, working_since: null }); // only this terminal's claim; the person's other terminals keep theirs
   await touchTool(m, row.tool, row.model);
   await logEvent(m.project_id, m.id, "handoff", `handoff:${saved.id}`, `wrote handoff #${saved.id}: ${clip(summary, 200)}`, { notify: true, actor: m.display_name });
   return { id: saved.id, redactions: c.count };
+}
+
+/** Validates goal checks against the project's tasks: the task must exist and have that goal. */
+async function checksOf(m: Member, v: unknown, c: ReturnType<typeof cleaner>): Promise<GoalCheck[]> {
+  if (!given(v) || (Array.isArray(v) && !v.length)) return [];
+  if (!Array.isArray(v)) throw bad("checks must be a list of {task_id, goal, status, files, evidence}");
+  if (v.length > 60) throw bad("at most 60 checks per handoff");
+  await needGoals();
+  const ids = [...new Set(v.map((x: any) => toId(x?.task_id ?? x?.task)).filter((x): x is number => !!x))];
+  const tasks = ids.length ? check(await sb.from("tasks").select("id, criteria").eq("project_id", m.project_id).in("id", ids)) as any[] : [];
+  return v.map((x: any, i: number) => {
+    const tid = toId(x?.task_id ?? x?.task), t = tasks.find((y) => y.id === tid);
+    if (!t) throw bad(`checks[${i}]: no task #${oneLine(x?.task_id ?? x?.task, 20)} in this project`);
+    const goals: string[] = Array.isArray(t.criteria) ? t.criteria : [];
+    if (!goals.length) throw bad(`checks[${i}]: task #${t.id} has no goals; add them with update_task (criteria) first, or leave checks out`);
+    const g = toId(x?.goal);
+    if (!g || g > goals.length) throw bad(`checks[${i}]: goal must be 1 to ${goals.length} for task #${t.id}`);
+    if (!CHECK_STATUS.includes(x?.status)) throw bad(`checks[${i}]: status must be met, partial or not_met`);
+    return { task_id: t.id, goal: g, status: x.status, files: parseFiles(x?.files, 30, 200), evidence: c.line(x?.evidence, 300) };
+  });
+}
+
+/** Each goal's latest check, newest handoff first, for the tasks that have goals. */
+function goalStates(tasks: any[], hs: any[]) {
+  const withGoals = tasks.filter((t) => Array.isArray(t.criteria) && t.criteria.length);
+  if (!withGoals.length) return new Map<number, any[]>();
+  const out = new Map<number, any[]>();
+  for (const t of withGoals) out.set(t.id, (t.criteria as string[]).map((text, i) => {
+    for (const h of hs) { const k = (h.checks as GoalCheck[]).find((x) => x.task_id === t.id && x.goal === i + 1);
+      if (k) return { text, status: k.status, files: k.files, evidence: k.evidence, handoff_id: h.id, at: h.created_at, backed: checkBacked(k) }; }
+    return { text, status: "unchecked", files: [], evidence: "", handoff_id: null, at: null, backed: false };
+  }));
+  return out;
 }
 
 const H_COLS = ["summary", "decisions", "rejected", "in_progress", "next_steps", "gotchas", "refs", "repo", "tool", "files", "affects", "model"];
@@ -937,6 +999,8 @@ export type TaskInput = {
   assignee_id?: unknown; assignee?: unknown; model_hint?: unknown;
   /** Ids of tasks that must be done first: an array, or text like "12, 14". */
   blocked_by?: unknown;
+  /** "Done when" goals: a list, or one per line. */
+  criteria?: unknown;
 };
 export type TaskPatch = Partial<Omit<TaskInput, "assignee">> & { status?: unknown };
 const T_COLS = "id, title, details, repo, branch, priority, due_date, status, assignee_id, created_by, model_hint, blocked_by, updated_at, created_at";
@@ -966,14 +1030,19 @@ const dueOf = (v: unknown) => {
 const taskCount = (projectId: string) => countOf(sb.from("tasks").select("id", { count: "exact", head: true }).eq("project_id", projectId));
 
 export async function listTasks(projectId: string, nameMap?: Map<string, string>, assigneeId?: string): Promise<Task[]> {
-  const [rows, links] = await Promise.all([
-    sb.from("tasks").select(T_COLS).eq("project_id", projectId).order("id").then((r) => check(r) as any[]),
+  const goalsOn = await hasGoals();
+  // The goal checks are read alongside the tasks (not after them), so a snapshot costs no extra round trip.
+  const [rows, links, checkRows] = await Promise.all([
+    sb.from("tasks").select(goalsOn ? T_COLS + ", criteria" : T_COLS).eq("project_id", projectId).order("id").then((r) => check(r) as any[]),
     sb.from("task_links").select("task_id, kind, url, title, state").eq("project_id", projectId).order("id", { ascending: false }).limit(600).then((r) => check(r) as any[]),
+    goalsOn ? sb.from("handoffs").select("id, member_id, created_at, checks").eq("project_id", projectId).not("checks", "is", null).order("id", { ascending: false }).limit(300).then((r) => check(r) as any[]) : Promise.resolve([] as any[]),
   ]);
+
   const nm = nameMap ?? names(await listMembers(projectId));
   const byId = new Map(rows.map((t) => [t.id as number, t]));
+  const gs = goalsOn ? goalStates(rows, checkRows) : new Map<number, any[]>();
   const out: Task[] = rows.map((t) => ({
-    ...t, project_id: projectId, assignee: t.assignee_id ? nm.get(t.assignee_id) ?? null : null, blocked_by: t.blocked_by ?? [],
+    ...t, criteria: Array.isArray(t.criteria) ? t.criteria : [], goals: gs.get(t.id) ?? [], project_id: projectId, assignee: t.assignee_id ? nm.get(t.assignee_id) ?? null : null, blocked_by: t.blocked_by ?? [],
     waiting_on: ((t.blocked_by ?? []) as number[]).map((id) => byId.get(id)).filter((b) => b && b.status !== "done").map((b) => ({ id: b.id, status: b.status, title: b.title })),
     links: links.filter((l) => l.task_id === t.id).slice(0, 8).map(({ task_id: _t, ...l }) => l),
   }));
@@ -1004,6 +1073,8 @@ export async function createTask(m: Member, input: TaskInput): Promise<{ id: num
     model_hint: c.line(input.model_hint, LIMITS.model) || null,
     blocked_by: await depsOf(pid, input.blocked_by, null),
   };
+  const crit = given(input.criteria) ? criteriaOf(input.criteria) : [];
+  if (crit.length) { await needGoals(); (row as any).criteria = crit; }
   if (await taskCount(pid) >= LIMITS.tasksPerProject) throw deny("task limit reached");
   const t = check(await sb.from("tasks").insert(row).select("id").single()) as { id: number };
   await logEvent(pid, m.id, "task_created", `task:${t.id}`, `created task #${t.id}: ${title}${assignee ? ` (for ${assignee.display_name})` : ""}`);
@@ -1115,7 +1186,7 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
       if (assignedTo.id !== task.assignee_id) patch.assignee_id = assignedTo.id;
     }
   }
-  const fields = ["title", "details", "repo", "branch", "priority", "due_date", "model_hint", "blocked_by"] as const;
+  const fields = ["title", "details", "repo", "branch", "priority", "due_date", "model_hint", "blocked_by", "criteria"] as const;
   if (fields.some((f) => b[f] !== undefined)) {
     touched = true;
     if (!leader && !creator) throw deny("only a leader or the task's creator can edit it");
@@ -1128,6 +1199,7 @@ export async function updateTask(m: Member, taskId: unknown, b: TaskPatch, via: 
     if (b.due_date !== undefined) patch.due_date = dueOf(b.due_date);
     if (b.model_hint !== undefined) patch.model_hint = c.line(b.model_hint, LIMITS.model) || null;
     if (b.blocked_by !== undefined) patch.blocked_by = await depsOf(pid, b.blocked_by, task.id);
+    if (b.criteria !== undefined) { await needGoals(); const cr = criteriaOf(b.criteria); patch.criteria = cr.length ? cr : null; }
   }
   if (!touched) throw bad("nothing to update");
   const status = (patch.status as string) ?? task.status;
@@ -1165,7 +1237,16 @@ const taskFull = (t: Task) => [
   t.details,
   t.waiting_on?.length ? `WAITING ON: ${t.waiting_on.map((b) => `#${b.id} [${b.status}] ${clip(b.title, 60)}`).join("; ")}. Do not start this until those are done.` : "",
   ...(t.links ?? []).filter((l) => l.kind === "pr").slice(0, 3).map((l) => `PR (${l.state ?? "open"}): ${l.url}`),
+  ...goalLines(t),
 ].filter(Boolean).join("\n  ");
+/** The task's goals with their latest check, and what the agent must report. */
+function goalLines(t: Task): string[] {
+  const g = t.goals ?? []; if (!g.length) return [];
+  const met = g.filter((x) => x.status === "met" && x.backed).length;
+  return [`DONE WHEN (${met}/${g.length} met with evidence):`,
+    ...g.map((x, i) => `  ${i + 1}. ${clip(x.text, 200)} [${x.status === "unchecked" ? "not checked yet" : x.status.replace("_", " ") + (x.status === "met" && !x.backed ? ", NO EVIDENCE" : "") + (x.handoff_id ? ` in handoff #${x.handoff_id}` : "")}]`),
+    `When you write a handoff for this task, add a check for every goal you worked on: {task_id: ${t.id}, goal: <number>, status: met|partial|not_met, files: [the files that implement it], evidence: "commit sha, test name, or how you verified it"}. Say not_met honestly; a met without files or evidence shows as unverified.`];
+}
 const taskShort = (t: Task) => `- #${t.id} [${t.status}${t.priority === "high" || t.priority === "urgent" ? `, ${t.priority}` : ""}] ${clip(t.title, 90)}${t.repo ? ` (${t.repo})` : ""} -> ${t.assignee ?? "unassigned"}${t.waiting_on?.length ? ` (waits on ${t.waiting_on.map((b) => "#" + b.id).join(", ")})` : ""}`;
 
 export async function myTasksText(m: Member): Promise<string> {
@@ -1348,7 +1429,7 @@ export async function createTasks(m: Member, input: unknown): Promise<{ tasks: {
  *  the assignee moves its status, only a person marks it done). assignee is a display name; "" or null releases it. */
 export async function updateTaskByAi(m: Member, taskId: unknown, input: Record<string, unknown>) {
   const b: TaskPatch & { assignee_id?: unknown } = {};
-  for (const k of ["title", "details", "repo", "branch", "priority", "due_date", "model_hint", "blocked_by", "status"] as const) if (input[k] !== undefined) (b as any)[k] = input[k];
+  for (const k of ["title", "details", "repo", "branch", "priority", "due_date", "model_hint", "blocked_by", "criteria", "status"] as const) if (input[k] !== undefined) (b as any)[k] = input[k];
   if (input.assignee !== undefined) {
     if (input.assignee === null || input.assignee === "") b.assignee_id = null;
     else { const ms = await listMembers(m.project_id), who = matchMember(ms, input.assignee);
