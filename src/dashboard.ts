@@ -3434,7 +3434,7 @@ function controlRoom(d,L){
       return h("article",{class:"agent"+(c.same.length?" same":c.near.length?" near":"")+(a.st==="active"?"":" idle")},
         h("div",{class:"ah"},memAvatar(m,true),h("b",{class:"ell"},m.display_name),
           h("span",{class:"tdot"+(a.st==="active"?" on":" idle"),title:a.st==="active"?"Active in the last 5 minutes":"Idle"}),h("span",{class:"faint small",style:"margin-left:auto;white-space:nowrap"},since)),
-        h("div",{class:"faint small ell"},[t.label||"agent",t.last_tool,t.last_model].filter(Boolean).join(" · ")),
+        h("div",{class:"faint small ell"},[t.label||"agent",t.last_tool,t.last_model].filter(function(x,i,arr){return x&&arr.indexOf(x)===i}).join(" · ")),
         task?h("button",{class:"linebtn",onclick:function(){openTask(task.id)}},h("span",{class:"tag"},"HH-"+task.id),h("span",{class:"t"},task.title))
           :h("div",{class:"small",style:"word-break:break-word"},t.working_on?cut(t.working_on,140):h("span",{class:"faint"},"No status yet")),
         a.files.length?h("div",{class:"mono small mut ell",title:a.files.join("\n")},(t.working_repo?t.working_repo+": ":"")+a.files.slice(0,3).join(", ")+(a.files.length>3?" +"+(a.files.length-3):"")):null,
