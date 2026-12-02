@@ -876,6 +876,26 @@ textarea.field{padding:8px 10px}
 .connwait,.connok{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--line2);border-radius:var(--r-lg);background:var(--panel)}
 .connok{border-color:rgba(148,199,168,.45);background:rgba(148,199,168,.06)}
 .connok .tdot{width:10px;height:10px}
+/* saving: a thin bar along the top while a change is on its way */
+html.saving body:before{content:"";position:fixed;left:0;top:0;height:2px;width:100%;z-index:100;background:linear-gradient(90deg,transparent,var(--acc),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:savebar 1s ease-in-out infinite}
+html.saving{cursor:progress}
+@keyframes savebar{from{background-position:-40% 0}to{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){html.saving body:before{animation:none;background:var(--acc);opacity:.5}}
+.gchip{display:inline-flex;align-self:flex-start;margin:2px 0 4px;padding:1px 7px;border-radius:4px;border:1px solid var(--line2);background:none;color:var(--mut);font:11px var(--mono);cursor:pointer}
+.gchip.some{color:var(--s-review);border-color:rgba(214,185,126,.35)}
+.gchip.all{color:var(--s-done);border-color:rgba(148,199,168,.4)}
+.goals{border:1px solid var(--line);border-radius:var(--r-lg);padding:10px 12px;background:var(--panel)}
+.ghead{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.goal,.hcheck{display:flex;gap:9px;padding:6px 0;border-top:1px solid var(--line)}
+.goal:first-of-type{border-top:0}
+.gmark{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:11px;border:1px solid var(--line2);color:var(--faint);margin-top:1px}
+.goal.met .gmark,.hcheck.met .gmark{background:rgba(148,199,168,.15);border-color:transparent;color:var(--s-done)}
+.goal.weak .gmark,.hcheck.weak .gmark,.goal.partial .gmark,.hcheck.partial .gmark{background:rgba(214,185,126,.14);border-color:transparent;color:var(--s-review)}
+.goal.not_met .gmark,.hcheck.not_met .gmark{background:rgba(227,143,132,.13);border-color:transparent;color:var(--s-blocked)}
+.gtext{word-break:break-word}
+.gev{word-break:break-word}
+.hchecks{margin-top:10px}.hchecks .k{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-bottom:2px}
+.hcheck:first-of-type{border-top:0}
 .setup{display:flex;flex-direction:column;gap:14px;max-width:860px}
 .step{display:flex;gap:14px;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel)}
 .stepn{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;font:600 12px var(--mono);color:var(--fg);background:var(--raise);border:1px solid var(--line2);margin-top:1px}
@@ -1244,13 +1264,16 @@ window.addEventListener("popstate",function(){
 
 function load(){
   if(!S.session) return Promise.resolve();
+  // With a project open, its data and links load at the same time as the project list (one round trip, not two).
+  var pid0=S.pid, early=pid0?Promise.all([api("/projects/"+pid0),api("/projects/"+pid0+"/tokens").catch(function(){return null})]):null;
+  if(early) early.catch(function(){});
   return api("/projects").then(function(ps){
     S.projects=ps; S.banner=null;
     if(S.pid&&!ps.some(function(p){return p.id===S.pid})){S.pid=null;ls("hh_pid",null)}
     if(!S.pid&&ps.length===1&&!S.newProj){S.pid=ps[0].id;setUrl(true)}
     if(!S.pid){S.data=null;return}
     var pid=S.pid;
-    return Promise.all([api("/projects/"+pid),api("/projects/"+pid+"/tokens").catch(function(){return null})]).then(function(r){
+    return (pid===pid0&&early?early:Promise.all([api("/projects/"+pid),api("/projects/"+pid+"/tokens").catch(function(){return null})])).then(function(r){
       if(S.pid!==pid) return;
       S.data=norm(r[0]); S.tokens=r[1]||S.tokens||[]; S.loadFailed=false; noteInbox(); ensure();
     });
@@ -1264,8 +1287,8 @@ function load(){
 /* run a mutation, then reload and re-render. after(result) runs only on success, before the reload. */
 function act(fn,okMsg,after){
   if(S.busy){toast("Still saving your last change. Try again in a moment.");return Promise.resolve()}
-  S.busy=true;
-  return Promise.resolve().then(fn).then(function(r){if(after)after(r);if(okMsg)toast(okMsg);return load()}).catch(function(e){fail(e);if(e&&e.status===409){S.prd.versions=null;return load()}}).then(function(){S.busy=false;render()});
+  S.busy=true; document.documentElement.classList.add("saving");
+  return Promise.resolve().then(fn).then(function(r){if(after)after(r);if(okMsg)toast(okMsg);return load()}).catch(function(e){fail(e);if(e&&e.status===409){S.prd.versions=null;return load()}}).then(function(){S.busy=false;document.documentElement.classList.remove("saving");render()});
 }
 /* lazy data for the tab being shown */
 function ghToken(){return ss("hh_gh")}
@@ -2087,6 +2110,15 @@ function handoffEntry(x,d,L,pre){
       x.affects?h("div",{class:"why aff"},h("span",{class:"k"},"Affects other work"),h("p",{class:"v"},rich(x.affects,base))):null,
       x.decisions?h("div",{class:"why"},h("span",{class:"k"},"Decisions and why"),h("p",{class:"v"},rich(x.decisions,base))):null,
       facts.length?h("div",{class:"facts"},facts.map(function(f){return[h("span",{class:"k"},f[0]),h("p",{class:"v"+(f[0]==="Files"?" mono":"")},rich(f[1],base))]})):null,
+      (x.checks&&x.checks.length)?h("div",{class:"hchecks"},h("span",{class:"k"},"Goal checks"),x.checks.map(function(k){
+        var tk=d.tasks.filter(function(y){return y.id===k.task_id})[0], gt=tk&&tk.criteria?tk.criteria[k.goal-1]:"";
+        var weak=k.status==="met"&&!(k.files&&k.files.length)&&!k.evidence;
+        return h("div",{class:"hcheck "+(weak?"weak":k.status)},h("span",{class:"gmark"},k.status==="met"?(weak?"!":"✓"):k.status==="partial"?"◐":"✕"),
+          h("div",{class:"grow",style:"min-width:0"},h("span",null,"#"+k.task_id+" goal "+k.goal+(gt?": "+gt:"")),
+            h("span",{class:"faint small"}," · "+(GOAL_LABEL[k.status]||k.status)+(weak?", no evidence":"")),
+            k.evidence?h("div",{class:"small mut"},k.evidence):null,
+            k.files&&k.files.length?h("div",{class:"mono small mut ell"},k.files.join(", ")):null));
+      })):null,
       h("div",{class:"acts",style:"margin-top:10px"},
         replies.length?h("button",{class:"btn sm","aria-expanded":String(open),"data-k":pre+"ho-"+x.id,onclick:function(){S.tl.open[x.id]=!open;render()}},replies.length+(replies.length===1?" reply":" replies")):null,
         h("button",{class:"btn ghost sm","data-k":pre+"hn-"+x.id,onclick:start("note")},"Reply"),
@@ -2138,7 +2170,17 @@ function timelineTab(d,L){
 }
 
 /* ---------- tasks ---------- */
-function patchTask(id,body,msg){return act(function(){return api("/projects/"+S.pid+"/tasks/"+id,{method:"PATCH",body:body})},msg)}
+/* Status and assignee changes show at once; the server's answer then replaces them (or puts them back on an error). */
+function patchTask(id,body,msg){
+  var t=S.data&&S.data.tasks.filter(function(x){return x.id===id})[0], was=null;
+  if(t&&!S.busy&&("status" in body||"assignee_id" in body)){
+    was={status:t.status,assignee_id:t.assignee_id,assignee:t.assignee};
+    if("status" in body) t.status=body.status;
+    if("assignee_id" in body){t.assignee_id=body.assignee_id;var mm=body.assignee_id?memById(S.data,body.assignee_id):null;t.assignee=mm?mm.display_name:null}
+    render();
+  }
+  return act(function(){return api("/projects/"+S.pid+"/tasks/"+id,{method:"PATCH",body:body}).catch(function(e){if(was&&t){t.status=was.status;t.assignee_id=was.assignee_id;t.assignee=was.assignee}throw e})},msg);
+}
 function taskForm(d,L,t){
   var pre=t?"te"+t.id+"-":"tn-", v=t||{};
   var title=h("input",{class:"field",maxlength:"200",placeholder:"What needs to be done","data-k":pre+"title",value:v.title||""}),
@@ -2152,6 +2194,7 @@ function taskForm(d,L,t){
       due=h("input",{class:"field",type:"date","data-k":pre+"due",value:v.due_date?String(v.due_date).slice(0,10):""}),
       model=h("input",{class:"field",maxlength:"60",placeholder:"e.g. sonnet, opus, gpt-5","data-k":pre+"model",value:v.model_hint||""}),
       deps=h("input",{class:"field mono",maxlength:"80",placeholder:"e.g. 12, 14","data-k":pre+"deps",value:(v.blocked_by||[]).join(", ")}),
+      crit=h("textarea",{class:"field",rows:"3",maxlength:"3800","data-k":pre+"crit",placeholder:"One goal per line, e.g.\nLogin returns a JWT\nRefresh token rotates every 15 minutes\nTests cover both"},(v.criteria||[]).join("\n")),
       asg=null;
   function depIds(s){return (String(s||"").match(/\d+/g)||[]).map(Number).filter(function(x,i,a){return a.indexOf(x)===i}).join(", ")}
   if(L) asg=h("select",{class:"field","data-k":pre+"asg"},h("option",{value:""},"Unassigned"),d.members.map(function(m){return h("option",{value:m.id,selected:m.id===v.assignee_id},m.display_name)}));
@@ -2165,11 +2208,13 @@ function taskForm(d,L,t){
     if(!t){
       for(k in cur) if(cur[k]!==null&&cur[k]!=="") body[k]=cur[k];
       if(depIds(deps.value)) body.blocked_by=depIds(deps.value);
-      act(function(){return api("/projects/"+S.pid+"/tasks",{method:"POST",body:body})},"Task added",function(){title.value="";det.value="";close()});
+      if(crit.value.trim()) body.criteria=crit.value;
+      act(function(){return api("/projects/"+S.pid+"/tasks",{method:"POST",body:body})},"Task added",function(){title.value="";det.value="";crit.value="";close()});
     } else {
       var old={title:t.title,details:String(t.details||"").trim(),repo:t.repo||null,branch:t.branch||null,priority:t.priority||"normal",due_date:t.due_date?String(t.due_date).slice(0,10):null,assignee_id:t.assignee_id||null,model_hint:t.model_hint||null};
       for(k in cur) if(cur[k]!==old[k]) body[k]=cur[k];
       if(depIds(deps.value)!==depIds((t.blocked_by||[]).join(","))) body.blocked_by=depIds(deps.value);
+      if(crit.value.split("\n").map(function(x){return x.trim()}).filter(Boolean).join("\n")!==(t.criteria||[]).join("\n")) body.criteria=crit.value;
       if(!Object.keys(body).length){close();render();return}
       act(function(){return api("/projects/"+S.pid+"/tasks/"+t.id,{method:"PATCH",body:body})},"Task saved",close);
     }
@@ -2178,6 +2223,7 @@ function taskForm(d,L,t){
   return h("section",{class:"panel stack",id:"taskform",style:"margin-bottom:18px","aria-label":t?"Edit task":"New task"},
     h("b",null,t?"Edit task #"+t.id:"New task"),
     F("Title",title),F("Details",det),
+    F("Done when",crit,"The goals that must all be met. Agents report each one with the files they changed and the evidence; you see which are met."),
     h("div",{class:"grid3"},F("Repo",repo),F("Branch",branch),F("Suggested model",model,"A hint the agent sees with the task. It cannot switch models by itself.")),
     h("div",{class:asg?"grid3":"grid2"},F("Priority",pri),F("Due date",due),asg?F("Assignee",asg,L?null:"Only the lead can assign a task to someone else."):null),
     F("Waits on (task numbers)",deps,"Tasks that must be done first. An agent is refused when it tries to start this one before they are done."),
@@ -2204,6 +2250,7 @@ function taskCard(t,d,L){
       t.repo?h("span",{class:"tag"},t.repo):null,t.branch?h("span",{class:"tag",title:"Branch"},t.branch):null,
       t.model_hint?h("span",{class:"tag",title:"Suggested model"},"model: "+t.model_hint):null),
     h("button",{class:"tt lnk","data-open":"task-"+t.id,onclick:function(){openTask(t.id)}},t.title), t.details?h("p",{class:"dd"},t.details):null,
+    goalChip(t),
     t.stale?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0",title:"In progress, but nobody has worked on it or been active for 2 hours. The agent may have crashed. Release or reassign it."},"Stale"):null,
     (t.waiting_on&&t.waiting_on.length&&notDone(t))?h("div",{class:"small",style:"color:var(--s-blocked);margin:2px 0"},"Waits on "+t.waiting_on.map(function(b){return "#"+b.id+" ("+(STATUS_LABEL[b.status]||b.status)+")"}).join(", ")):null,
     (t.links&&t.links.length)?h("div",{class:"small",style:"display:flex;flex-wrap:wrap;gap:6px;margin:2px 0"},t.links.slice(0,4).map(function(l){
@@ -3564,10 +3611,30 @@ function drawer(){
       h("div",{class:"dbody","data-sc":"drawer"},body))];
 }
 function dl(rows){return h("dl",{class:"dl"},rows.filter(function(r){return r[1]!=null&&r[1]!==""}).map(function(r){return [h("dt",null,r[0]),h("dd",null,r[1])]}))}
+/* Goals ("done when") and their latest checks from handoffs. */
+function goalCount(t){var g=t.goals||[];return {n:g.length,met:g.filter(function(x){return x.status==="met"&&x.backed}).length,weak:g.filter(function(x){return x.status==="met"&&!x.backed}).length}}
+function goalChip(t){
+  var c=goalCount(t); if(!c.n) return null;
+  return h("button",{class:"gchip"+(c.met===c.n?" all":c.met||c.weak?" some":""),title:"Goals met with evidence",onclick:function(){openTask(t.id)}},"Goals "+c.met+"/"+c.n+(c.weak?" · "+c.weak+" unverified":""));
+}
+var GOAL_LABEL={met:"Met",partial:"Partly met",not_met:"Not met",unchecked:"Not checked"};
+function goalList(t){
+  var g=t.goals||[]; if(!g.length) return null; var c=goalCount(t);
+  return h("section",{class:"goals"},h("div",{class:"ghead"},h("b",null,"Done when"),h("span",{class:"faint small"},c.met+" of "+c.n+" met with evidence")),
+    g.map(function(x,i){
+      var st=x.status==="met"&&!x.backed?"weak":x.status;
+      return h("div",{class:"goal "+st},h("span",{class:"gmark","aria-hidden":"true"},x.status==="met"?(x.backed?"✓":"!"):x.status==="partial"?"◐":x.status==="not_met"?"✕":"○"),
+        h("div",{class:"grow",style:"min-width:0"},h("div",{class:"gtext"},(i+1)+". "+x.text),
+          h("div",{class:"faint small"},(GOAL_LABEL[x.status]||x.status)+(st==="weak"?" · no files or evidence given":"")+(x.handoff_id?" · ":""),
+            x.handoff_id?h("button",{class:"lnk",onclick:function(){jumpHandoff(x.handoff_id)}},"handoff #"+x.handoff_id+(x.at?", "+ago(x.at):"")):null),
+          x.evidence?h("div",{class:"small mut gev"},x.evidence):null,
+          x.files&&x.files.length?h("div",{class:"mono small mut ell",title:x.files.join("\n")},x.files.slice(0,4).join(", ")+(x.files.length>4?" +"+(x.files.length-4):"")):null));
+    }));
+}
 function taskDetail(t,d,L){
   var mine=t.assignee_id===d.me.id, canStatus=L||mine, canEdit=L||(!!t.created_by&&t.created_by===d.me.id);
   var re=new RegExp("(HH-|#)"+t.id+"\\b","i");
-  var related=d.handoffs.filter(function(x){return ["summary","in_progress","next_steps","refs","decisions"].some(function(k){return re.test(String(x[k]||""))})});
+  var related=d.handoffs.filter(function(x){return (x.checks||[]).some(function(k){return k.task_id===t.id})||["summary","in_progress","next_steps","refs","decisions"].some(function(k){return re.test(String(x[k]||""))})});
   var byAsg=t.assignee_id?d.handoffs.filter(function(x){return x.member_id===t.assignee_id&&related.indexOf(x)<0&&(!t.repo||x.repo===t.repo)}).slice(0,3):[];
   var msgs=d.messages.filter(function(m){return m.task_id===t.id}).sort(function(a,b){return a.id-b.id});
   var ta=h("textarea",{class:"field",rows:"2",maxlength:"4000","data-k":"td-msg-"+t.id,placeholder:"Write about this task. The assignee's agent sees it when it checks in."});
@@ -3588,6 +3655,7 @@ function taskDetail(t,d,L){
       canEdit?h("button",{class:"btn ghost sm",onclick:function(){S.tk.edit=t.id;S.tk.form=false;S.tk.imp=false;S.sel=null;S.scrollTo="taskform";S.focusK="te"+t.id+"-title";go("tasks")}},"Edit"):null),
     t.stale?h("div",{class:"small",style:"color:var(--s-blocked)"},"Stale: in progress, but nobody has been active on it for 2 hours."):null,
     t.details?h("div",{class:"panel"},md(t.details)):null,
+    goalList(t),
     dl([["Assignee",asg?h("button",{class:"lnk","data-open":"member-"+asg.id,onclick:function(){openMember(asg.id)}},asg.display_name):(t.assignee||"Unassigned")],
       ["Priority",t.priority||"normal"],["Repo",t.repo],["Branch",t.branch?h("span",{class:"mono"},t.branch):null],
       ["Due",t.due_date?h("span",{class:isOverdue(t)?"due late":""},fmtDay(t.due_date)+(isOverdue(t)?" (overdue)":"")):null],

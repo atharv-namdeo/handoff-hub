@@ -18,6 +18,10 @@ Set up Handoff for this repository: read https://YOUR-HUB/start and follow it.
 
 `/start` needs no token. The agent downloads the CLI and runs `node hh.mjs start "Project name" --tool claude-code` (with `--dry-run` first): it signs you in (it shows you a link and a code; you approve once in the browser), creates the project (or uses your only one), makes a link for itself without printing it, runs the installer in the folder and then follows `/t/_/sync` to share repos, overview and tasks. You can run the same command yourself.
 
+## Goals with evidence
+
+A task can list its goals ("done when", one per line in the task form, or `criteria` from an agent). When an agent writes a handoff for that task it adds `checks`: one per goal, `met`, `partial` or `not_met`, with the files that implement it and the evidence (a commit, a test, how it was verified). The task shows each goal's latest check and a count like "Goals 2/4"; a `met` with no files or evidence is shown as unverified, and agents see the same status in their context. Needs migration `0012_goal_checks.sql`.
+
 ## Several agents at once
 
 ```sh
@@ -114,7 +118,7 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, then `0011_requests_attachments.sql`, in that order. All are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, then `0011_requests_attachments.sql`, then `0012_goal_checks.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.

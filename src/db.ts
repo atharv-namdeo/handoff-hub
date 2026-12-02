@@ -27,12 +27,16 @@ export type Handoff = {
   summary: string; decisions: string | null; rejected: string | null; in_progress: string | null;
   next_steps: string | null; gotchas: string | null; refs: string | null; files?: string | null; affects?: string | null; model?: string | null;
   redactions: number; created_at: string;
+  checks?: { task_id: number; goal: number; status: string; files: string[]; evidence: string }[] | null;
 };
 export type Task = {
   id: number; project_id: string; title: string; details: string; repo: string | null; branch: string | null;
   priority: string; due_date: string | null; status: string; assignee_id: string | null; assignee?: string | null;
   created_by: string | null; model_hint?: string | null; updated_at: string; created_at: string;
   blocked_by?: number[];
+  /** "Done when" goals, and each goal's latest check from a handoff. */
+  criteria?: string[];
+  goals?: { text: string; status: string; files: string[]; evidence: string; handoff_id: number | null; at: string | null; backed: boolean }[];
   /** Unfinished tasks this one depends on. */
   waiting_on?: { id: number; status: string; title: string }[];
   links?: { kind: string; url: string; title: string; state: string | null }[];

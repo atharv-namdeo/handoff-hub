@@ -589,13 +589,13 @@ app.get("/api/projects/:id/prd/versions/:v", member((m, c) => prdVersion(m.proje
 
 app.post("/api/projects/:id/tasks", member(async (m, c) => {
   const b = await body(c);
-  return createTask(m, { title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by });
+  return createTask(m, { title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by, criteria: b.criteria });
 }));
 app.post("/api/projects/:id/tasks/import", leader(async (m, c) => importTasks(m, (await body(c)).markdown)));
 app.patch("/api/projects/:id/tasks/:taskId", member(async (m, c) => {
   const b = await body(c);
   await updateTask(m, c.req.param("taskId"), {
-    status: b.status, title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by,
+    status: b.status, title: b.title, details: b.details, repo: b.repo, branch: b.branch, priority: b.priority, due_date: b.due_date, assignee_id: b.assignee_id, model_hint: b.model_hint, blocked_by: b.blocked_by, criteria: b.criteria,
   }, "human");
   return { ok: true };
 }));
