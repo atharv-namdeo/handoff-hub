@@ -1,5 +1,8 @@
 import { Hono, type Context } from "hono";
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { sb, check, countOf, memberByToken, memberFor, getProject, hashToken, newRawToken, isMissingMigration, reqCtx, type Member } from "./db.js";
 import { buildMcpServer, MIGRATION_MSG } from "./mcp.js";
@@ -33,7 +36,9 @@ app.use("*", async (c, next) => {
     set("referrer-policy", "no-referrer");
     set("permissions-policy", "camera=(), microphone=(), geolocation=()");
     set("strict-transport-security", "max-age=31536000; includeSubDomains");
-    set("content-security-policy", "frame-ancestors 'none'");
+    // Scripts only from this site (the dashboard's inline code, /config.js, /vendor/supabase.js) and, as a fallback
+    // for the vendored library, the pinned jsDelivr copy. No plugins, no <base> tricks, nothing may frame the app.
+    set("content-security-policy", "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     const path = new URL(c.req.url).pathname;
     if (path.startsWith("/api/") || path.startsWith("/t/") || path === "/mcp" || path.startsWith("/auth/")) set("cache-control", "private, no-store");
   } catch { /* a response with immutable headers is left as it is */ }
@@ -120,6 +125,19 @@ app.post("/auth/logout", async (c) => {
 app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
 app.get("/", (c) => c.html(dashboardHtml));
+// The Supabase browser library, served from this site at the exact installed version (no third-party script at
+// runtime). If the file is not in the deployment, fall back to jsDelivr pinned to that same version.
+const SUPA_VERSION: string = (() => { try { return createRequire(import.meta.url)("@supabase/supabase-js/package.json").version; } catch { return "2"; } })();
+let supaJs: string | null | undefined;
+app.get("/vendor/supabase.js", (c) => {
+  if (supaJs === undefined) {
+    supaJs = null;
+    for (const f of [join(process.cwd(), "node_modules/@supabase/supabase-js/dist/umd/supabase.js"), (() => { try { return createRequire(import.meta.url).resolve("@supabase/supabase-js/dist/umd/supabase.js"); } catch { return ""; } })()])
+      if (f) try { supaJs = readFileSync(f, "utf8"); break; } catch { /* try the next */ }
+  }
+  if (!supaJs) return c.redirect(`https://cdn.jsdelivr.net/npm/@supabase/supabase-js@${SUPA_VERSION}/dist/umd/supabase.js`, 302);
+  return c.body(supaJs, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=86400" });
+});
 app.get("/uninstall.sh", (c) => c.body(uninstallSh(), 200, { "content-type": "text/plain; charset=utf-8" }));
 app.get("/uninstall.ps1", (c) => c.body(uninstallPs1(), 200, { "content-type": "text/plain; charset=utf-8" }));
 app.get("/start", (c) => c.text(startDoc(originOf(c)), 200, { "cache-control": "no-cache" }));
@@ -165,7 +183,8 @@ app.post("/hooks/github/:key", async (c) => {
 // Daily digest to each project's webhook. Runs only when CRON_SECRET is set (Vercel Cron sends it as a bearer token).
 app.get("/cron/digest", async (c) => {
   const secret = process.env.CRON_SECRET;
-  if (!secret || bearer(c) !== secret) return c.json({ error: "not found" }, 404);
+  const got = bearer(c) ?? "", ha = createHash("sha256").update(got).digest(), hb = createHash("sha256").update(secret ?? "").digest();
+  if (!secret || !timingSafeEqual(ha, hb)) return c.json({ error: "not found" }, 404);
   return c.json(await cronDigests());
 });
 
@@ -548,10 +567,17 @@ app.put("/api/profile", async (c) => {
   // Activity lines keep names as text ("maya joined the project"): swap the old name for the new one there too.
   const before = patch.display_name !== undefined && mine.length ? check(await sb.from("members").select("display_name").eq("user_id", uid)) as any[] : [];
   if (mine.length) check(await sb.from("members").update(patch).eq("user_id", uid));
+  // Whole-word matches of the old name only, so "al" never turns "alex joined" into "Novaex joined".
+  // Names are unique within a project (checked above), so a whole-word match is this person.
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const old of [...new Set(before.map((x) => x.display_name as string))].filter((o) => o && o !== patch.display_name)) {
-    const esc = old.replace(/[%_\\]/g, (ch) => "\\" + ch);
-    const rows = check(await sb.from("events").select("id, text").in("project_id", mine.map((x) => x.project_id)).like("text", "%" + esc + "%").limit(1000)) as any[];
-    for (const e of rows) await sb.from("events").update({ text: String(e.text).split(old).join(String(patch.display_name)) }).eq("id", e.id);
+    const word = new RegExp(`(^|[^\\p{L}\\p{N}_])${esc(old)}(?=$|[^\\p{L}\\p{N}_])`, "gu");
+    const likeOld = old.replace(/[%_\\]/g, (ch) => "\\" + ch);
+    const rows = check(await sb.from("events").select("id, text").in("project_id", mine.map((x) => x.project_id)).like("text", "%" + likeOld + "%").limit(1000)) as any[];
+    for (const e of rows) {
+      const next = String(e.text).replace(word, (_m, pre) => pre + String(patch.display_name));
+      if (next !== e.text) await sb.from("events").update({ text: next }).eq("id", e.id);
+    }
   }
   return c.json({ ok: true, projects: mine.length });
 });

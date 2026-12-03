@@ -140,12 +140,13 @@ async function connectHere(dir, label, o) {
   const win = process.platform === "win32";
   const r = await http("GET", origin() + "/t/" + token + (win ? "/install.ps1" : "/install.sh"));
   if (!r.ok || typeof r.j !== "string") die("could not download the installer (HTTP " + r.status + ")");
-  const tmp = path.join(os.tmpdir(), "hh-install-" + process.pid + "-" + Date.now() + (win ? ".ps1" : ".sh"));
-  fs.writeFileSync(tmp, r.j, { mode: 0o600 });
+  // A fresh private folder, so another user on this machine cannot swap the script in between.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "hh-install-")), tmp = path.join(tmpDir, win ? "install.ps1" : "install.sh");
+  fs.writeFileSync(tmp, r.j, { mode: 0o600, flag: "wx" });
   const env = Object.assign({}, process.env, o.personal ? { HH_PERSONAL: "1" } : {}, o.dry ? { HH_DRY_RUN: "1" } : {}, o.noMcp ? { HH_NO_MCP: "1" } : {});
   const res = win ? spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmp], { cwd: dir, stdio: o.quiet ? "pipe" : "inherit", env })
     : spawnSync("sh", [tmp].concat(o.dry ? ["--dry-run"] : [], o.personal ? ["--personal"] : []), { cwd: dir, stdio: o.quiet ? "pipe" : "inherit", env });
-  try { fs.unlinkSync(tmp); } catch (e) { /* already gone */ }
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) { /* already gone */ }
   if (o.dry) { cfg.pending[key] = token; save(); } else { delete cfg.pending[key]; save(); }
   if (res.status !== 0) die("the installer did not finish (exit " + res.status + ")" + (o.quiet && res.stdout ? ":\n" + String(res.stdout).slice(-800) : ""));
   return token;
@@ -219,11 +220,11 @@ async function main() {
       const dry = has("dry-run"), win = process.platform === "win32";
       const r = await http("GET", origin() + (win ? "/uninstall.ps1" : "/uninstall.sh"));
       if (!r.ok || typeof r.j !== "string") die("could not download the uninstaller (HTTP " + r.status + ")");
-      const tmp = path.join(os.tmpdir(), "hh-uninstall-" + process.pid + (win ? ".ps1" : ".sh"));
-      fs.writeFileSync(tmp, r.j, { mode: 0o600 });
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "hh-uninstall-")), tmp = path.join(tmpDir, win ? "uninstall.ps1" : "uninstall.sh");
+      fs.writeFileSync(tmp, r.j, { mode: 0o600, flag: "wx" });
       const env = Object.assign({}, process.env, dry ? { HH_DRY_RUN: "1" } : {});
       const res = win ? spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmp], { stdio: "inherit", env }) : spawnSync("sh", [tmp].concat(dry ? ["--dry-run"] : []), { stdio: "inherit", env });
-      try { fs.unlinkSync(tmp); } catch (e) { /* gone */ }
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) { /* gone */ }
       if (res.status !== 0) die("the uninstaller did not finish (exit " + res.status + ")");
       return;
     }
