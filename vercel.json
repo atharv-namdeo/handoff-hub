@@ -1,4 +1,19 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
-  "crons": [{ "path": "/cron/digest", "schedule": "30 3 * * *" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/cron/digest",
+      "schedule": "30 3 * * *"
+    }
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "node_modules/@supabase/supabase-js/dist/umd/supabase.js"
+    }
+  }
 }

@@ -941,7 +941,7 @@ html.saving{cursor:progress}
 </head>
 <body>
 <div id="root"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/vendor/supabase.js"></script>
 <script src="/config.js"></script>
 <script>
 (function(){
