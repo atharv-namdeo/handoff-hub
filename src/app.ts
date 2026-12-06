@@ -17,6 +17,7 @@ import { shareHtml, quickstartHtml, forHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
 import { cliSource, CLI_VERSION } from "./cli.js";
 import { ICON_SVG, ICON_32, ICON_180, ICON_512 } from "./icons.js";
+import { recordHit, adminEnabled, passwordOk, sessionCookie, clearCookie, signedIn, adminStats, adminPage, loginPage } from "./admin.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
 import { setupDoc, syncDoc, startDoc } from "./setup.js";
@@ -40,7 +41,7 @@ app.use("*", async (c, next) => {
     // for the vendored library, the pinned jsDelivr copy. No plugins, no <base> tricks, nothing may frame the app.
     set("content-security-policy", "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     const path = new URL(c.req.url).pathname;
-    if (path.startsWith("/api/") || path.startsWith("/t/") || path === "/mcp" || path.startsWith("/auth/")) set("cache-control", "private, no-store");
+    if (path.startsWith("/api/") || path.startsWith("/t/") || path === "/mcp" || path.startsWith("/auth/") || path.startsWith("/admin")) set("cache-control", "private, no-store");
   } catch { /* a response with immutable headers is left as it is */ }
 });
 
@@ -124,6 +125,27 @@ app.post("/auth/logout", async (c) => {
 // Public config for the browser. The anon key is public by design; RLS blocks it from every table.
 app.get("/config.js", (c) =>
   c.body(`window.CFG=${JSON.stringify({ url: process.env.SUPABASE_URL, anon: process.env.SUPABASE_ANON_KEY })};`, 200, { "content-type": "text/javascript" }));
+// Count page views, CLI downloads and installer runs (see admin.ts). Runs alongside the request, capped at 400 ms.
+app.use("*", async (c, next) => { const hit = recordHit(c); await next(); await hit; });
+
+// ---- Owner-only admin (exists only when ADMIN_PASSWORD is set) ----
+const adminSecure = (c: Context) => !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(c.req.url).hostname);
+app.get("/admin", async (c) => {
+  if (!adminEnabled()) return c.notFound();
+  if (!signedIn(c)) return c.html(loginPage());
+  return c.html(adminPage(await adminStats()));
+});
+app.post("/admin/login", async (c) => {
+  if (!adminEnabled()) return c.notFound();
+  const ip = c.req.header("x-forwarded-for")?.split(",")[0].trim() ?? "anon";
+  if (limited("adm:" + ip, 8, 15 * 60_000)) return c.html(loginPage("Too many attempts. Try again in 15 minutes."), 429);
+  const form = await c.req.parseBody().catch(() => ({} as Record<string, unknown>));
+  if (!passwordOk(form.password)) { await new Promise((r) => setTimeout(r, 500)); return c.html(loginPage("Wrong password."), 401); }
+  c.header("set-cookie", sessionCookie(adminSecure(c)));
+  return c.redirect("/admin", 303);
+});
+app.post("/admin/logout", (c) => { c.header("set-cookie", clearCookie(adminSecure(c))); return c.redirect("/admin", 303); });
+
 app.get("/", (c) => c.html(dashboardHtml));
 // The Supabase browser library, served from this site at the exact installed version (no third-party script at
 // runtime). If the file is not in the deployment, fall back to jsDelivr pinned to that same version.
