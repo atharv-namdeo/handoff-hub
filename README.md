@@ -118,12 +118,13 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 
 ## Self-host
 
-1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, then `0011_requests_attachments.sql`, then `0012_goal_checks.sql`, in that order. All are safe to run again.
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/0001_init.sql`, then `supabase/migrations/0002_v03.sql`, then `0003_terminal_claims.sql`, then `0004_team_features.sql`, then `0005_cli_and_fixes.sql`, then `0006_overview.sql`, then `0007_token_scope.sql`, then `0008_plan_notes.sql`, then `0009_wakeups.sql`, then `0010_idempotency.sql`, then `0011_requests_attachments.sql`, then `0012_goal_checks.sql`, then `0013_site_stats.sql`, in that order. All are safe to run again.
 2. **GitHub sign-in:** create a GitHub OAuth app whose callback URL is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`, then enable the GitHub provider in Supabase (Authentication -> Providers) with its client id and secret. Add your site URL (and `http://localhost:8787` for local dev) under Authentication -> URL Configuration. Turn the Email provider off unless you want email sign-ups: the dashboard only offers GitHub, but an enabled Email provider lets anyone create an account through the auth API.
 3. **Environment variables** (see `.env.example`): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`. The service-role key is server only. Every table has row level security with no policies, so the public anon key cannot read or write data; all access goes through this API.
 4. **Vercel:** import the repo, set the three variables, deploy. `vercel.json` routes every path to the Hono app in `api/`.
 5. **Region:** in Vercel, Settings -> Functions, set the Function Region to the one closest to your Supabase project's region (Supabase: Settings -> General). Each click makes a few database round trips, so a cross-ocean pair adds about a second.
 6. **Optional:** set `CRON_SECRET` (any long random string) to turn on the daily digest; Vercel Cron sends it to `/cron/digest`. Without it the digest stays off.
+7. **Optional, admin page:** set `ADMIN_PASSWORD` to turn on `/admin` (users, projects, agents, and traffic counted without cookies or stored IP addresses). Without it, `/admin` returns 404.
 
 ## Local dev
 

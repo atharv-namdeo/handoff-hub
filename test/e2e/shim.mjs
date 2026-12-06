@@ -8,7 +8,7 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 const PORT = Number(process.env.SHIM_PORT || 8801);
 const R = new URL("../../supabase/migrations/", import.meta.url);
 const db = new PGlite({ extensions: { pgcrypto } });
-await db.exec("create schema auth; create table auth.users(id uuid primary key default gen_random_uuid(), email text, name text unique);");
+await db.exec("create schema auth; create table auth.users(id uuid primary key default gen_random_uuid(), email text, name text unique, created_at timestamptz not null default now());");
 for (const f of fs.readdirSync(R).filter((x) => /^\d{4}_.*\.sql$/.test(x)).sort()) await db.exec(fs.readFileSync(new URL(f, R), "utf8"));
 
 const types = {}, pks = {};
@@ -94,7 +94,8 @@ async function rest(req, t, sp, body) {
       const cols = [...new Set(arr.flatMap((r) => Object.keys(r)))]; cols.forEach((c) => colOf(t, c));
       params.push(JSON.stringify(arr));
       let conflict = "";
-      if (prefer.includes("resolution=merge-duplicates")) {
+      if (prefer.includes("resolution=ignore-duplicates")) conflict = " on conflict do nothing";
+      else if (prefer.includes("resolution=merge-duplicates")) {
         const pk = (sp.get("on_conflict") ? sp.get("on_conflict").split(",") : pks[t]), upd = cols.filter((c) => !pk.includes(c));
         conflict = ` on conflict (${pk.map(q).join(",")}) ` + (upd.length ? "do update set " + upd.map((c) => `${q(c)} = excluded.${q(c)}`).join(", ") : "do nothing");
       }
@@ -142,6 +143,20 @@ http.createServer(async (req, res) => {
       const r = (await db.query("select id, name, email from auth.users where id = $1", [adm[1]])).rows[0];
       if (!r) return send(404, { code: 404, msg: "User not found" });
       return send(200, { id: r.id, aud: "authenticated", role: "authenticated", email: r.email, app_metadata: { provider: "github" }, user_metadata: { user_name: r.name, name: r.name } });
+    }
+    // admin user list (paged), as supabase-js auth.admin.listUsers calls it
+    if (u.pathname === "/auth/v1/admin/users" && req.method === "GET") {
+      const per = Number(u.searchParams.get("per_page") || 50), page = Number(u.searchParams.get("page") || 1);
+      const total = (await db.query("select count(*)::int n from auth.users")).rows[0].n;
+      const rs = (await db.query("select id, name, email, created_at from auth.users order by created_at limit $1 offset $2", [per, (page - 1) * per])).rows;
+      return send(200, { users: rs.map((r) => ({ id: r.id, aud: "authenticated", email: r.email, created_at: r.created_at, last_sign_in_at: r.created_at, app_metadata: { provider: "github" }, user_metadata: { user_name: r.name } })), aud: "authenticated" }, { "x-total-count": String(total) });
+    }
+    // Postgres functions: POST /rest/v1/rpc/<name> with named arguments
+    const fn = u.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
+    if (fn && req.method === "POST") {
+      const args = raw ? JSON.parse(raw) : {}, keys = Object.keys(args);
+      const r = await db.query("select " + q(fn[1]) + "(" + keys.map((k, i) => q(k) + " => $" + (i + 1)).join(", ") + ") as v", keys.map((k) => args[k]));
+      return send(200, r.rows[0] && r.rows[0].v !== undefined ? r.rows[0].v : null);
     }
     const m = u.pathname.match(/^\/rest\/v1\/(\w+)$/);
     if (!m) return send(404, { code: "PGRST125", message: "shim: unknown path " + u.pathname });
