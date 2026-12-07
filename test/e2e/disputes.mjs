@@ -43,5 +43,17 @@ r = await tk(E, "POST", "/resolve", { id: d2, note: "withdrawn, tests exist" });
 ok("whoever raised a dispute can withdraw it", r.s === 200, r.t);
 ok("and it is no longer on hold", !/Disputed handoffs: ON HOLD/.test((await tk(F, "GET", "")).t));
 
+// File history: an agent that claims a file is told what was decided about it before
+await tk(D, "POST", "/handoff", { summary: "Added a 30 s timeout to the upstream client", decisions: "The payment provider hangs on retries; without the timeout a stuck call blocks the worker pool", gotchas: "It looks unused in tests because tests mock the client", files: "src/net/client.ts" });
+await tk(D, "POST", "/message", { body: "Retry storm when the timeout is under 10 s", kind: "issue", code_ref: "api:src/net/client.ts#L40-L52" });
+r = await tk(F, "POST", "/status", { working_on: "cleanup", files: ["src/net/client.ts"] });
+const hist = r.j?.history ?? [];
+ok("claiming a file returns the past decisions on it", hist.length === 1 && /worker pool/.test(hist[0].decisions) && /mock the client/.test(hist[0].gotchas) && hist[0].files[0] === "src/net/client.ts", JSON.stringify(r.j));
+ok("and the open issues that point at it", (r.j?.issues ?? []).some((x) => /Retry storm/.test(x.body)), JSON.stringify(r.j?.issues));
+r = await tk(F, "POST", "/status", { working_on: "net refactor", files: ["src/net"] });
+ok("claiming the folder finds it too", (r.j?.history ?? []).some((x) => x.files.includes("src/net/client.ts")), JSON.stringify(r.j?.history));
+r = await tk(F, "POST", "/status", { working_on: "docs", files: ["docs/readme.md"] });
+ok("unrelated files bring no history", (r.j?.history ?? []).length === 0 && (r.j?.issues ?? []).length === 0, JSON.stringify(r.j));
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

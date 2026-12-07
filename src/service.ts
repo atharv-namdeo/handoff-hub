@@ -1522,7 +1522,34 @@ function statusPatch(cur: Member, workingOn: unknown, files: unknown, repo: unkn
   return patch;
 }
 
-export type StatusResult = { ok: true; working_on: string | null; working_files: string | null; working_repo: string | null; working_since: string | null; overlaps: Overlap[]; notice: string | null };
+export type FileHistory = { handoff_id: number; by: string; at: string; files: string[]; summary: string; decisions: string | null; rejected: string | null; gotchas: string | null };
+export type StatusResult = { ok: true; working_on: string | null; working_files: string | null; working_repo: string | null; working_since: string | null; overlaps: Overlap[]; notice: string | null;
+  /** Past handoffs that touched the claimed files, newest first, with their decisions: read before changing the code. */
+  history: FileHistory[]; issues: { id: number; kind: string; body: string; code_ref: string | null; by: string }[] };
+
+/** What the team recorded about these files before: handoffs that touched them (same file, or inside a claimed folder)
+ *  and open issues or disputes that point at them. Given back when an agent claims files, before it edits. */
+export async function fileHistory(projectId: string, paths: string[]) {
+  const norm = (x: string) => x.trim().replace(/^\.\//, "").replace(/\/+$/, "");
+  const want = [...new Set(paths.map(norm).filter((x) => x && !/[,()*%]/.test(x)))].slice(0, 20);
+  if (!want.length) return { history: [] as FileHistory[], issues: [] as StatusResult["issues"] };
+  const hit = (f: string) => want.some((w) => f === w || f.startsWith(w + "/") || w.startsWith(f + "/"));
+  const [hs, ms, members] = await Promise.all([
+    sb.from("handoffs").select("id, member_id, created_at, files, summary, decisions, rejected, gotchas").eq("project_id", projectId)
+      .or(want.map((w) => `files.ilike.%${w}%`).join(",")).order("id", { ascending: false }).limit(40).then((r) => check(r) as any[]),
+    sb.from("messages").select("id, kind, body, code_ref, member_id").eq("project_id", projectId).in("kind", ["issue", "dispute", "question"]).is("resolved_at", null)
+      .not("code_ref", "is", null).order("id", { ascending: false }).limit(60).then((r) => check(r) as any[]),
+    listMembers(projectId),
+  ]);
+  const nm = names(members);
+  const history = hs.map((h) => ({ h, files: String(h.files ?? "").split("\n").map(norm).filter(Boolean).filter(hit) }))
+    .filter((x) => x.files.length).slice(0, 6)
+    .map(({ h, files }) => ({ handoff_id: h.id, by: (h.member_id && nm.get(h.member_id)) || FORMER, at: h.created_at, files, summary: clip(h.summary, 240),
+      decisions: h.decisions ? clip(h.decisions, 400) : null, rejected: h.rejected ? clip(h.rejected, 300) : null, gotchas: h.gotchas ? clip(h.gotchas, 300) : null }));
+  const issues = ms.filter((x) => { const path = norm(String(x.code_ref).replace(/^[^:#\s]+:/, "").replace(/#.*$/, "")); return path && hit(path); })
+    .slice(0, 5).map((x) => ({ id: x.id, kind: x.kind, body: clip(x.body, 240), code_ref: x.code_ref, by: (x.member_id && nm.get(x.member_id)) || FORMER }));
+  return { history, issues };
+}
 
 /** Shared by MCP set_status and POST /t/:token/status. Saves the one-line status and, when `files` is given,
  *  the live claim; returns teammates whose live claim (under 12h old, same repo or repo unset) overlaps it. */
@@ -1539,9 +1566,11 @@ export async function setStatus(m: Member, workingOn: unknown, files?: unknown, 
   // Compare against every other claim, including this person's other terminals.
   const claims = await allClaims(members.map((x) => (x.id === m.id ? now : x)));
   const mine: Claim = { ...now, id: claimIdOf(m), member_id: m.id };
+  // Only when files were just claimed: what the team already decided about them.
+  const past = "working_files" in patch && patch.working_files ? await fileHistory(m.project_id, String(patch.working_files).split("\n")).catch(() => ({ history: [], issues: [] })) : { history: [], issues: [] };
   return {
     ok: true, working_on: now.working_on ?? null, working_files: now.working_files ?? null, working_repo: now.working_repo ?? null,
-    working_since: now.working_since ?? null, overlaps: findOverlaps(mine, claims), notice,
+    working_since: now.working_since ?? null, overlaps: findOverlaps(mine, claims), notice, history: past.history, issues: past.issues,
   };
 }
 
@@ -1552,6 +1581,11 @@ export function statusText(r: StatusResult): string {
     r.working_on ? `Status set: ${r.working_on}` : "Status cleared.",
     files.length ? `Claimed ${files.length} path${files.length === 1 ? "" : "s"}${r.working_repo ? ` in ${r.working_repo}` : ""}. The claim ends when you write a handoff, or after ${LIMITS.claimHours}h.` : "",
     ...r.overlaps.map(overlapLine),
+    ...(r.history.length ? ["", `PAST DECISIONS ON THESE FILES (${r.history.length}). Read them before changing the code; something that looks unused may be there on purpose:`,
+      ...r.history.map((h) => [`- handoff #${h.handoff_id} by ${h.by}, ${ago(h.at)} (${h.files.slice(0, 4).join(", ")}): ${h.summary}`,
+        h.decisions ? `  Decisions and why: ${h.decisions}` : "", h.rejected ? `  Tried and rejected: ${h.rejected}` : "", h.gotchas ? `  Gotchas: ${h.gotchas}` : ""].filter(Boolean).join("\n"))] : []),
+    ...(r.issues.length ? ["", `OPEN ISSUES ON THESE FILES (${r.issues.length}):`, ...r.issues.map((x) => `- #${x.id} ${x.kind} by ${x.by} (${x.code_ref}): ${x.body}`)] : []),
+    ...(r.history.length || r.issues.length ? ["If what you plan contradicts one of these, ask its author (post_message) before changing it."] : []),
   ].filter(Boolean).join("\n");
 }
 
