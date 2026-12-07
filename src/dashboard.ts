@@ -2105,7 +2105,8 @@ function handoffEntry(x,d,L,pre){
     h("div",{style:"min-width:0"},
       h("div",{class:"ehead"},h("b",null,name),x.tool?h("span",{class:"tag"},x.tool):null,x.model?h("span",{class:"tag",title:"Model that wrote this handoff"},x.model):null,x.repo?h("span",{class:"tag"},x.repo):null,
         h("time",{datetime:x.created_at,title:new Date(x.created_at).toLocaleString()},ago(x.created_at)),h("span",{class:"faint mono"},"#"+x.id),
-        x.redactions?h("span",{class:"redact"},x.redactions+" secret"+(x.redactions>1?"s":"")+" redacted"):null),
+        x.redactions?h("span",{class:"redact"},x.redactions+" secret"+(x.redactions>1?"s":"")+" redacted"):null,
+        replies.some(function(r){return r.kind==="dispute"&&!r.resolved_at})?h("span",{class:"badge b-blocked",title:"Someone disputes this handoff. Agents are told not to build on it until the dispute is resolved."},"Disputed · on hold"):null),
       h("p",{class:"sum"},rich(x.summary,base)),
       x.affects?h("div",{class:"why aff"},h("span",{class:"k"},"Affects other work"),h("p",{class:"v"},rich(x.affects,base))):null,
       x.decisions?h("div",{class:"why"},h("span",{class:"k"},"Decisions and why"),h("p",{class:"v"},rich(x.decisions,base))):null,
@@ -3611,6 +3612,16 @@ function drawer(){
       h("div",{class:"dbody","data-sc":"drawer"},body))];
 }
 function dl(rows){return h("dl",{class:"dl"},rows.filter(function(r){return r[1]!=null&&r[1]!==""}).map(function(r){return [h("dt",null,r[0]),h("dd",null,r[1])]}))}
+/* Later handoffs that built on this one: they touched the same files, mention it, or carry its commits. */
+function builtOn(d,x){
+  var fs=String(x.files||"").split(/[\n,]/).map(function(f){return f.trim()}).filter(Boolean), shas=handoffShas(x);
+  return d.handoffs.filter(function(y){
+    if(y.id<=x.id) return false;
+    var yf=String(y.files||"").split(/[\n,]/).map(function(f){return f.trim()}).filter(Boolean);
+    var txt=[y.summary,y.decisions,y.in_progress,y.refs,y.next_steps].join(" ");
+    return yf.some(function(f){return fs.indexOf(f)>=0})||new RegExp("(#|handoff\\s*#?)"+x.id+"\\b","i").test(txt)||shas.some(function(sh){return txt.indexOf(sh)>=0});
+  }).sort(function(a,b){return a.id-b.id});
+}
 /* Goals ("done when") and their latest checks from handoffs. */
 function goalCount(t){var g=t.goals||[];return {n:g.length,met:g.filter(function(x){return x.status==="met"&&x.backed}).length,weak:g.filter(function(x){return x.status==="met"&&!x.backed}).length}}
 function goalChip(t){
@@ -3706,12 +3717,18 @@ function modalBox(){
     var canDirect=!!au&&(L||au.id===d.me.id);
     var cmd=shas.length?"git revert --no-edit "+shas.slice().reverse().join(" "):"";
     var why=h("input",{class:"field",maxlength:"300",placeholder:"Why undo it? e.g. broke the login flow in SITL"});
+    var after=builtOn(d,ux), alsoBox=after.length?h("input",{type:"checkbox",checked:"","data-k":"undo-after"}):null;
     var files=String(ux.files||"").split(/[,\n]/).map(function(f){return f.trim()}).filter(Boolean);
     var sendU=function(){var r=why.value.trim();if(!r){why.focus();return}
       var txt="Undo handoff #"+ux.id+(shas.length?": revert "+shas.join(", ")+" (git revert, newest first)":": revert its changes"+(files.length?" to "+files.slice(0,8).join(", "):""))+
         " on a new branch HH-undo-"+ux.id+", run the tests, then write a handoff saying what was reverted. Reason: "+r;
+      if(after.length) txt+=" Later work built on it and may need the same: "+after.map(function(y){return "#"+y.id}).join(", ")+".";
+      var tellAfter=alsoBox&&alsoBox.checked;
       closeOvl();
       act(function(){return api("/projects/"+S.pid+"/messages",{method:"POST",body:{body:"Undo requested: "+r,kind:"dispute",handoff_id:ux.id}}).then(function(){
+        // each later handoff is disputed too, so it is on hold and its author's agent checks whether it depends on the undone work
+        return tellAfter?after.reduce(function(p,y){return p.then(function(){return api("/projects/"+S.pid+"/messages",{method:"POST",body:{body:"Built on handoff #"+ux.id+", which is being undone ("+r+"). Check whether this work depends on it, and revert or fix what does.",kind:"dispute",handoff_id:y.id}})})},Promise.resolve()):null;
+      }).then(function(){
         return au?api("/projects/"+S.pid+"/messages",{method:"POST",body:canDirect?{body:txt,kind:"directive",to_member_id:au.id,handoff_id:ux.id}:{body:txt,kind:"question",to_member_id:au.id,handoff_id:ux.id}}):null})},
         canDirect?"Undo sent to "+auName+"'s agent":"Undo requested from "+auName);
     };
@@ -3721,6 +3738,9 @@ function modalBox(){
       h("p",{class:"mut",style:"margin:0 0 12px"},cut(ux.summary,180)),
       shas.length?h("div",{class:"stack",style:"gap:6px"},h("span",{class:"lbl",style:"margin:0"},"Do it yourself: revert its "+shas.length+" commit"+(shas.length===1?"":"s")+(shas.length>1?" (last listed first; check the order in git log)":"")),codeBlock(cmd))
         :h("div",{class:"warn",style:"margin:0"},"This handoff lists no commit IDs"+(files.length?", only files: "+files.slice(0,6).join(", "):"")+". The agent can still undo it from its own history."),
+      after.length?h("div",{class:"stack",style:"gap:6px;margin-top:12px"},h("span",{class:"lbl",style:"margin:0"},"Built on it since ("+after.length+")"),
+        h("div",{class:"rows"},after.slice(0,6).map(function(y){return h("div",{class:"small",style:"padding:3px 0"},h("span",{class:"mono faint"},"#"+y.id+" "),(y.member_name||"member")+": "+cut(y.summary,90))})),
+        h("label",{class:"row nowrap small",style:"gap:8px;cursor:pointer"},alsoBox,h("span",null,"Also put these on hold and ask their agents to check whether they depend on it"))):null,
       h("div",{style:"margin-top:12px"},F(canDirect?"Or have "+auName+"'s agent undo it, on its own branch":"Or ask "+auName+"'s agent to undo it",why)),
       h("p",{class:"faint small",style:"margin:6px 0 0"},"The reason is also posted on the handoff, so the team sees why."),
       h("div",{class:"row",style:"margin-top:14px;justify-content:flex-end"},h("button",{class:"btn ghost",onclick:closeOvl},"Close"),au?h("button",{class:"btn primary",onclick:sendU},canDirect?"Send undo directive":"Ask to undo"):null)),first];
