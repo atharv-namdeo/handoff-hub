@@ -1,4 +1,5 @@
 import { randomBytes, createHmac, timingSafeEqual } from "node:crypto";
+import { isUnlimitedProject } from "./plan.js";
 import { sb, check, countOf, getProject, listMembers, getReads, advanceReads, reqCtx, isMissingMigration, type Member, type Handoff, type Task, type Project } from "./db.js";
 import { scrub } from "./scrub.js";
 import { sendWebhook, validWebhookUrl, wakeKind, sendWake } from "./notify.js";
@@ -437,7 +438,7 @@ export async function uploadAttachment(m: Member, b: { name?: unknown; mime?: un
   if (buf.length > ATTACH_MAX) throw bad("files are limited to 2 MB");
   let redactions = 0;
   if (TEXTY.test(mime)) { const s = scrub(buf.toString("utf8")); redactions = s.count; buf = Buffer.from(s.text, "utf8"); }
-  if (await countOf(sb.from("attachments").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= ATTACH_PER_PROJECT)
+  if (!(await isUnlimitedProject(m.project_id)) && await countOf(sb.from("attachments").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= ATTACH_PER_PROJECT)
     throw deny(`limit: ${ATTACH_PER_PROJECT} files per project; delete old messages with files`);
   const row = check(await sb.from("attachments").insert({ project_id: m.project_id, member_id: m.id, name, mime, size: buf.length, data: buf.toString("base64"), redactions }).select("id").single()) as any;
   return { id: row.id as string, name, mime, size: buf.length, redactions };
@@ -540,7 +541,7 @@ export async function writeHandoff(m: Member, input: HandoffInput): Promise<{ id
     affects: c.text(input.affects, LIMITS.handoffAffects) || null,
     model: c.line(input.model, LIMITS.model) || null,
   };
-  if (await countOf(sb.from("handoffs").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= LIMITS.handoffsPerProject)
+  if (!(await isUnlimitedProject(m.project_id)) && await countOf(sb.from("handoffs").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= LIMITS.handoffsPerProject)
     throw deny("handoff limit reached for this project; delete old handoffs");
   const checks = await checksOf(m, input.checks, c);
   if (checks.length) {
@@ -777,7 +778,7 @@ export async function postMessage(m: Member, input: MessageInput, via: Via = "ai
   const codeRef = c.line(input.code_ref, LIMITS.codeRef).replace(/\\/g, "/") || null;
   const codeSnippet = c.text(input.code_snippet, LIMITS.codeSnippet) || null;
 
-  if (await countOf(sb.from("messages").select("id", { count: "exact", head: true }).eq("project_id", pid)) >= LIMITS.messagesPerProject)
+  if (!(await isUnlimitedProject(pid)) && await countOf(sb.from("messages").select("id", { count: "exact", head: true }).eq("project_id", pid)) >= LIMITS.messagesPerProject)
     throw deny("message limit reached for this project; delete old discussion");
   // v0.17 extras: a deadline on a question, links, files (need migration 0011).
   const dueAt = dueOfInput(input);
@@ -1080,7 +1081,7 @@ export async function createTask(m: Member, input: TaskInput): Promise<{ id: num
   };
   const crit = given(input.criteria) ? criteriaOf(input.criteria) : [];
   if (crit.length) { await needGoals(); (row as any).criteria = crit; }
-  if (await taskCount(pid) >= LIMITS.tasksPerProject) throw deny("task limit reached");
+  if (await taskCount(pid) >= LIMITS.tasksPerProject && !(await isUnlimitedProject(pid))) throw deny("task limit reached");
   const t = check(await sb.from("tasks").insert(row).select("id").single()) as { id: number };
   await logEvent(pid, m.id, "task_created", `task:${t.id}`, `created task #${t.id}: ${title}${assignee ? ` (for ${assignee.display_name})` : ""}`);
   if (assignee) await wake(m, [{ memberId: assignee.id, event: "tasks", title: `${m.display_name} gave you task #${t.id}`, text: title, data: { task_id: t.id } }]);
@@ -1137,7 +1138,7 @@ export async function importTasks(m: Member, markdown: unknown): Promise<{ creat
   if (typeof markdown !== "string" || !markdown.trim()) throw bad("markdown required");
   const pid = m.project_id;
   const parsed = parseTaskMarkdown(markdown, await listMembers(pid));
-  const room = Math.max(0, LIMITS.tasksPerProject - await taskCount(pid));
+  const room = (await isUnlimitedProject(pid)) ? LIMITS.importTasksPerCall : Math.max(0, LIMITS.tasksPerProject - await taskCount(pid));
   const c = cleaner();
   const rows = parsed.tasks.slice(0, room).map((t) => ({
     project_id: pid, title: c.line(t.title, LIMITS.taskTitle) || "(redacted)", details: c.text(t.details, LIMITS.taskDetails),
@@ -1323,7 +1324,7 @@ export async function listRepos(projectId: string) {
 
 export async function addRepo(m: Member, b: RepoInput): Promise<{ id: string }> {
   const row = repoFields(b, false);
-  if (await countOf(sb.from("repos").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= LIMITS.reposPerProject)
+  if (!(await isUnlimitedProject(m.project_id)) && await countOf(sb.from("repos").select("id", { count: "exact", head: true }).eq("project_id", m.project_id)) >= LIMITS.reposPerProject)
     throw deny(`limit: ${LIMITS.reposPerProject} repos per project`);
   const r = repoWrite(await sb.from("repos").insert({ ...row, project_id: m.project_id }).select("id").single()) as { id: string };
   await logEvent(m.project_id, m.id, "repo_added", `repo:${r.id}`, `added repo ${row.name}`);
