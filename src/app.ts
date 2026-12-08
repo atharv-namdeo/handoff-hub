@@ -17,6 +17,7 @@ import { shareHtml, quickstartHtml, forHtml } from "./share.js";
 import { startDeviceLogin, pollDeviceLogin, approveDeviceLogin, createUserKey, listUserKeys, revokeUserKey, userByKey } from "./userkeys.js";
 import { cliSource, CLI_VERSION } from "./cli.js";
 import { ICON_SVG, ICON_32, ICON_180, ICON_512 } from "./icons.js";
+import { isUnlimitedUser, isUnlimitedProject } from "./plan.js";
 import { recordHit, adminEnabled, passwordOk, sessionCookie, clearCookie, signedIn, adminStats, adminPage, loginPage } from "./admin.js";
 import { CSRF_HEADER, setSession, clearSession, cookieToken, cookieRefresh, refreshWith, revoke, publicUser } from "./session.js";
 import { dashboardHtml } from "./dashboard.js";
@@ -616,7 +617,7 @@ app.post("/api/projects", async (c) => {
   const b = await body(c);
   const name = String(b.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!name) return c.json({ error: "name required" }, 400);
-  if (await countOf(sb.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", U(c).id)) >= LIMITS.projectsPerUser)
+  if (!(await isUnlimitedUser(U(c).id)) && await countOf(sb.from("projects").select("id", { count: "exact", head: true }).eq("owner_id", U(c).id)) >= LIMITS.projectsPerUser)
     return c.json({ error: `limit: ${LIMITS.projectsPerUser} projects per user on the free plan` }, 403);
   const p = check(await sb.from("projects").insert({ name, owner_id: U(c).id }).select("id").single()) as { id: string };
   check(await sb.from("members").insert({ project_id: p.id, user_id: U(c).id, ...(await identityFor(c, b.display_name, "me")), role: "leader" }));
@@ -717,7 +718,7 @@ app.post("/api/join", async (c) => {
   if (!inv || new Date(inv.expires_at) < new Date()) return c.json({ error: "invite invalid or expired" }, 400);
   const existing = await memberFor(U(c).id, inv.project_id);
   if (existing) return c.json({ id: inv.project_id });
-  if (await countOf(sb.from("members").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id)) >= LIMITS.membersPerProject)
+  if (!(await isUnlimitedProject(inv.project_id)) && await countOf(sb.from("members").select("id", { count: "exact", head: true }).eq("project_id", inv.project_id)) >= LIMITS.membersPerProject)
     return c.json({ error: "project is full" }, 403);
   const who = await identityFor(c, b.display_name, "member"), display = who.display_name;
   const row = check(await sb.from("members").insert({ project_id: inv.project_id, user_id: U(c).id, ...who, role: "member" }).select("id").single()) as { id: string };
@@ -736,7 +737,7 @@ async function tokenRows(memberId: string) {
 }
 
 app.post("/api/projects/:id/tokens", member(async (m, c) => {
-  if (await countOf(sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null)) >= LIMITS.tokensPerMember)
+  if (!(await isUnlimitedUser(m.user_id)) && await countOf(sb.from("api_tokens").select("id", { count: "exact", head: true }).eq("member_id", m.id).is("revoked_at", null)) >= LIMITS.tokensPerMember)
     throw new HubError(403, "too many active tokens; revoke one");
   const b = await body(c);
   const raw = newRawToken();

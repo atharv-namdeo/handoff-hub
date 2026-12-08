@@ -125,6 +125,7 @@ The key is stored in `~/.handoff-hub.json` and can be revoked in the dashboard (
 5. **Region:** in Vercel, Settings -> Functions, set the Function Region to the one closest to your Supabase project's region (Supabase: Settings -> General). Each click makes a few database round trips, so a cross-ocean pair adds about a second.
 6. **Optional:** set `CRON_SECRET` (any long random string) to turn on the daily digest; Vercel Cron sends it to `/cron/digest`. Without it the digest stays off.
 7. **Optional, admin page:** set `ADMIN_PASSWORD` to turn on `/admin` (users, projects, agents, and traffic counted without cookies or stored IP addresses). Without it, `/admin` returns 404.
+8. **Optional, no plan limits for some accounts:** set `UNLIMITED_USERS` to a comma-separated list of GitHub usernames (or Supabase user ids). Those accounts, and every project they own, skip the plan caps (projects, agent links, members, tasks, handoffs, messages, repositories, files). Size limits on single items and abuse rate limits still apply. Only GitHub sign-ins count, so keep the Email provider off.
 
 ## Local dev
 
