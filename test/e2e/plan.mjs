@@ -22,5 +22,11 @@ r = await call("vipuser", "GET", "/api/projects"); ok("the unlimited account see
 for (let i = 1; i <= 6; i++) last = await call("vipuserx", "POST", "/api/projects", { name: "X " + i });
 ok("only the exact username is unlimited", last.s === 403, last.t);
 
+// /admin shows whether the unlimited list matched real accounts
+const lg = await fetch(B + "/admin/login", { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", "x-forwarded-for": "10.7.7.7" }, body: "password=test-admin-pass" });
+const ck = (lg.headers.get("set-cookie") || "").split(";")[0];
+const ad = await (await fetch(B + "/admin", { headers: { cookie: ck } })).text();
+ok("/admin shows which unlimited usernames matched", /Unlimited accounts: 1 of 2 listed matched/.test(ad) && /not matched yet: someone-else/.test(ad), ad.match(/Unlimited accounts:[^<]*/)?.[0]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
