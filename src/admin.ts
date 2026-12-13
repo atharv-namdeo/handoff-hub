@@ -4,6 +4,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
 import { sb } from "./db.js";
+import { unlimitedStatus } from "./plan.js";
 
 const DAY_MS = 86_400_000;
 const today = () => new Date().toISOString().slice(0, 10);
@@ -109,6 +110,7 @@ export async function adminStats() {
     count("handoffs"), count("messages"), count("tasks"), count("repos"), count("attachments"),
     count("events", (q) => q.gte("created_at", active24)),
   ]);
+  const unlimited = await unlimitedStatus().catch(() => ({ listed: 0, matched: 0, unmatched: [] as string[] }));
   const days: string[] = []; for (let i = 29; i >= 0; i--) days.push(new Date(Date.now() - i * DAY_MS).toISOString().slice(0, 10));
   const perDay = (list: { created_at?: string; day?: string }[], key: "created_at" | "day") => {
     const m = new Map(days.map((d) => [d, 0])); for (const x of list) { const d = String((x as any)[key] ?? "").slice(0, 10); if (m.has(d)) m.set(d, m.get(d)! + 1); } return days.map((d) => m.get(d)!);
@@ -151,6 +153,7 @@ export async function adminStats() {
     recent_users: users ? users.slice().sort((a, b) => (b.created_at > a.created_at ? 1 : -1)).slice(0, 15) : null,
     projects: [...byProject.values()].sort((a, b) => (b.handoffs30 - a.handoffs30) || ((b.last ?? "") > (a.last ?? "") ? 1 : -1)).slice(0, 25),
     traffic_ready: stats.length > 0 || visitors.length > 0,
+    unlimited,
   };
 }
 
@@ -192,6 +195,7 @@ export function adminPage(d: Awaited<ReturnType<typeof adminStats>>) {
   const t = d.totals;
   return shell("Handoff admin", `
 <div class="top"><h1>Handoff admin</h1><span class="sub">${esc(new Date().toUTCString())}</span><span class="sp"></span><a href="/admin" style="color:var(--mut);margin-right:10px">Refresh</a><form method="post" action="/admin/logout" style="margin:0"><button type="submit">Sign out</button></form></div>
+<p class="s" style="margin:10px 0 0">Unlimited accounts: ${d.unlimited.listed ? `${d.unlimited.matched} of ${d.unlimited.listed} listed matched${d.unlimited.unmatched.length ? ` · not matched yet: ${esc(d.unlimited.unmatched.join(", "))} (signed in with GitHub under that exact username?)` : ""}` : "none (UNLIMITED_USERS is not set in this deployment)"}</p>
 <h2>People and projects</h2><div class="grid">
 ${card("Users", t.users, `${fmt(t.users_with_project)} in a project`)}${card("Projects", t.projects)}${card("Memberships", t.members)}
 ${card("Agent links", t.agents, `${fmt(t.agents_active_24h)} active in 24 h`)}${card("Agents active now", t.agents_active_now, "last 5 minutes")}
